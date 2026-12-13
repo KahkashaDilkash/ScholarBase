@@ -28,6 +28,7 @@ type TextareaProps = SharedProps & Omit<TextareaHTMLAttributes<HTMLTextAreaEleme
 
 export function TextField(props: InputProps | TextareaProps) {
   const { label, optional, tip, maxLength, error, id, name, defaultValue = "", value, onValueChange, as = "input", className = "", ...fieldProps } = props;
+  const isRequired = "required" in fieldProps && Boolean(fieldProps.required);
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
   const currentValue = value ?? uncontrolledValue;
   const handleChange = (nextValue: string) => {
@@ -37,7 +38,7 @@ export function TextField(props: InputProps | TextareaProps) {
 
   return (
     <div>
-      <FieldLabel htmlFor={id} optional={optional} tip={tip}>
+      <FieldLabel htmlFor={id} optional={optional} required={isRequired} tip={tip}>
         {label}
       </FieldLabel>
       {as === "textarea" ? (

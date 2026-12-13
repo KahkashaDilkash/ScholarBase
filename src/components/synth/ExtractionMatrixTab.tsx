@@ -21,22 +21,22 @@ import {
   updatePaperQualityAction,
 } from "@/app/actions/synth";
 import { TextField } from "@/components/ui/TextField";
+import { Dialog } from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
 import { parseDocumentClientSide } from "@/lib/shield/document-parser";
+import { readByokKey } from "@/lib/synth/byok";
 import {
   MAX_SYNTH_COLUMN_LABEL,
   MAX_SYNTH_COLUMN_PROMPT,
-  MAX_SYNTH_GEMINI_KEY,
 } from "@/lib/synth/constants";
 import type { SynthesisReport } from "@/lib/synth/types";
+import { ByokKeyDialog } from "./ByokKeyDialog";
 import { JournalTierBadges } from "./JournalTierBadges";
 import type {
   WorkspaceCellDTO,
   WorkspacePaperDTO,
   WorkspaceProjectDTO,
 } from "./workspaceTypes";
-
-const BYOK_STORAGE_KEY = "scholarsynth_byok_gemini_key";
 
 export function ExtractionMatrixTab({
   project,
@@ -56,15 +56,23 @@ export function ExtractionMatrixTab({
   const [colPrompt, setColPrompt] = useState("");
   const [addingCol, setAddingCol] = useState(false);
 
-  const [extractingId, setExtractingId] = useState<string | null>(null);
+  const [extracting, setExtracting] = useState<{
+    studyId: string;
+    mode: "oa_pdf" | "local_pdf" | "abstract";
+  } | null>(null);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
   const cancelBatchRef = useRef(false);
   const [inspectCell, setInspectCell] = useState<{
+    paperId: string;
     paperTitle: string;
     colLabel: string;
-    cell: WorkspaceCellDTO;
+    columnId: string;
+    cell: WorkspaceCellDTO | null;
   } | null>(null);
   const [editValue, setEditValue] = useState("");
+  // Optimistic quality scores so a slow/failed refresh cannot visually revert a click.
+  const [qualityOverrides, setQualityOverrides] = useState<Record<string, number | null>>({});
+  const [qualityPendingId, setQualityPendingId] = useState<string | null>(null);
 
   // Contradiction & Gap Synthesis
   const [selectedForSynth, setSelectedForSynth] = useState<Set<string>>(new Set());
@@ -74,12 +82,7 @@ export function ExtractionMatrixTab({
   );
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(BYOK_STORAGE_KEY);
-      if (saved) setByokKey(saved);
-    } catch {
-      // ignore storage errors
-    }
+    setByokKey(readByokKey());
   }, []);
 
   const includedPapers = useMemo(
@@ -92,22 +95,13 @@ export function ExtractionMatrixTab({
     [project.papers],
   );
 
-  const saveByok = (val: string) => {
-    setByokKey(val);
-    try {
-      if (val.trim()) localStorage.setItem(BYOK_STORAGE_KEY, val.trim());
-      else localStorage.removeItem(BYOK_STORAGE_KEY);
-    } catch {
-      // ignore
-    }
-  };
-
   const runExtraction = async (
     paper: WorkspacePaperDTO,
     sourceText: string,
     sourceBasis: "OA_URL" | "LOCAL_BROWSER_PDF" | "ABSTRACT_ONLY",
+    mode: "oa_pdf" | "local_pdf" | "abstract",
   ) => {
-    setExtractingId(paper.id);
+    setExtracting({ studyId: paper.id, mode });
     try {
       const res = await fetch("/api/synth/extract", {
         method: "POST",
@@ -120,28 +114,57 @@ export function ExtractionMatrixTab({
           ...(byokKey.trim() ? { byokKey: byokKey.trim() } : {}),
         }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        cells?: Array<{ value?: string }>;
+      };
       if (!res.ok) {
         toast(data.error || "Extraction failed.", "error");
         return;
       }
+      if (!Array.isArray(data.cells) || data.cells.length === 0) {
+        toast(
+          "The AI returned no matrix cells. Try another source or add an extraction column.",
+          "error",
+        );
+        return;
+      }
+      const foundSomething = data.cells.some(
+        (cell) =>
+          typeof cell.value === "string" &&
+          cell.value.trim() &&
+          cell.value !== "Not reported in provided text",
+      );
+      if (!foundSomething) {
+        toast(
+          "Extraction ran but found nothing in this source. Try the full-text PDF instead of the abstract.",
+          "error",
+        );
+        await onUpdated();
+        return;
+      }
       toast("Grounded matrix cells extracted & quote-verified.", "success");
       await onUpdated();
+    } catch {
+      toast("Extraction request failed. Check your connection and try again.", "error");
     } finally {
-      setExtractingId(null);
+      setExtracting(null);
     }
   };
 
   const handleOaPdfExtract = async (paper: WorkspacePaperDTO) => {
-    if (!paper.work.oaPdfUrl) return;
-    setExtractingId(paper.id);
+    if (!paper.work.oaPdfUrl) {
+      toast("No Open Access PDF link is available for this study.", "error");
+      return;
+    }
+    setExtracting({ studyId: paper.id, mode: "oa_pdf" });
     try {
       const res = await fetch("/api/synth/oa-text", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ url: paper.work.oaPdfUrl }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         cleanedText?: string;
         error?: string;
       };
@@ -150,13 +173,13 @@ export function ExtractionMatrixTab({
           data.error || "OA PDF could not be fetched; drop your PDF locally or extract abstract.",
           "error",
         );
-        setExtractingId(null);
         return;
       }
-      await runExtraction(paper, data.cleanedText, "OA_URL");
+      await runExtraction(paper, data.cleanedText, "OA_URL", "oa_pdf");
     } catch {
-      setExtractingId(null);
       toast("Failed to extract Open Access PDF.", "error");
+    } finally {
+      setExtracting(null);
     }
   };
 
@@ -165,17 +188,22 @@ export function ExtractionMatrixTab({
     file: File | undefined,
   ) => {
     if (!file) return;
-    setExtractingId(paper.id);
+    setExtracting({ studyId: paper.id, mode: "local_pdf" });
     try {
       // 100% browser-side PDF parsing via existing ScholarBase `unpdf` engine
       const parsed = await parseDocumentClientSide(file);
-      await runExtraction(paper, parsed.text, "LOCAL_BROWSER_PDF");
+      if (!parsed.text.trim()) {
+        toast("No extractable text found in that file (scanned PDF?).", "error");
+        return;
+      }
+      await runExtraction(paper, parsed.text, "LOCAL_BROWSER_PDF", "local_pdf");
     } catch (err) {
-      setExtractingId(null);
       toast(
         err instanceof Error ? err.message : "Could not parse local PDF.",
         "error",
       );
+    } finally {
+      setExtracting(null);
     }
   };
 
@@ -252,7 +280,10 @@ export function ExtractionMatrixTab({
       if (cancelBatchRef.current) break;
       const paper = pending[i];
       setBatchProgress({ current: i + 1, total: pending.length });
-      setExtractingId(paper.id);
+      setExtracting({
+        studyId: paper.id,
+        mode: paper.work.oaPdfUrl ? "oa_pdf" : "abstract",
+      });
 
       let sourceText = paper.work.abstract || "";
       let sourceBasis: "OA_URL" | "ABSTRACT_ONLY" = "ABSTRACT_ONLY";
@@ -297,7 +328,7 @@ export function ExtractionMatrixTab({
       succeeded++;
     }
 
-    setExtractingId(null);
+    setExtracting(null);
     setBatchProgress(null);
     if (succeeded > 0) {
       toast(`Extracted ${succeeded} studies into your matrix.`, "success");
@@ -349,7 +380,7 @@ export function ExtractionMatrixTab({
           ) : (
             <button
               type="button"
-              disabled={Boolean(extractingId)}
+              disabled={Boolean(extracting)}
               onClick={runBatchExtract}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 sm:text-sm"
             >
@@ -373,30 +404,12 @@ export function ExtractionMatrixTab({
         </div>
       </div>
 
-      {/* BYOK Drawer */}
-      {showByok && (
-        <div className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-4">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-bold text-amber-900 dark:text-amber-200 sm:text-sm">
-              Bring Your Own Free Google AI Studio Key (Stored Only in Your Browser)
-            </span>
-            <button type="button" onClick={() => setShowByok(false)}>
-              <X className="h-4 w-4 text-slate-500" />
-            </button>
-          </div>
-          <input
-            type="password"
-            value={byokKey}
-            maxLength={MAX_SYNTH_GEMINI_KEY}
-            onChange={(e) => saveByok(e.target.value)}
-            placeholder="AIza..."
-            className="sb-input text-sm!"
-          />
-          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
-            ScholarBase never saves or logs your BYOK key in Postgres. Using BYOK bypasses the 15/day shared free quota.
-          </p>
-        </div>
-      )}
+      {/* BYOK Key Dialog */}
+      <ByokKeyDialog
+        open={showByok}
+        onClose={() => setShowByok(false)}
+        onSaved={setByokKey}
+      />
 
       {/* Add Column Form */}
       {showAddCol && (
@@ -497,7 +510,9 @@ export function ExtractionMatrixTab({
           <div className="space-y-3 md:hidden">
             {includedPapers.map((paper) => {
               const cellMap = new Map(paper.cells.map((c) => [c.columnId, c]));
-              const isBusy = extractingId === paper.id;
+              const activeMode =
+                extracting?.studyId === paper.id ? extracting.mode : null;
+              const isBusy = activeMode !== null;
               return (
                 <div
                   key={paper.id}
@@ -543,12 +558,15 @@ export function ExtractionMatrixTab({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleOaPdfExtract(paper)}
-                        className="rounded-xl bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white sm:text-sm"
+                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60 sm:text-sm"
                       >
-                        {isBusy ? "Extracting..." : "Parse OA PDF"}
+                        {activeMode === "oa_pdf" && (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        )}
+                        {activeMode === "oa_pdf" ? "Extracting..." : "Parse OA PDF"}
                       </button>
                     )}
-                    <label className="cursor-pointer rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white dark:bg-sky-600 sm:text-sm">
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white dark:bg-sky-600 sm:text-sm">
                       <input
                         type="file"
                         accept=".pdf,.docx,.txt,.md"
@@ -557,6 +575,9 @@ export function ExtractionMatrixTab({
                           handleLocalPdfUpload(paper, e.target.files?.[0])
                         }
                       />
+                      {activeMode === "local_pdf" && (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      )}
                       Drop Library PDF
                     </label>
                     {paper.work.abstract && (
@@ -564,10 +585,18 @@ export function ExtractionMatrixTab({
                         type="button"
                         disabled={isBusy}
                         onClick={() =>
-                          runExtraction(paper, paper.work.abstract!, "ABSTRACT_ONLY")
+                          runExtraction(
+                            paper,
+                            paper.work.abstract!,
+                            "ABSTRACT_ONLY",
+                            "abstract",
+                          )
                         }
-                        className="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:text-sm"
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 sm:text-sm"
                       >
+                        {activeMode === "abstract" && (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        )}
                         Extract Abstract
                       </button>
                     )}
@@ -580,16 +609,16 @@ export function ExtractionMatrixTab({
                         <div
                           key={col.id}
                           onClick={() => {
-                            if (cell) {
-                              setInspectCell({
-                                paperTitle: paper.work.title,
-                                colLabel: col.label,
-                                cell,
-                              });
-                              setEditValue(cell.value);
-                            }
+                            setInspectCell({
+                              paperId: paper.id,
+                              paperTitle: paper.work.title,
+                              colLabel: col.label,
+                              columnId: col.id,
+                              cell: cell ?? null,
+                            });
+                            setEditValue(cell?.value ?? "");
                           }}
-                          className="rounded-xl bg-slate-50 p-2.5 text-xs dark:bg-slate-950 sm:text-sm"
+                          className="cursor-pointer rounded-xl bg-slate-50 p-2.5 text-xs transition hover:bg-sky-500/5 dark:bg-slate-950 sm:text-sm"
                         >
                           <div className="flex items-center justify-between font-semibold text-slate-500">
                             <span>{col.label}</span>
@@ -622,8 +651,8 @@ export function ExtractionMatrixTab({
             <table className="w-full min-w-230 border-collapse text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/90 dark:border-slate-800 dark:bg-slate-950">
-                  <th className="w-10 p-3 text-center">Synth</th>
-                  <th className="w-72 p-3 font-bold text-slate-800 dark:text-slate-200">
+                  <th className="sticky left-0 z-20 w-10 bg-slate-50 p-3 text-center dark:bg-slate-950">Synth</th>
+                  <th className="sticky left-10 z-10 w-72 bg-slate-50 p-3 font-bold text-slate-800 dark:bg-slate-950 dark:text-slate-200">
                     Study &amp; Source Resolution
                   </th>
                   <th className="w-28 p-3 font-bold text-slate-800 dark:text-slate-200">
@@ -657,11 +686,17 @@ export function ExtractionMatrixTab({
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {includedPapers.map((paper) => {
                   const cellMap = new Map(paper.cells.map((c) => [c.columnId, c]));
-                  const isBusy = extractingId === paper.id;
+                  const activeMode =
+                    extracting?.studyId === paper.id ? extracting.mode : null;
+                  const isBusy = activeMode !== null;
+                  const qualityScore =
+                    paper.id in qualityOverrides
+                      ? qualityOverrides[paper.id]
+                      : paper.qualityScore;
 
                   return (
                     <tr key={paper.id} className="align-top hover:bg-slate-50/50 dark:hover:bg-slate-950/40">
-                      <td className="p-3 text-center">
+                      <td className="sticky left-0 z-20 bg-white p-3 text-center dark:bg-slate-900">
                         <input
                           type="checkbox"
                           checked={selectedForSynth.has(paper.id)}
@@ -677,7 +712,7 @@ export function ExtractionMatrixTab({
                           aria-label={`Select ${paper.work.title} for synthesis`}
                         />
                       </td>
-                      <td className="space-y-2 p-3">
+                      <td className="sticky left-10 z-10 space-y-2 bg-white p-3 dark:bg-slate-900">
                         <p className="font-semibold text-slate-950 dark:text-white">
                           {paper.work.title}
                         </p>
@@ -698,7 +733,7 @@ export function ExtractionMatrixTab({
                               onClick={() => handleOaPdfExtract(paper)}
                               className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 sm:text-sm"
                             >
-                              {isBusy ? (
+                              {activeMode === "oa_pdf" ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
                               ) : (
                                 <Sparkles className="h-3 w-3" />
@@ -715,7 +750,11 @@ export function ExtractionMatrixTab({
                                 handleLocalPdfUpload(paper, e.target.files?.[0])
                               }
                             />
-                            <UploadCloud className="h-3 w-3" />
+                            {activeMode === "local_pdf" ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <UploadCloud className="h-3 w-3" />
+                            )}
                             Local PDF
                           </label>
                           {paper.work.abstract && (
@@ -723,10 +762,18 @@ export function ExtractionMatrixTab({
                               type="button"
                               disabled={isBusy}
                               onClick={() =>
-                                runExtraction(paper, paper.work.abstract!, "ABSTRACT_ONLY")
+                                runExtraction(
+                                  paper,
+                                  paper.work.abstract!,
+                                  "ABSTRACT_ONLY",
+                                  "abstract",
+                                )
                               }
-                              className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 sm:text-sm"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 sm:text-sm"
                             >
+                              {activeMode === "abstract" && (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              )}
                               Abstract
                             </button>
                           )}
@@ -740,20 +787,42 @@ export function ExtractionMatrixTab({
                             <button
                               key={star}
                               type="button"
+                              disabled={qualityPendingId === paper.id}
+                              aria-pressed={(qualityScore ?? 0) >= star}
                               onClick={async () => {
-                                await updatePaperQualityAction({
-                                  projectId: project.id,
-                                  reviewPaperId: paper.id,
-                                  qualityScore:
-                                    paper.qualityScore === star ? null : star,
-                                });
-                                await onUpdated();
+                                if (qualityPendingId) return;
+                                const previous = qualityScore;
+                                const next = previous === star ? null : star;
+                                setQualityOverrides((prev) => ({
+                                  ...prev,
+                                  [paper.id]: next,
+                                }));
+                                setQualityPendingId(paper.id);
+                                try {
+                                  const res = await updatePaperQualityAction({
+                                    projectId: project.id,
+                                    reviewPaperId: paper.id,
+                                    qualityScore: next,
+                                  });
+                                  if (!res.success) {
+                                    setQualityOverrides((prev) => ({
+                                      ...prev,
+                                      [paper.id]: previous,
+                                    }));
+                                    toast(res.error, "error");
+                                    return;
+                                  }
+                                  await onUpdated();
+                                } finally {
+                                  setQualityPendingId(null);
+                                }
                               }}
                               aria-label={`Set quality ${star} of 5`}
+                              className="rounded p-0.5 disabled:opacity-60"
                             >
                               <Star
                                 className={`h-3.5 w-3.5 ${
-                                  (paper.qualityScore ?? 0) >= star
+                                  (qualityScore ?? 0) >= star
                                     ? "fill-amber-400 text-amber-400"
                                     : "text-slate-300 dark:text-slate-700"
                                 }`}
@@ -769,19 +838,21 @@ export function ExtractionMatrixTab({
                           <td
                             key={col.id}
                             onClick={() => {
-                              if (cell) {
-                                setInspectCell({
-                                  paperTitle: paper.work.title,
-                                  colLabel: col.label,
-                                  cell,
-                                });
-                                setEditValue(cell.value);
-                              }
+                              setInspectCell({
+                                paperId: paper.id,
+                                paperTitle: paper.work.title,
+                                colLabel: col.label,
+                                columnId: col.id,
+                                cell: cell ?? null,
+                              });
+                              setEditValue(cell?.value ?? "");
                             }}
                             className="cursor-pointer p-3 transition hover:bg-sky-500/5"
                           >
                             {!cell ? (
-                              <span className="text-slate-400">—</span>
+                              <span className="inline-flex items-center gap-1 text-slate-400">
+                                <Plus className="h-3 w-3" /> Add manually
+                              </span>
                             ) : (
                               <div className="space-y-1.5">
                                 <p className="line-clamp-4 text-slate-800 dark:text-slate-200">
@@ -815,9 +886,14 @@ export function ExtractionMatrixTab({
       )}
 
       {/* Verbatim Quote Inspector & Inline Editor Modal */}
-      {inspectCell && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+      <Dialog
+        open={Boolean(inspectCell)}
+        onClose={() => setInspectCell(null)}
+        label="Extraction cell editor"
+        className="m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-3xl border border-slate-200 p-0 dark:border-slate-800"
+      >
+        {inspectCell && (
+          <div className="space-y-4 bg-white p-5 dark:bg-slate-900">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <span className="text-xs font-bold uppercase tracking-wider text-sky-600 sm:text-sm">
@@ -827,16 +903,20 @@ export function ExtractionMatrixTab({
                   {inspectCell.paperTitle}
                 </h3>
               </div>
-              <button type="button" onClick={() => setInspectCell(null)}>
+              <button type="button" onClick={() => setInspectCell(null)} aria-label="Close">
                 <X className="h-5 w-5 text-slate-500" />
               </button>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300 sm:text-sm">
+              <label
+                htmlFor="matrix-cell-value"
+                className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300 sm:text-sm"
+              >
                 Extracted Value (Editable)
               </label>
               <textarea
+                id="matrix-cell-value"
                 rows={3}
                 value={editValue}
                 onChange={(e) => setEditValue(e.target.value)}
@@ -848,22 +928,24 @@ export function ExtractionMatrixTab({
               <div className="mb-1 flex items-center justify-between text-xs font-semibold sm:text-sm">
                 <span className="text-slate-500">
                   Verbatim Supporting Quote
-                  {inspectCell.cell.sectionHint ? ` (${inspectCell.cell.sectionHint})` : ""}
+                  {inspectCell.cell?.sectionHint ? ` (${inspectCell.cell.sectionHint})` : ""}
                 </span>
-                <span
-                  className={
-                    inspectCell.cell.isQuoteVerified
-                      ? "text-emerald-600"
-                      : "text-amber-600"
-                  }
-                >
-                  {inspectCell.cell.isQuoteVerified
-                    ? "Verified in source text"
-                    : "Not exact substring"}
-                </span>
+                {inspectCell.cell && (
+                  <span
+                    className={
+                      inspectCell.cell.isQuoteVerified
+                        ? "text-emerald-600"
+                        : "text-amber-600"
+                    }
+                  >
+                    {inspectCell.cell.isQuoteVerified
+                      ? "Verified in source text"
+                      : "Not exact substring"}
+                  </span>
+                )}
               </div>
               <p className="text-xs italic text-slate-700 dark:text-slate-300 sm:text-sm">
-                {inspectCell.cell.verbatimQuote
+                {inspectCell.cell?.verbatimQuote
                   ? `"${inspectCell.cell.verbatimQuote}"`
                   : "No verbatim quote returned."}
               </p>
@@ -882,14 +964,16 @@ export function ExtractionMatrixTab({
                 onClick={async () => {
                   const res = await updateExtractionCellManualAction({
                     projectId: project.id,
-                    reviewPaperId: inspectCell.cell.reviewPaperId,
-                    columnId: inspectCell.cell.columnId,
+                    reviewPaperId: inspectCell.paperId,
+                    columnId: inspectCell.columnId,
                     value: editValue,
                   });
                   if (res.success) {
                     toast("Cell updated.", "success");
                     setInspectCell(null);
                     await onUpdated();
+                  } else {
+                    toast(res.error, "error");
                   }
                 }}
                 className="rounded-xl bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white dark:bg-sky-600 sm:text-sm"
@@ -898,8 +982,8 @@ export function ExtractionMatrixTab({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Dialog>
     </div>
   );
 }

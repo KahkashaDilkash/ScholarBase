@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { currentHeavyJob, tryAcquireHeavyJob } from "@/lib/background-jobs";
 import { verifyCronSecret } from "@/lib/cron";
 import { runEmbeddingWorker } from "@/lib/semantic/worker";
 
@@ -25,9 +26,32 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  // ONNX inference occupies every core while it runs. Sharing the process with
+  // a PDF walk (or another embedding batch) is what turns page requests into
+  // Cloudflare 524s, so a busy guard defers this run to the next tick.
+  const release = tryAcquireHeavyJob("embed-content");
+  if (!release) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Another background job is running (${currentHeavyJob() ?? "unknown"})`,
+      },
+      { status: 409 },
+    );
+  }
+
   try {
+    const startedAt = performance.now();
     const result = await runEmbeddingWorker({
       limit: parseLimit(request.nextUrl.searchParams.get("limit")),
+    });
+
+    // One greppable line per run. Without it, "the site stalled at 10:45" has
+    // no way to say whether this job was running then or for how long: the
+    // container is replaced on deploy, and `docker logs` dies with it.
+    console.info("[cron/embed-content] run finished", {
+      durationMs: Math.round(performance.now() - startedAt),
+      ...result,
     });
 
     if (result.modelUnavailable) {
@@ -53,5 +77,7 @@ export async function GET(request: NextRequest) {
       { success: false, error: "Embedding batch failed" },
       { status: 500 },
     );
+  } finally {
+    release();
   }
 }

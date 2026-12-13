@@ -11,9 +11,6 @@ export const MAX_SYNTH_GEMINI_KEY = 256;
 export const MAX_SYNTH_SEARCH_QUERY = 400;
 export const MAX_SYNTH_PAPER_TEXT = 65_000;
 
-export const DAILY_FREE_EXTRACTION_LIMIT = 15;
-export const DAILY_FREE_SYNTHESIS_LIMIT = 5;
-
 export const FRAMEWORK_ROLES: Record<SynthFramework, string[]> = {
   PICO: ["Population / Context", "Intervention / Exposure", "Comparator", "Outcome"],
   SPIDER: ["Sample", "Phenomenon of Interest", "Design", "Evaluation", "Research Type"],

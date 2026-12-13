@@ -102,17 +102,30 @@ export function computePrisma2020Counts(params: {
     (p) => p.stage === "INCLUDED" && p.finalStatus === "INCLUDED",
   ).length;
 
-  const reasonMap = new Map<string, number>();
-  for (const p of papers) {
-    if (p.finalStatus === "EXCLUDED") {
+  // Exclusion reasons belong to the stage that produced them: a title/abstract
+  // exclusion must never appear under the full-text box (or vice versa).
+  const collectReasons = (
+    predicate: (paper: (typeof papers)[number]) => boolean,
+  ) => {
+    const reasonMap = new Map<string, number>();
+    for (const p of papers) {
+      if (p.finalStatus !== "EXCLUDED" || !predicate(p)) continue;
       const key = p.exclusionReason?.trim() || "Unspecified reason";
       reasonMap.set(key, (reasonMap.get(key) ?? 0) + 1);
     }
-  }
+    return Array.from(reasonMap.entries())
+      .map(([reason, count]) => ({ reason, count }))
+      .sort((a, b) => b.count - a.count);
+  };
 
-  const exclusionReasons = Array.from(reasonMap.entries())
-    .map(([reason, count]) => ({ reason, count }))
-    .sort((a, b) => b.count - a.count);
+  const titleAbstractExclusionReasons = collectReasons(
+    (p) => p.stage === "TITLE_ABSTRACT",
+  );
+  const fullTextExclusionReasons = collectReasons(
+    (p) =>
+      p.stage === "FULL_TEXT" &&
+      !p.exclusionReason?.toLowerCase().includes("unavailable"),
+  );
 
   const titleDecisions: DecisionPairInput[] = decisions
     .filter(
@@ -138,7 +151,8 @@ export function computePrisma2020Counts(params: {
     reportsAssessed,
     excludedFullText,
     studiesIncluded,
-    exclusionReasons,
+    titleAbstractExclusionReasons,
+    fullTextExclusionReasons,
     cohensKappa: kappaResult.kappa,
     agreementPercent: kappaResult.agreementPercent,
     pairCount: kappaResult.pairCount,
@@ -161,12 +175,12 @@ export function buildPrismaMethodsParagraph(params: {
     ? new Date(searchLogs[0].executedAt).toISOString().slice(0, 10)
     : new Date().toISOString().slice(0, 10);
 
-  const reasonsText =
-    counts.exclusionReasons.length > 0
-      ? ` Primary exclusion reasons included ${counts.exclusionReasons
+  const fullTextReasonsText =
+    counts.excludedFullText > 0 && counts.fullTextExclusionReasons.length > 0
+      ? ` (primary reasons: ${counts.fullTextExclusionReasons
           .slice(0, 4)
           .map((r) => `${r.reason} (n = ${r.count})`)
-          .join("; ")}.`
+          .join("; ")})`
       : "";
 
   const kappaText =
@@ -180,6 +194,6 @@ export function buildPrismaMethodsParagraph(params: {
     `After removing n = ${counts.duplicatesRemoved} duplicate records, n = ${counts.recordsScreened} unique titles and abstracts were screened, ` +
     `resulting in n = ${counts.excludedTitleAbstract} exclusions. ` +
     `Of the n = ${counts.reportsSought} reports sought for full-text retrieval, n = ${counts.reportsNotRetrieved} could not be retrieved and n = ${counts.reportsAssessed} were assessed for eligibility. ` +
-    `Following full-text assessment, n = ${counts.excludedFullText} reports were excluded,${reasonsText} leaving n = ${counts.studiesIncluded} studies included in the final synthesis.${kappaText}`
+    `Following full-text assessment, n = ${counts.excludedFullText} reports were excluded${fullTextReasonsText}, leaving n = ${counts.studiesIncluded} studies included in the final synthesis.${kappaText}`
   );
 }

@@ -136,7 +136,10 @@ export interface Prisma2020Counts {
   reportsAssessed: number;
   excludedFullText: number;
   studiesIncluded: number;
-  exclusionReasons: Array<{ reason: string; count: number }>;
+  /** Reasons for exclusions made at the title/abstract stage. */
+  titleAbstractExclusionReasons: Array<{ reason: string; count: number }>;
+  /** Reasons for exclusions made at the full-text stage (retrieval failures excluded). */
+  fullTextExclusionReasons: Array<{ reason: string; count: number }>;
   cohensKappa: number | null;
   agreementPercent: number | null;
   pairCount: number;

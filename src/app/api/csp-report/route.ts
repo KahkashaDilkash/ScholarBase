@@ -59,15 +59,39 @@ function first(value: string | string[] | undefined): string {
   return value ?? "";
 }
 
+/**
+ * Where the offending call was made, as `file:line:column`.
+ *
+ * `blocked-uri: eval` says only that *some* script called eval — it does not
+ * say which one, and that is the entire question. Chrome reports the calling
+ * script in `source-file` (plus line/column), so the origin of the call is
+ * right there in the body: `chrome-extension://…` is a browser extension,
+ * `/cdn-cgi/…` is Cloudflare-injected, `/_next/…` or our own origin is code we
+ * shipped. Dropping these three fields turned a one-line answer into an
+ * unanswerable log entry.
+ */
+function violationSource(body: CspReport): string {
+  const file = first(body["source-file"]);
+  if (!file) return "";
+  const parts = [file];
+  for (const part of [body["line-number"], body["column-number"]]) {
+    if (part !== undefined && part !== null) parts.push(String(part));
+  }
+  return parts.join(":");
+}
+
 export async function POST(request: Request) {
   try {
     const body = unwrap(await request.json());
     const directive = first(body["violated-directive"]);
     const blocked = first(body["blocked-uri"]);
     const page = body["document-uri"] ?? "";
+    const source = violationSource(body);
 
     console.warn(
-      `[csp-violation] directive=${directive} blocked=${blocked} page=${page}`,
+      `[csp-violation] directive=${directive} blocked=${blocked} page=${page}${
+        source ? ` source=${source}` : ""
+      }`,
     );
   } catch {
     // A malformed report must never surface as an error to the browser.

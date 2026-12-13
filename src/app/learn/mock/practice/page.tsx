@@ -51,6 +51,8 @@ export default async function CustomPracticeMockPage({
     );
   }
 
+  const sessionKey = `practice-${qs.subjectId ?? "all"}-${qs.unitId ?? "all"}-${count}`;
+
   return (
     <main className="px-2 py-4 sm:px-4">
       <CbtMockEngine
@@ -58,6 +60,7 @@ export default async function CustomPracticeMockPage({
         title={started.data.title}
         durationLimitSeconds={started.data.durationLimitSeconds}
         questions={started.data.questions}
+        sessionKey={sessionKey}
       />
     </main>
   );

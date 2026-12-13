@@ -78,36 +78,36 @@ export function CbtMockEngine({
   title,
   durationLimitSeconds,
   questions,
+  sessionKey,
 }: {
   attemptId: string;
   title: string;
   durationLimitSeconds: number;
   questions: CbtQuestionItem[];
+  /**
+   * Stable key for the drill configuration (subject/unit/count or paper id).
+   * The server creates a fresh attempt on every page load, so keying local
+   * persistence by `attemptId` would lose the saved state on reload.
+   */
+  sessionKey?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const submitDialogRef = useRef<HTMLDialogElement>(null);
   const paletteDialogRef = useRef<HTMLDialogElement>(null);
 
-  const storageKey = `sb-cbt-attempt-${attemptId}`;
+  const storageKey = `sb-cbt-attempt-${sessionKey ?? attemptId}`;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState(durationLimitSeconds);
   const [submitting, setSubmitting] = useState(false);
+  // Absolute deadline (epoch ms) so a reload cannot reset or "cheat" the timer.
+  const deadlineRef = useRef<number>(0);
+  // Persist only after the saved state has been read, otherwise the first
+  // render would overwrite localStorage with the initial defaults.
+  const [hydrated, setHydrated] = useState(false);
+  const finishedRef = useRef(false);
 
   const [drafts, setDrafts] = useState<Record<string, QuestionDraftState>>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const saved = window.localStorage.getItem(storageKey);
-        if (saved) {
-          const parsed = JSON.parse(saved) as {
-            drafts?: Record<string, QuestionDraftState>;
-          };
-          if (parsed.drafts) return parsed.drafts;
-        }
-      } catch {
-        // ignore corrupted localStorage
-      }
-    }
     const first = questions[0];
     return first
       ? {
@@ -142,14 +142,76 @@ export function CbtMockEngine({
     });
   }, [currentQuestion]);
 
-  // Persist local draft for reload/network resilience
+  // Restore an in-progress attempt once after mount. Saved state is discarded
+  // when its deadline has passed so an abandoned drill cannot leak into a new
+  // one (the server starts a new attempt on every visit).
   useEffect(() => {
+    type SavedAttempt = {
+      drafts?: Record<string, QuestionDraftState>;
+      currentIndex?: number;
+      expiresAt?: number;
+    };
+    let saved: SavedAttempt | null = null;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ drafts }));
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) saved = JSON.parse(raw) as SavedAttempt;
+    } catch {
+      saved = null;
+    }
+
+    if (saved?.expiresAt && saved.expiresAt > Date.now()) {
+      if (saved.drafts && typeof saved.drafts === "object") {
+        setDrafts((prev) => ({ ...prev, ...saved.drafts }));
+      }
+      setCurrentIndex(
+        Math.min(
+          Math.max(0, Number(saved.currentIndex) || 0),
+          Math.max(0, questions.length - 1),
+        ),
+      );
+      setRemainingSeconds(
+        Math.max(0, Math.floor((saved.expiresAt - Date.now()) / 1000)),
+      );
+      deadlineRef.current = saved.expiresAt;
+    } else {
+      try {
+        window.localStorage.removeItem(storageKey);
+      } catch {
+        // ignore
+      }
+      deadlineRef.current = Date.now() + durationLimitSeconds * 1000;
+    }
+    setHydrated(true);
+  }, [durationLimitSeconds, questions.length, storageKey]);
+
+  // Persist answers, marked state, position, and the absolute deadline.
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      window.localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          drafts,
+          currentIndex,
+          expiresAt: deadlineRef.current,
+        }),
+      );
     } catch {
       // ignore storage quota
     }
-  }, [drafts, storageKey]);
+  }, [currentIndex, drafts, hydrated, storageKey]);
+
+  // Warn before an accidental tab close while the attempt is still running.
+  useEffect(() => {
+    if (!hydrated) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (finishedRef.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hydrated]);
 
   const performSubmit = useCallback(async () => {
     if (submitting) return;
@@ -175,6 +237,7 @@ export function CbtMockEngine({
         setSubmitting(false);
         return;
       }
+      finishedRef.current = true;
       try {
         window.localStorage.removeItem(storageKey);
       } catch {
@@ -495,19 +558,19 @@ export function CbtMockEngine({
               <button
                 type="button"
                 onClick={toggleMarkAndNext}
-                className="inline-flex items-center gap-1 rounded-xl border border-violet-300 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-900 hover:bg-violet-100 dark:border-violet-700 dark:bg-violet-950/40 dark:text-violet-200"
+                className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-violet-300 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-900 hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 dark:border-violet-700 dark:bg-violet-950/40 dark:text-violet-200 dark:hover:bg-violet-900/60 dark:hover:text-violet-100 dark:focus-visible:ring-violet-400 dark:focus-visible:ring-offset-slate-900"
               >
                 <BookmarkCheck className="h-3.5 w-3.5" />
                 {currentDraft?.isMarkedForReview ? "Unmark" : "Mark for Review & Next"}
               </button>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={currentIndex === 0}
                 onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold disabled:opacity-40 dark:border-slate-700"
+                className="min-h-11 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold disabled:opacity-40 dark:border-slate-700"
               >
                 Previous
               </button>
@@ -515,7 +578,7 @@ export function CbtMockEngine({
                 <button
                   type="button"
                   onClick={() => setCurrentIndex((i) => i + 1)}
-                  className="rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950"
+                  className="min-h-11 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950"
                 >
                   Save &amp; Next
                 </button>
@@ -523,7 +586,7 @@ export function CbtMockEngine({
                 <button
                   type="button"
                   onClick={() => submitDialogRef.current?.showModal()}
-                  className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  className="min-h-11 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
                 >
                   Finish &amp; Submit
                 </button>

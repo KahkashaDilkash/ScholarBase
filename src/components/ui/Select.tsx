@@ -176,9 +176,20 @@ export function Select({
         >
           {selectedOption?.label}
         </span>
-        <span className="sb-select-chevron shrink-0" aria-hidden="true">
-          ⌄
-        </span>
+        <svg
+          className="sb-select-chevron h-4 w-4 shrink-0"
+          viewBox="0 0 20 20"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M5 7.5 10 12.5 15 7.5"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
       </button>
       {open && (
         <div

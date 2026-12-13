@@ -20,6 +20,7 @@ import { BookmarkButton } from "@/components/interactions/BookmarkButton";
 import { CommentSection } from "@/components/interactions/CommentSection";
 import { RemovedContentNotice } from "@/components/moderation/RemovedContentNotice";
 import { getModeratorDeletedContent } from "@/lib/deleted-content";
+import { isUserAdmin } from "@/lib/auth";
 import { QuestionPracticeClient } from "@/components/exam-prep/QuestionPracticeClient";
 
 export async function generateMetadata({
@@ -99,6 +100,9 @@ export default async function ExamQuestionDetailPage({
   }
 
   const userVote = question.votes?.[0]?.voteType ?? null;
+  const isOwner = Boolean(user && user.id === question.author?.id);
+  // Only pay for the admin lookup when the viewer is not the author.
+  const isAdmin = user && !isOwner ? await isUserAdmin(user.id) : false;
   const examLabel = EXAM_TYPE_LABELS[question.examType];
   const answerSummary =
     question.explanation ??
@@ -180,10 +184,13 @@ export default async function ExamQuestionDetailPage({
           : undefined
       }
       managementControls={
-        user?.id === question.author?.id ? (
+        isOwner || isAdmin ? (
           <OwnerActionsDropdown
+            editHref={`/learn/questions/${question.slug}/edit`}
+            editLabel="Edit"
             onDelete={handleDelete}
-            isOwner={true}
+            isOwner={isOwner}
+            isAdmin={isAdmin}
             deleteLabel="Delete"
           />
         ) : null

@@ -107,6 +107,8 @@ export function ExamQuestionCard({
       managementControls={
         isOwner ? (
           <OwnerActionsDropdown
+            editHref={`/learn/questions/${question.slug}/edit`}
+            editLabel="Edit"
             onDelete={async () => {
               const res = await deleteExamQuestion(question.id);
               if (!res.success) {

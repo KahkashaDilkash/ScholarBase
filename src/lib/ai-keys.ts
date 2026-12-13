@@ -1,0 +1,148 @@
+/**
+ * Multi-key rotation for the shared AI provider keys.
+ *
+ * `GEMINI_API_KEY` / `GROQ_API_KEY` are the primary keys; `GEMINI_API_KEY_1`
+ * through `_10` (and the Groq equivalent) are extra keys from separate
+ * accounts or projects. Free-tier quotas are per key, so when one key answers
+ * `429` the next request should go out on a different one instead of failing
+ * the run.
+ *
+ * Why rotate instead of firing every key in parallel: a parallel fan-out
+ * multiplies quota consumption by the number of keys (every request counts,
+ * including the ones you discard) and is exactly the behaviour that drains a
+ * free tier. Rotation spends one request per attempt, and requests that are
+ * already concurrent naturally land on different keys because the cursor
+ * advances per call.
+ *
+ * State lives on `globalThis` for the same reason as `background-jobs.ts`:
+ * Next.js bundles server code per route, so a module-scoped cursor would be
+ * instantiated once per bundle and the routes would not share it.
+ */
+export type AiProvider = "gemini" | "groq";
+
+const ENV_BASE: Record<AiProvider, string> = {
+  gemini: "GEMINI_API_KEY",
+  groq: "GROQ_API_KEY",
+};
+
+/** Numbered keys documented in `.env.example` (`_1` … `_10`). */
+const MAX_NUMBERED_KEYS = 10;
+
+/** How long a key that answered `429`/quota is passed over. Gemini's free
+ * limits are mostly per minute, so a minute is enough to stop hammering. */
+const KEY_COOLDOWN_MS = 60_000;
+
+type RotationState = {
+  cursor: number;
+  cooldownUntil: Map<string, number>;
+};
+
+const STATE_KEY = Symbol.for("scholarbase.ai-key-rotation");
+
+function state(): RotationState {
+  const host = globalThis as typeof globalThis & {
+    [STATE_KEY]?: RotationState;
+  };
+  host[STATE_KEY] ??= { cursor: 0, cooldownUntil: new Map() };
+  return host[STATE_KEY];
+}
+
+/**
+ * Every configured key for a provider, primary first, duplicates removed.
+ *
+ * Empty entries are ignored: `.env.example` ships every numbered key as `""`,
+ * so "configured" must mean "non-empty", not "present".
+ */
+export function aiApiKeys(provider: AiProvider): string[] {
+  const base = ENV_BASE[provider];
+  const names = [
+    base,
+    ...Array.from(
+      { length: MAX_NUMBERED_KEYS },
+      (_, index) => `${base}_${index + 1}`,
+    ),
+  ];
+  const keys = names
+    .map((name) => process.env[name]?.trim())
+    .filter((key): key is string => Boolean(key));
+  return [...new Set(keys)];
+}
+
+/**
+ * Round-robin key for a new request, skipping keys still cooling down from a
+ * quota error. Returns `null` when the provider is not configured at all.
+ *
+ * When every key is cooling down it returns one anyway: a fresh `429` is
+ * cheaper than refusing to call the provider.
+ */
+export function pickAiApiKey(provider: AiProvider): string | null {
+  const keys = aiApiKeys(provider);
+  if (keys.length === 0) return null;
+
+  const { cursor, cooldownUntil } = state();
+  const now = Date.now();
+
+  for (let offset = 0; offset < keys.length; offset += 1) {
+    const index = (cursor + offset) % keys.length;
+    if ((cooldownUntil.get(keys[index]) ?? 0) <= now) {
+      state().cursor = (index + 1) % keys.length;
+      return keys[index];
+    }
+  }
+
+  const key = keys[cursor % keys.length];
+  state().cursor = (cursor + 1) % keys.length;
+  return key;
+}
+
+/** `true` for the provider errors that a different key can fix. */
+export function isQuotaError(error: unknown): boolean {
+  const message = (
+    error instanceof Error ? error.message : String(error)
+  ).toLowerCase();
+  return (
+    message.includes("429") ||
+    message.includes("rate limit") ||
+    message.includes("quota")
+  );
+}
+
+/**
+ * Run `attempt` with `key`, retrying on the other configured keys of the same
+ * provider when it fails with a quota/rate-limit error.
+ *
+ * `key` is always tried first, even when it is not part of the server pool: in
+ * that case it is a user's BYOK key, and silently falling back to server keys
+ * would spend our quota on their behalf. Only server-pool keys rotate.
+ *
+ * Non-quota errors are rethrown immediately: a malformed response or a network
+ * failure is not fixed by another key, and retrying would multiply load.
+ */
+export async function callWithAiKeyRotation<T>(
+  provider: AiProvider,
+  key: string,
+  attempt: (key: string) => Promise<T>,
+): Promise<T> {
+  const pool = aiApiKeys(provider);
+  const fallbacks = pool.includes(key)
+    ? pool.filter((candidate) => candidate !== key)
+    : [];
+
+  let lastError: unknown;
+  for (const candidate of [key, ...fallbacks]) {
+    try {
+      return await attempt(candidate);
+    } catch (error) {
+      lastError = error;
+      if (!isQuotaError(error)) throw error;
+      state().cooldownUntil.set(candidate, Date.now() + KEY_COOLDOWN_MS);
+    }
+  }
+  throw lastError;
+}
+
+/** Forgets the cursor and cooldowns. Tests only. */
+export function resetAiKeyRotation(): void {
+  state().cursor = 0;
+  state().cooldownUntil.clear();
+}

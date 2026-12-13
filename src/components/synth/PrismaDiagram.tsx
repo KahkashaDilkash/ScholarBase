@@ -71,7 +71,8 @@ export function PrismaDiagram({
     setTimeout(() => setCopiedMethods(false), 2000);
   };
 
-  const topReasons = counts.exclusionReasons.slice(0, 4);
+  const topFullTextReasons = counts.fullTextExclusionReasons.slice(0, 4);
+  const topTitleAbstractReasons = counts.titleAbstractExclusionReasons.slice(0, 2);
 
   return (
     <div className="space-y-4">
@@ -176,13 +177,18 @@ export function PrismaDiagram({
           </text>
 
           {/* Box 4: Excluded Title/Abstract */}
-          <rect x="392" y="138" width="308" height="68" rx="8" fill="#fef2f2" stroke="#991b1b" strokeWidth="1.5" />
+          <rect x="392" y="138" width="308" height="90" rx="8" fill="#fef2f2" stroke="#991b1b" strokeWidth="1.5" />
           <text x="406" y="164" fontSize="13" fontWeight="700" fill="#7f1d1d">
             Records excluded (Title/Abstract)
           </text>
           <text x="406" y="186" fontSize="13" fill="#7f1d1d">
             n = {counts.excludedTitleAbstract}
           </text>
+          {topTitleAbstractReasons.map((r, idx) => (
+            <text key={r.reason} x="406" y={204 + idx * 16} fontSize="12" fill="#991b1b">
+              • {r.reason.slice(0, 38)} (n = {r.count})
+            </text>
+          ))}
 
           <line x1="338" y1="172" x2="390" y2="172" stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
           <line x1="198" y1="206" x2="198" y2="230" stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
@@ -222,12 +228,12 @@ export function PrismaDiagram({
           <text x="406" y="334" fontSize="13" fontWeight="700" fill="#7f1d1d">
             Reports excluded (Full-Text): n = {counts.excludedFullText}
           </text>
-          {topReasons.length === 0 ? (
+          {topFullTextReasons.length === 0 ? (
             <text x="406" y="358" fontSize="13" fill="#991b1b">
               No full-text exclusions recorded
             </text>
           ) : (
-            topReasons.map((r, idx) => (
+            topFullTextReasons.map((r, idx) => (
               <text key={r.reason} x="406" y={356 + idx * 17} fontSize="13" fill="#7f1d1d">
                 • {r.reason.slice(0, 36)} (n = {r.count})
               </text>

@@ -100,7 +100,8 @@ export function PrismaExportsTab({
             Academic Exports (100% Client-Side)
           </h2>
           <p className="text-xs text-slate-500 sm:text-sm">
-            Export multi-sheet Excel matrices, Zotero/Mendeley `.ris`/`.bib` libraries, and PRISMA 2020 flow graphics.
+            Export multi-sheet Excel matrices, Zotero/Mendeley{" "}
+            <code>.ris</code>/<code>.bib</code> libraries, and PRISMA 2020 flow graphics.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

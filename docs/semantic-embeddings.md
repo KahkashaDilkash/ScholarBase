@@ -133,6 +133,14 @@ curl -fsS -H "Authorization: Bearer $CRON_SECRET" \
 Start with `limit=10` on the 2 OCPU box, watch the cron duration and database
 CPU, then raise it. For the initial backfill, run the task every minute with
 `limit=50` until the queue drains, then return to the normal 5-minute cadence.
+
+Because ONNX inference occupies every core of the single standalone
+`node server.js` process, the route holds the process-wide heavy-job guard in
+`src/lib/background-jobs.ts`. If `enrich-synth-papers` (PDF.js parsing) is
+inside the process, the embedding run returns `409` with
+`{"success":false,"error":"Another background job is running (…)"}` and the
+jobs stay queued for the next tick.
+
 The route returns:
 
 ```json

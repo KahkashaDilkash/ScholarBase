@@ -22,6 +22,32 @@ import { Select } from "@/components/ui/Select";
 import { FieldLabel } from "@/components/ui/FieldLabel";
 import { CharacterCounter } from "@/components/ui/CharacterCounter";
 
+type CorrectionItem = {
+  id: string;
+  field: "ANSWER_KEY" | "STEM" | "OPTIONS" | "EXPLANATION" | "UNIT_TAG" | "OTHER";
+  suggestedAnswerIds: string[];
+  suggestedText?: string | null;
+  reason: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  createdAt: string | Date;
+  user?: { name: string | null; handle: string | null } | null;
+};
+
+const CORRECTION_FIELD_LABELS: Record<CorrectionItem["field"], string> = {
+  ANSWER_KEY: "Official Answer Key",
+  STEM: "Question Stem",
+  OPTIONS: "Option Text",
+  EXPLANATION: "Explanation",
+  UNIT_TAG: "Syllabus Unit",
+  OTHER: "Other",
+};
+
+const CORRECTION_STATUS_CLASS: Record<CorrectionItem["status"], string> = {
+  PENDING: "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200",
+  APPROVED: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200",
+  REJECTED: "bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200",
+};
+
 interface QuestionPracticeClientProps {
   question: {
     id: string;
@@ -45,6 +71,7 @@ interface QuestionPracticeClientProps {
     prevSlug?: string | null;
     nextSlug?: string | null;
     pendingCorrections: number;
+    corrections?: CorrectionItem[];
   };
 }
 
@@ -63,6 +90,12 @@ export function QuestionPracticeClient({ question }: QuestionPracticeClientProps
   const [suggestedText, setSuggestedText] = useState("");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [corrections, setCorrections] = useState<CorrectionItem[]>(
+    question.corrections ?? [],
+  );
+  const [correctionCount, setCorrectionCount] = useState(
+    question.pendingCorrections,
+  );
 
   const options = normalizeQuestionOptions(question.options);
   const solveRate =
@@ -105,6 +138,21 @@ export function QuestionPracticeClient({ question }: QuestionPracticeClientProps
         return;
       }
       toast("Correction submitted for review. Thank you!", "success");
+      // Show the new suggestion immediately instead of waiting for a reload.
+      setCorrections((prev) => [
+        {
+          id: `local-${Date.now()}`,
+          field: correctionField,
+          suggestedAnswerIds,
+          suggestedText: suggestedText.trim() || null,
+          reason: reason.trim(),
+          status: "PENDING",
+          createdAt: new Date().toISOString(),
+          user: { name: "You", handle: null },
+        },
+        ...prev,
+      ]);
+      setCorrectionCount((count) => count + 1);
       setReason("");
       setSuggestedText("");
       setSuggestedAnswerIds([]);
@@ -216,9 +264,9 @@ export function QuestionPracticeClient({ question }: QuestionPracticeClientProps
             >
               <Flag className="h-3.5 w-3.5" />
               Suggest Correction
-              {question.pendingCorrections > 0 ? (
+              {correctionCount > 0 ? (
                 <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
-                  {question.pendingCorrections}
+                  {correctionCount}
                 </span>
               ) : null}
             </button>
@@ -285,7 +333,7 @@ export function QuestionPracticeClient({ question }: QuestionPracticeClientProps
 
       <dialog
         ref={dialogRef}
-        className="m-auto w-[min(92vw,32rem)] rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        className="m-auto max-h-[85vh] w-[min(92vw,32rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
       >
         <form onSubmit={handleCorrectionSubmit} className="space-y-4">
           <div className="flex items-center justify-between">
@@ -298,6 +346,53 @@ export function QuestionPracticeClient({ question }: QuestionPracticeClientProps
               Close
             </button>
           </div>
+
+          {corrections.length > 0 ? (
+            <section className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950/60">
+              <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                Existing Suggestions ({corrections.length})
+              </h4>
+              <div className="max-h-48 space-y-2 overflow-y-auto">
+                {corrections.map((correction) => (
+                  <article
+                    key={correction.id}
+                    className="rounded-lg border border-slate-200 bg-white p-2.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">
+                        {CORRECTION_FIELD_LABELS[correction.field]}
+                      </span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${CORRECTION_STATUS_CLASS[correction.status]}`}
+                      >
+                        {correction.status}
+                      </span>
+                    </div>
+                    {correction.suggestedAnswerIds.length > 0 ? (
+                      <p className="mt-1 text-slate-600 dark:text-slate-300">
+                        Proposed key: ({correction.suggestedAnswerIds.join(", ")})
+                      </p>
+                    ) : null}
+                    {correction.suggestedText ? (
+                      <p className="mt-1 line-clamp-3 wrap-anywhere text-slate-600 dark:text-slate-300">
+                        {correction.suggestedText}
+                      </p>
+                    ) : null}
+                    <p className="mt-1 line-clamp-2 wrap-anywhere text-slate-500 dark:text-slate-400">
+                      Reason: {correction.reason}
+                    </p>
+                    <p className="mt-1 text-[10px] text-slate-400">
+                      {correction.user?.name ||
+                        (correction.user?.handle
+                          ? `@${correction.user.handle}`
+                          : "Scholar")}{" "}
+                      · {new Date(correction.createdAt).toISOString().slice(0, 10)}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           <div className="space-y-1">
             <FieldLabel htmlFor="correction-field">What needs fixing?</FieldLabel>

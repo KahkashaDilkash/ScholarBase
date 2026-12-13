@@ -14,6 +14,14 @@ the corresponding code reaches production.
 | `SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT` | Coolify/CI build environment only | Recommended | Enables source-map upload during the image build. Never expose `SENTRY_AUTH_TOKEN` to the browser or runtime container. |
 | `TURNSTILE_SECRET_KEY` / `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Coolify application environment; production build also needs the matching `NEXT_PROD_PUBLIC_TURNSTILE_SITE_KEY` GitHub secret | Already required | Contact form fails closed without them. Use a matching site/secret pair and allow the exact staging or production hostname in Cloudflare Turnstile. |
 
+`GEMINI_API_KEY_1.._10` and `GROQ_API_KEY_1.._10` are optional. They are extra
+keys for the same providers, used by `src/lib/ai-keys.ts`: a request that gets
+`429`/quota retries on the next key, and concurrent requests rotate across the
+pool. Blank entries are ignored, duplicates are dropped, and a user's BYOK key
+never falls back to them. Rotation is not parallel fan-out on purpose: firing
+every key at once would multiply quota consumption, which is the problem it is
+meant to solve.
+
 ## 2. Lock origin traffic to Cloudflare (rate-limit bypass)
 
 `getClientIp()` trusts `cf-connecting-ip` unconditionally. If the Coolify
@@ -116,3 +124,116 @@ await (await fetch("/api/monitoring/sentry-test", { method: "POST" })).json()
 - `{ configured: false }` → the deployment lacks the DSN: set the env var
   in Coolify and **rebuild/redeploy** (NEXT_PUBLIC_ vars are inlined at build time).
 - `403` → you are not admin-logged-in on that tab.
+
+## 6. Origin saturation (Cloudflare error 524)
+
+`error 524` means Cloudflare reached the origin and waited the full 100 s
+timeout. `output: "standalone"` runs exactly **one** `node server.js` process,
+and every Coolify scheduled task reaches that same process over HTTP, so a
+scheduled PDF/embedding run competes with page rendering for the same 2 OCPU
+host that also runs the self-hosted Supabase stack.
+
+What the code now does about it:
+
+- `src/lib/background-jobs.ts` allows only one CPU-heavy job at a time
+  (`enrich-synth-papers`, `embed-content`). A second run gets `409` with the
+  name of the job holding the queue; the next tick picks the work up again.
+- The enrichment PDF walk stops after 4 attempts **or** 45 s
+  (`MAX_PDF_FETCH_ATTEMPTS`, `PDF_WALK_BUDGET_MS` in
+  `src/lib/synth/seo-enrichment.ts`).
+- `src/lib/db.ts` applies `DB_STATEMENT_TIMEOUT_MS` (default 30 s) to every
+  pooled connection so a stuck statement fails instead of holding a request
+  until Cloudflare kills it.
+- `GET /api/health` (`src/app/api/health/route.ts`) is the healthcheck target:
+  static `ok`, no auth, no database. `?deep=1` adds a `SELECT 1` for humans
+  only. The heavy cron routes log one `run finished` line with `durationMs`.
+
+For a 524 storm, check in this order:
+
+1. `docker stats --no-stream` and `dmesg -T | grep -i -E "oom|killed process"`
+   on the host, plus `cat /proc/loadavg`. The homepage does one auth call, so
+   if `/` times out the process or host is starved — not a slow query.
+2. Pause the three Coolify tasks (`enrich-synth-papers`, `embed-content`,
+   `generate-journal-about`) and reload. Recovery confirms in-process cron
+   starvation; if it stays down, look at the database:
+   `select pid, now()-query_start as dur, state, left(query,80) from pg_stat_activity where state <> 'idle' order by dur desc limit 10;`
+3. Under Supavisor transaction pooling the per-connection `SET` may not stick to
+   the backend a later statement reuses. Make the cap durable at the role level:
+
+   ```sql
+   ALTER ROLE <app_role> SET statement_timeout = '30s';
+   ```
+
+   Never raise it to hide a missing index — fix the query.
+
+### 6a. Make the next 524 explainable
+
+Measured on the production host (2026-12-13): `2` OCPUs, ~11.9 GB RAM, 2.2 GB
+already in swap, 37 containers (two complete Supabase stacks plus production
+and staging apps). The app answered `/` in 20 ms and `/synth/papers` in
+30–74 ms at `loadavg` ~1.8, so the load alone does not explain a 100 s hang:
+the failure is episodic. It also left no trace, because:
+
+- `log_min_duration_statement = -1` on both database clusters: slow statements
+  are never logged.
+- The app container is replaced on every deploy, and `docker logs` dies with
+  it. `cron.job_run_details` had no runs in the window, so pg_cron was not it.
+
+Three instruments close that gap. The first is host-level and permanent:
+
+```sql
+-- production database (supabase-db-…, the one with the 185k-row Journal table)
+ALTER SYSTEM SET log_min_duration_statement = 5000;   -- 5 s
+SELECT pg_reload_conf();
+-- rollback: ALTER SYSTEM RESET log_min_duration_statement; SELECT pg_reload_conf();
+-- check:    SHOW log_min_duration_statement;
+```
+
+Then `docker logs <db> | grep duration:` names the statement and its runtime
+for the next incident instead of leaving a theory.
+
+The other two are app-level: `GET /api/health` exists after the next deploy, and
+each heavy cron logs `run finished durationMs=…`. Register the Coolify
+healthcheck (it runs inside the container, so no Cloudflare/Traefik in the
+path):
+
+| Field | Value | Why |
+| --- | --- | --- |
+| Port | `3000` | `Dockerfile`: `ENV PORT=3000`, `EXPOSE 3000`. Port 80 never listens. |
+| Path | `/api/health` | Static. `/` renders the whole app every probe. |
+| Expected | `200`, body `ok` | Body match stops a stray listener looking healthy |
+| Interval / Timeout / Retries / Start | `15` / `5` / `3` / `30` | Unhealthy in ~60 s, before Cloudflare's 100 s |
+
+Docker never restarts an unhealthy container, so this is a thermometer, not a
+fix: probe red while pages 524 means the process itself stalled; probe green
+while Cloudflare 524s means the edge→container path (Traefik, connection
+limits, Cloudflare) is at fault.
+
+### 6b. Database memory
+
+`shared_buffers = 128MB` (Supabase default) against a **1.8 GB** `Journal` table
+with vector columns is why a single-row `UPDATE` measured 1,871 ms mean in
+`pg_stat_statements`. `shared_buffers` is Postgres' own page cache held in
+**RAM** (anonymous shared memory inside the database container) — the data
+itself lives on the NVMe disk, and the cache is a copy of recently read pages.
+It is not "ROM": nothing is persisted there and the setting only sizes a
+memory region.
+
+The read path is three levels: `shared_buffers` (Postgres) → OS page cache
+(`buff/cache` in `free -m`, also RAM, reclaimable) → disk. With ~11.9 GB total
+and ~5.8 GB currently in the page cache, a larger `shared_buffers` trades
+reclaimable page cache for Postgres-managed pages; it does not add memory.
+
+```sql
+-- production database; in /etc/postgresql/postgresql.conf or via ALTER SYSTEM
+ALTER SYSTEM SET shared_buffers = '2GB';
+ALTER SYSTEM SET effective_cache_size = '6GB';
+-- needs a restart (shared_buffers is not reloadable):
+--   docker restart supabase-db-<ref>   (brief downtime for that stack)
+-- rollback: ALTER SYSTEM RESET shared_buffers; … then restart
+```
+
+Size it to ~25% of the host's RAM at most, keep at least 2 GB free for the
+Supabase control plane and both app containers, and watch `free -m` swap after
+the restart. The real fix for the 185k-row table is batched writes (one
+`UPDATE … FROM (VALUES …)` instead of 366k round-trips), not a bigger cache.

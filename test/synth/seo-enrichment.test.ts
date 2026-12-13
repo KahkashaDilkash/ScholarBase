@@ -253,7 +253,88 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
     expect(redisSetMock).toHaveBeenCalledWith(
       "synth:seo-enrich:cooldown:gemini",
       "1",
-      { ex: 6 * 60 * 60 },
+      { ex: 8 * 60 },
     );
+  });
+
+  it("caps PDF attempts so one cron run cannot monopolise the web process", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: Array.from({ length: 8 }, (_, idx) =>
+        makeCandidate({
+          openAlexId: `W-BLOCKED-${idx}`,
+          doi: `10.1000/blocked-${idx}`,
+          oaPdfUrl: `https://blocked.test/${idx}.pdf`,
+        }),
+      ),
+      totalOpenAlexHits: 8,
+      filteredCount: 8,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+
+    extractOaPdfInMemoryMock.mockRejectedValue(
+      new Error("Could not retrieve Open Access PDF (HTTP 403)."),
+    );
+
+    const res = await runSynthSeoEnrichment({ limit: 2 });
+
+    // 8 candidates available, 4 attempts allowed: the old ceiling of 15 let a
+    // single run parse 15 publisher PDFs back-to-back inside `node server.js`.
+    expect(extractOaPdfInMemoryMock).toHaveBeenCalledTimes(4);
+    expect(res).toMatchObject({
+      success: true,
+      processed: 0,
+      pdfFailed: 4,
+      skippedReason: "all_oa_pdfs_failed",
+    });
+  });
+
+  it("stops walking PDFs once the wall-clock budget is spent", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: Array.from({ length: 4 }, (_, idx) =>
+        makeCandidate({
+          openAlexId: `W-SLOW-${idx}`,
+          doi: `10.1000/slow-${idx}`,
+          oaPdfUrl: `https://slow.test/${idx}.pdf`,
+        }),
+      ),
+      totalOpenAlexHits: 4,
+      filteredCount: 4,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+
+    let clock = 0;
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => clock);
+    extractOaPdfInMemoryMock.mockImplementation(async () => {
+      clock += 50_000; // one slow publisher link
+      throw new Error("Could not retrieve Open Access PDF (HTTP 403).");
+    });
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    try {
+      const res = await runSynthSeoEnrichment({ limit: 2 });
+
+      expect(extractOaPdfInMemoryMock).toHaveBeenCalledTimes(1);
+      expect(res).toMatchObject({
+        success: true,
+        processed: 0,
+        pdfFailed: 1,
+        skippedReason: "all_oa_pdfs_failed",
+      });
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining("PDF walk time budget reached"),
+        expect.anything(),
+      );
+    } finally {
+      nowSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
   });
 });

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   BarChart3,
@@ -14,9 +15,11 @@ import {
   X,
 } from "lucide-react";
 import {
+  deleteReviewProjectAction,
   refreshWorkspaceAction,
   updateReviewProjectSettingsAction,
 } from "@/app/actions/synth";
+import { Dialog } from "@/components/ui/Dialog";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import {
@@ -43,11 +46,14 @@ export function SynthWorkspace({
   initialRole: "OWNER" | "REVIEWER" | "VIEWER";
 }) {
   const { toast } = useToast();
+  const router = useRouter();
   const [project, setProject] = useState<WorkspaceProjectDTO>(initialProject);
   const [tab, setTab] = useState<WorkspaceTab>(
     initialProject.papers.length > 0 ? "screen" : "search",
   );
   const [showSettings, setShowSettings] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletingProject, setDeletingProject] = useState(false);
   const [copiedProtocol, setCopiedProtocol] = useState(false);
 
   const [editTitle, setEditTitle] = useState(initialProject.title);
@@ -118,6 +124,21 @@ export function SynthWorkspace({
       await refresh();
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleDeleteProject = async () => {
+    setDeletingProject(true);
+    try {
+      const res = await deleteReviewProjectAction(project.id);
+      if (!res.success) {
+        toast(res.error, "error");
+        return;
+      }
+      toast("Review project deleted.", "success");
+      router.push("/synth");
+    } finally {
+      setDeletingProject(false);
     }
   };
 
@@ -218,8 +239,9 @@ export function SynthWorkspace({
         </div>
       </header>
 
-      {/* Active Tab Content */}
-      {tab === "search" && (
+      {/* Active Tab Content. Search & Import stays mounted so PICO chips and
+          OpenAlex results survive tab switches. */}
+      <div hidden={tab !== "search"}>
         <SearchImportTab
           projectId={project.id}
           framework={project.framework}
@@ -234,7 +256,7 @@ export function SynthWorkspace({
             setTab("screen");
           }}
         />
-      )}
+      </div>
 
       {tab === "screen" && (
         <ScreeningTab
@@ -260,17 +282,28 @@ export function SynthWorkspace({
       )}
 
       {/* Project Settings Modal */}
-      {showSettings && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <form
-            onSubmit={handleSaveSettings}
-            className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
-          >
+      <Dialog
+        open={showSettings}
+        onClose={() => {
+          setShowSettings(false);
+          setConfirmDelete(false);
+        }}
+        label="Review protocol settings"
+        className="m-auto w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-3xl border border-slate-200 p-0 dark:border-slate-800"
+      >
+        <form
+          onSubmit={handleSaveSettings}
+          className="max-h-[90dvh] space-y-4 overflow-y-auto bg-white p-5 dark:bg-slate-900"
+        >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-slate-950 dark:text-white">
                 Review Protocol Settings
               </h2>
-              <button type="button" onClick={() => setShowSettings(false)}>
+              <button
+                type="button"
+                onClick={() => setShowSettings(false)}
+                aria-label="Close settings"
+              >
                 <X className="h-5 w-5 text-slate-500" />
               </button>
             </div>
@@ -359,9 +392,47 @@ export function SynthWorkspace({
                 {savingSettings ? "Saving..." : "Save Settings"}
               </button>
             </div>
+
+            {isOwner && (
+              <div className="space-y-2 rounded-2xl border border-rose-500/30 bg-rose-500/5 p-3.5">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-rose-700 dark:text-rose-300 sm:text-sm">
+                  Danger Zone
+                </h3>
+                <p className="text-xs text-rose-700/80 dark:text-rose-300/80 sm:text-sm">
+                  Deleting this review project permanently removes its screening
+                  log, extraction matrix, and search audit history.
+                </p>
+                {confirmDelete ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={deletingProject}
+                      onClick={handleDeleteProject}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-60 sm:text-sm"
+                    >
+                      {deletingProject ? "Deleting..." : "Yes, delete permanently"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-600 sm:text-sm"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-500/10 dark:text-rose-300 sm:text-sm"
+                  >
+                    Delete Review Project
+                  </button>
+                )}
+              </div>
+            )}
           </form>
-        </div>
-      )}
+      </Dialog>
     </div>
   );
 }

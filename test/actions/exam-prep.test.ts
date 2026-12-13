@@ -6,6 +6,7 @@ import {
   startMockAttempt,
   submitMockAttempt,
   submitQuestionCorrection,
+  updateExamQuestion,
 } from "@/app/actions/exam-prep";
 
 const { mockPrisma } = vi.hoisted(() => {
@@ -37,14 +38,16 @@ vi.mock("@/lib/db", () => ({ default: mockPrisma }));
 
 let isFrozen = false;
 let rateAllowed = true;
+let isAdmin = false;
 
 vi.mock("@/lib/auth", () => ({
   getActiveUser: vi.fn(async () => ({
-    user: { id: "user-1", name: "Test Scholar", isAdmin: false, isFrozen },
+    user: { id: "user-1", name: "Test Scholar", isAdmin, isFrozen },
     frozen: isFrozen,
   })),
-  getCurrentUser: vi.fn(async () => ({ id: "user-1", isAdmin: false })),
-  requireCurrentUser: vi.fn(async () => ({ id: "user-1", isAdmin: false, isFrozen })),
+  getCurrentUser: vi.fn(async () => ({ id: "user-1", isAdmin })),
+  requireCurrentUser: vi.fn(async () => ({ id: "user-1", isAdmin, isFrozen })),
+  isUserAdmin: vi.fn(async () => isAdmin),
   isAuthorizedOrAdmin: vi.fn(async () => false),
 }));
 
@@ -83,6 +86,7 @@ describe("exam-prep server actions", () => {
     vi.clearAllMocks();
     isFrozen = false;
     rateAllowed = true;
+    isAdmin = false;
   });
 
   it("blocks frozen accounts from creating questions", async () => {
@@ -316,6 +320,78 @@ describe("exam-prep server actions", () => {
         reputation: 120,
       },
     ]);
+  });
+
+  it("lets the author edit a question while keeping its slug", async () => {
+    mockPrisma.examQuestion.findUnique.mockResolvedValue({
+      id: "q-1",
+      slug: "original-slug",
+      authorId: "user-1",
+      isDeleted: false,
+      isFrozen: false,
+      canonicalQuestionId: null,
+    });
+    mockPrisma.examSubject.findUnique.mockResolvedValue({ id: "subj-1" });
+    mockPrisma.examQuestion.update.mockResolvedValue({
+      id: "q-1",
+      slug: "original-slug",
+    });
+
+    const res = await updateExamQuestion({
+      questionId: "q-1",
+      subjectId: "subj-1",
+      stem: "Which non-parametric test compares two independent samples?",
+      options: [
+        { id: "1", label: "1", text: "Mann-Whitney U test" },
+        { id: "2", label: "2", text: "Paired t-test" },
+      ],
+      correctOptionIds: ["1"],
+      answerStatus: "SINGLE",
+      explanation:
+        "Mann-Whitney U test evaluates rank differences between two independent groups without assuming normality.",
+    });
+
+    expect(res.success).toBe(true);
+    expect(mockPrisma.examQuestion.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "q-1" },
+        data: expect.objectContaining({
+          stem: "Which non-parametric test compares two independent samples?",
+          editedAt: expect.any(Date),
+        }),
+      }),
+    );
+    const updateArgs = mockPrisma.examQuestion.update.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    // The existing URL, discussion, and attempt history must survive an edit.
+    expect(updateArgs.data).not.toHaveProperty("slug");
+  });
+
+  it("rejects edits from a non-owner who is not an admin", async () => {
+    mockPrisma.examQuestion.findUnique.mockResolvedValue({
+      id: "q-9",
+      slug: "someone-elses",
+      authorId: "user-2",
+      isDeleted: false,
+      isFrozen: false,
+      canonicalQuestionId: null,
+    });
+
+    const res = await updateExamQuestion({
+      questionId: "q-9",
+      subjectId: "subj-1",
+      stem: "Which non-parametric test compares two independent samples?",
+      options: [
+        { id: "1", label: "1", text: "Mann-Whitney U test" },
+        { id: "2", label: "2", text: "Paired t-test" },
+      ],
+      correctOptionIds: ["1"],
+      answerStatus: "SINGLE",
+    });
+
+    expect(res.success).toBe(false);
+    expect(mockPrisma.examQuestion.update).not.toHaveBeenCalled();
   });
 
   it("handles empty published papers in leaderboards without running raw ranking SQL", async () => {

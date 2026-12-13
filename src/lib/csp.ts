@@ -68,11 +68,21 @@ export const CSP_REPORT_URI = "/api/csp-report";
  * `next dev` unusable — every page logs "eval() is not supported in this
  * environment" and React's error decoding is dead.
  *
- * It is deliberately NOT granted in production. Verified: none of the 87 built
- * chunks under `.next/static/chunks` contain `eval(`, and no `src/` file uses it.
- * Adding it unconditionally "to stop the console noise" would permanently allow
- * string-to-code execution in production, which is the single most valuable
- * thing this policy buys. Pinned by a test.
+ * It is deliberately NOT granted in production. Verified by scanning the
+ * deployed `/_next/static/chunks` for `dpl=ef71d77a…`: no `eval(`, and the only
+ * `Function(...)` call is Next's `noModule` legacy `polyfill-nomodule` chunk
+ * (`Function("return this")()` in its globalThis fallback), which a
+ * module-capable browser never loads and which short-circuits on `globalThis`
+ * regardless.
+ *
+ * A `blocked=eval` report therefore almost never means "our code": the caller
+ * is identified by the report's `source-file`, which `src/app/api/csp-report`
+ * logs. Observed live on `/blog` (a 404 page) while Cloudflare injects
+ * `/cdn-cgi/challenge-platform/…/jsd/main.js` into the document: same-origin, so
+ * `script-src 'self'` loads it, and its obfuscated payload decodes call targets
+ * at runtime. Adding `'unsafe-eval'` to silence one report would permanently
+ * allow string-to-code execution, which is the single most valuable thing this
+ * policy buys.
  */
 const IS_DEV = process.env.NODE_ENV !== "production";
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";

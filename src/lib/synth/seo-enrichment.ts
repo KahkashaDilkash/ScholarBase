@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { Redis } from "@upstash/redis";
+import { pickAiApiKey } from "@/lib/ai-keys";
 import prisma from "@/lib/db";
 import { createSynthSlug } from "./access";
 import { EXTRACTION_PRESETS } from "./constants";
@@ -13,11 +14,33 @@ const LOCK_KEY = "synth:seo-enrich:lock";
 const CURSOR_KEY = "synth:seo-enrich:cursor";
 const COOLDOWN_PREFIX = "synth:seo-enrich:cooldown";
 const LOCK_TTL_MS = 10 * 60 * 1000;
-const COOLDOWN_TTL_SEC = 6 * 60 * 60; // 6 hours per-provider backoff on 429
+/**
+ * Provider-wide backoff in Redis, set only when EVERY key for that provider
+ * failed with a quota error in one run (`callWithAiKeyRotation` retries across
+ * the pool first). Per-key 429s are already handled in-process for 60 s, so
+ * this is the last resort, and it must be short: free-tier limits mostly reset
+ * per minute, and a long block stops all enrichment work even after the quota
+ * comes back. It used to be 6 hours, sized for one key per provider.
+ */
+const COOLDOWN_TTL_SEC = 8 * 60;
 const DEFAULT_LIMIT = 2;
 const MAX_LIMIT = 5;
 const OPENALEX_POOL_SIZE = 50;
-const MAX_PDF_FETCH_ATTEMPTS = 15;
+/**
+ * A run stops walking candidates after this many PDF attempts even if it has
+ * not filled `limit` yet. Each attempt is a 20 s download plus a CPU-bound
+ * PDF.js parse inside the shared web process, so a long walk (this used to be
+ * 15) holds the box for minutes and starves page requests. 4 keeps 2x headroom
+ * over the default `limit` of 2 while bounding the damage; the unread rest of
+ * the pool is re-derived from the same OpenAlex pool on the next tick.
+ */
+const MAX_PDF_FETCH_ATTEMPTS = 4;
+/**
+ * Wall-clock ceiling for the PDF walk, checked before each attempt. Publisher
+ * links can each burn the full 20 s fetch timeout, so attempt count alone is
+ * not a time bound.
+ */
+const PDF_WALK_BUDGET_MS = 45_000;
 const MIN_ALL_TIME_CITATIONS = 10;
 const MIN_RECENT_CITATIONS = 5;
 
@@ -83,8 +106,8 @@ function cooldownKey(provider: ExtractionAiProvider): string {
 export async function runSynthSeoEnrichment(options?: {
   limit?: number;
 }): Promise<SynthSeoEnrichResult> {
-  const geminiKey = process.env.GEMINI_API_KEY?.trim() || null;
-  const groqKey = process.env.GROQ_API_KEY?.trim() || null;
+  const geminiKey = pickAiApiKey("gemini");
+  const groqKey = pickAiApiKey("groq");
 
   if (!geminiKey && !groqKey) {
     return {
@@ -227,10 +250,20 @@ export async function runSynthSeoEnrichment(options?: {
     }
 
     // Walk un-enriched candidates until `limit` readable OA PDFs are extracted
-    // in memory (so blocked 403/HTML links don't abort the run at 0).
+    // in memory (so blocked 403/HTML links don't abort the run at 0). Bounded by
+    // both the attempt count and the wall-clock budget: this loop is the only
+    // place the cron does CPU-bound work in the shared web process.
     const readyPapers: Array<{ candidate: PaperCandidate; cleanedText: string }> = [];
+    const walkStartedAt = Date.now();
     for (const candidate of unenriched.slice(0, MAX_PDF_FETCH_ATTEMPTS)) {
       if (!candidate.oaPdfUrl) continue;
+      if (Date.now() - walkStartedAt > PDF_WALK_BUDGET_MS) {
+        console.warn(
+          "[synth/seo-enrichment] PDF walk time budget reached; deferring the rest to the next run",
+          { attempts: pdfFailed + readyPapers.length, pdfFailed },
+        );
+        break;
+      }
       try {
         const textResult = await extractOaPdfInMemory(candidate.oaPdfUrl);
         readyPapers.push({ candidate, cleanedText: textResult.cleanedText });

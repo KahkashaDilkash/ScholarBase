@@ -28,6 +28,7 @@ import {
   submitScreeningDecisionAction,
 } from "@/app/actions/synth";
 import { ScholarSuggestionDropdown } from "@/components/interactions/ScholarSuggestionDropdown";
+import { Dialog } from "@/components/ui/Dialog";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { useScholarSearch } from "@/hooks/useScholarSearch";
@@ -98,6 +99,7 @@ export function ScreeningTab({
   const [reranking, setReranking] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [promotingAll, setPromotingAll] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
   const [undoStack, setUndoStack] = useState<
     Array<{
@@ -330,6 +332,9 @@ export function ScreeningTab({
   // Desktop keyboard triage shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // A modal (snowball drawer, cell editor) owns the keyboard while open.
+      if (document.querySelector("dialog[open]")) return;
       const target = e.target as HTMLElement | null;
       if (
         !target ||
@@ -475,8 +480,8 @@ export function ScreeningTab({
   return (
     <div className="space-y-4 pb-24 md:pb-4">
       {/* Top Filter Strip & Collaborators */}
-      <div className="flex flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white/90 p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/85">
-        <div className="flex gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+      <div className="flex flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white/90 p-3.5 dark:border-slate-800 dark:bg-slate-900/85">
+        <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
           {(
             [
               ["TITLE_ABSTRACT", `1. Title/Abstract (${counts.ta})`],
@@ -559,15 +564,28 @@ export function ScreeningTab({
           {filter === "FULL_TEXT" && counts.ft > 0 && isOwner && (
             <button
               type="button"
+              disabled={promotingAll}
               onClick={async () => {
-                const res = await promoteAllPendingToIncludedAction(project.id);
-                if (res.success) {
-                  toast(`Included ${res.data.promotedCount} full-text papers.`, "success");
-                  await onUpdated();
+                setPromotingAll(true);
+                try {
+                  const res = await promoteAllPendingToIncludedAction(project.id);
+                  if (res.success) {
+                    toast(`Included ${res.data.promotedCount} full-text papers.`, "success");
+                    await onUpdated();
+                  } else {
+                    toast(res.error, "error");
+                  }
+                } finally {
+                  setPromotingAll(false);
                 }
               }}
-              className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 sm:text-sm"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60 sm:text-sm"
             >
+              {promotingAll ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Check className="h-3.5 w-3.5" />
+              )}
               Include All Full-Text ({counts.ft})
             </button>
           )}
@@ -690,7 +708,7 @@ export function ScreeningTab({
             No papers in this screening queue.
           </p>
           <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-            Search OpenAlex, import `.ris`/`.bib` files, or switch queues above.
+            Search OpenAlex, import <code>.ris</code>/<code>.bib</code> files, or switch queues above.
           </p>
         </div>
       ) : (
@@ -741,6 +759,25 @@ export function ScreeningTab({
               <h3 className="text-lg font-bold leading-snug text-slate-950 sm:text-xl dark:text-white">
                 {currentPaper.work.title}
               </h3>
+              {(currentPaper.finalStatus === "MAYBE" ||
+                (currentPaper.finalStatus === "EXCLUDED" &&
+                  currentPaper.exclusionReason)) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {currentPaper.finalStatus === "MAYBE" && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:text-amber-200 sm:text-sm">
+                      <HelpCircle className="h-3 w-3" />
+                      Maybe
+                    </span>
+                  )}
+                  {currentPaper.finalStatus === "EXCLUDED" &&
+                    currentPaper.exclusionReason && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2.5 py-0.5 text-xs font-semibold text-rose-700 dark:text-rose-300 sm:text-sm">
+                        <X className="h-3 w-3" />
+                        Excluded: {currentPaper.exclusionReason}
+                      </span>
+                    )}
+                </div>
+              )}
               <p className="text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
                 {(Array.isArray(currentPaper.work.authorsJson)
                   ? (currentPaper.work.authorsJson as string[])
@@ -1019,9 +1056,14 @@ export function ScreeningTab({
       )}
 
       {/* Snowballing Slide-Over Drawer */}
-      {snowballPaper && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs">
-          <div className="flex h-full w-full max-w-xl flex-col bg-white p-4 shadow-2xl sm:p-6 dark:bg-slate-950">
+      <Dialog
+        open={Boolean(snowballPaper)}
+        onClose={() => setSnowballPaper(null)}
+        label="Citation Snowballing"
+        className="m-0 ml-auto h-dvh max-h-none w-full max-w-xl overflow-hidden rounded-none border-0"
+      >
+        {snowballPaper && (
+          <div className="flex h-full flex-col bg-white p-4 sm:p-6 dark:bg-slate-950">
             <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
               <div>
                 <h3 className="text-base font-bold text-slate-950 dark:text-white">
@@ -1125,8 +1167,8 @@ export function ScreeningTab({
               )}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Dialog>
 
       {/* Keep reference to currentUserId so unused prop warnings never appear */}
       <span className="sr-only">{currentUserId}</span>

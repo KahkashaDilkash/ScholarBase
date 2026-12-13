@@ -67,6 +67,43 @@ const DB_LABELS: Record<SearchDatabaseTarget, string> = {
   IEEE: "IEEE Xplore",
 };
 
+/** Starter synonyms per concept role so a fresh framework is not empty. */
+const SEED_TERMS: Record<string, string[]> = {
+  "Population / Context": ["emerging markets", "SMEs"],
+  "Intervention / Exposure": ["ESG disclosure", "green finance"],
+  Comparator: ["conventional reporting"],
+  Outcome: ["firm performance", "cost of capital"],
+};
+
+function buildConceptBlocks(
+  framework: SynthFramework,
+  previous: ConceptBlock[] = [],
+): ConceptBlock[] {
+  return FRAMEWORK_ROLES[framework].map((role, idx) => ({
+    id: `${framework}-${idx}`,
+    role,
+    terms: previous[idx]?.terms ?? SEED_TERMS[role] ?? [],
+  }));
+}
+
+const SAMPLE_RIS = `TY  - JOUR
+TI  - Green finance and firm performance in emerging markets
+AU  - Chen, Wei
+AU  - Rao, Priya
+PY  - 2023
+JO  - Journal of Sustainable Finance
+AB  - We examine how green finance affects SME performance across 12 emerging economies.
+ER  -
+
+TY  - JOUR
+TI  - ESG disclosure and the cost of capital: evidence from SMEs
+AU  - Mensah, Kofi
+PY  - 2022
+JO  - Accounting & Finance Review
+AB  - Using a difference-in-differences design, we show ESG disclosure lowers the cost of capital.
+ER  -
+`;
+
 export function FreeToolsSuite({
   initialJournal = null,
   projects = [],
@@ -96,34 +133,26 @@ export function FreeToolsSuite({
 
   // --- Tool 2: PRISMA-S Boolean Query Builder & OpenAlex Live Preview ---
   const [framework, setFramework] = useState<SynthFramework>("PICO");
-  const [blocks, setBlocks] = useState<ConceptBlock[]>([
-    { id: "b1", role: "Population / Context", terms: ["emerging markets", "SMEs"] },
-    { id: "b2", role: "Intervention / Exposure", terms: ["ESG disclosure", "green finance"] },
-    { id: "b3", role: "Outcome", terms: ["firm performance", "cost of capital"] },
-  ]);
+  const [blocks, setBlocks] = useState<ConceptBlock[]>(() =>
+    buildConceptBlocks("PICO"),
+  );
   const [newTermInputs, setNewTermInputs] = useState<Record<string, string>>({});
   const [copiedDb, setCopiedDb] = useState<SearchDatabaseTarget | null>(null);
   const [previewJournalFilters, setPreviewJournalFilters] = useState<FilterValues>({});
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewHasRun, setPreviewHasRun] = useState(false);
   const [previewResults, setPreviewResults] = useState<PaperCandidate[]>([]);
+  const [pasteText, setPasteText] = useState("");
 
   const compiledQueries = useMemo(() => compileAllDatabaseQueries(blocks), [blocks]);
 
-  const handleFileUpload = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+  const processParsedRecords = async (parsedAll: ParsedBibRecord[]) => {
+    if (parsedAll.length === 0) {
+      toast("No valid RIS, BibTeX, or CSV citations found in the provided text.", "error");
+      return;
+    }
     setTagging(true);
     try {
-      const parsedAll: ParsedBibRecord[] = [];
-      for (const file of Array.from(files)) {
-        const text = await file.text();
-        parsedAll.push(...parseBibliographicFile(file.name, text));
-      }
-
-      if (parsedAll.length === 0) {
-        toast("No valid RIS, BibTeX, or CSV citations found in the uploaded file(s).", "error");
-        return;
-      }
-
       const dedup = deduplicateRecords(parsedAll);
       setDuplicatesSkipped(dedup.duplicatesSkipped);
 
@@ -165,6 +194,22 @@ export function FreeToolsSuite({
     }
   };
 
+  const handleFileUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const parsedAll: ParsedBibRecord[] = [];
+    for (const file of Array.from(files)) {
+      const text = await file.text();
+      parsedAll.push(...parseBibliographicFile(file.name, text));
+    }
+    await processParsedRecords(parsedAll);
+  };
+
+  const handlePasteImport = async (text: string) => {
+    if (!text.trim()) return;
+    await processParsedRecords(parseBibliographicFile("pasted", text));
+    if (text === pasteText) setPasteText("");
+  };
+
   const filteredRecords = useMemo(() => {
     return records.filter((r) => matchesJournalFilterSpec(r.journalTier, taggerFilters));
   }, [records, taggerFilters]);
@@ -176,14 +221,7 @@ export function FreeToolsSuite({
 
   const handleFrameworkChange = (next: SynthFramework) => {
     setFramework(next);
-    const roles = FRAMEWORK_ROLES[next];
-    setBlocks(
-      roles.map((role, idx) => ({
-        id: `${next}-${idx}`,
-        role,
-        terms: blocks[idx]?.terms ?? [],
-      })),
-    );
+    setBlocks((prev) => buildConceptBlocks(next, prev));
   };
 
   const addTermToBlock = (blockId: string) => {
@@ -228,7 +266,8 @@ export function FreeToolsSuite({
     return () => controller.abort();
   }, [initialJournal]);
 
-  const runLivePreview = async () => {
+  const runLivePreview = async (filtersOverride?: FilterValues) => {
+    const filters = filtersOverride ?? previewJournalFilters;
     const q = compiledQueries.OPENALEX;
     if (!q && !scopedJournal) {
       toast("Add at least one search term first.", "error");
@@ -238,7 +277,7 @@ export function FreeToolsSuite({
     try {
       const params = new URLSearchParams({ q, perPage: "10" });
       if (scopedJournal) params.set("journalId", scopedJournal.id);
-      appendJournalFiltersToSearchParams(params, previewJournalFilters);
+      appendJournalFiltersToSearchParams(params, filters);
       const res = await fetch(`/api/synth/search?${params.toString()}`);
       const data = (await res.json()) as { results?: PaperCandidate[]; error?: string };
       if (!res.ok) {
@@ -246,12 +285,18 @@ export function FreeToolsSuite({
         return;
       }
       setPreviewResults(data.results ?? []);
+      setPreviewHasRun(true);
     } catch {
       toast("Network error while previewing OpenAlex.", "error");
     } finally {
       setPreviewLoading(false);
     }
   };
+
+  const activePreviewFilterCount = Object.values(previewJournalFilters).reduce(
+    (total, values) => total + (Array.isArray(values) ? values.length : 0),
+    0,
+  );
 
   const handleAnalyzePaper = async (paper: PaperCandidate) => {
     if (!user) {
@@ -351,13 +396,57 @@ export function FreeToolsSuite({
             ) : (
               <UploadCloud className="h-8 w-8 text-sky-600 dark:text-sky-400" />
             )}
+            <span className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-sky-600 sm:text-sm">
+              Choose Files
+            </span>
             <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
               Drop Scopus, Web of Science, PubMed, or Google Scholar exports
             </p>
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
-              Supports multiple <code>.ris</code>, <code>.bib</code>, or <code>.csv</code> files · Deduplicates &amp; tags ABDC A*/A, Scopus Q1–Q4 &amp; WoS in seconds
+              Supports multiple <code>.ris</code>, <code>.bib</code>, <code>.csv</code>, or{" "}
+              <code>.txt</code> files · Deduplicates &amp; tags ABDC A*/A, Scopus Q1–Q4 &amp; WoS in seconds
             </p>
           </label>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-950">
+            <label
+              htmlFor="tagger-paste"
+              className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300 sm:text-sm"
+            >
+              Or paste RIS / BibTeX text
+            </label>
+            <textarea
+              id="tagger-paste"
+              rows={3}
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              placeholder="Paste a .ris / .bib export here..."
+              className="sb-textarea text-sm"
+            />
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => handlePasteImport(pasteText)}
+                disabled={tagging || !pasteText.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm"
+              >
+                {tagging ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                Tag Pasted Citations
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePasteImport(SAMPLE_RIS)}
+                disabled={tagging}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 sm:text-sm"
+              >
+                Try Sample .RIS
+              </button>
+            </div>
+          </div>
 
           {records.length > 0 && (
             <div className="space-y-4">
@@ -634,7 +723,7 @@ export function FreeToolsSuite({
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:shrink-0">
                 <button
                   type="button"
-                  onClick={runLivePreview}
+                  onClick={() => runLivePreview()}
                   disabled={previewLoading}
                   className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 sm:flex-1 lg:w-auto lg:flex-initial dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm"
                 >
@@ -661,6 +750,35 @@ export function FreeToolsSuite({
               </div>
             </div>
           </div>
+
+          {previewHasRun && previewResults.length === 0 && !previewLoading && (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 p-6 text-center dark:border-slate-700 dark:bg-slate-950/60">
+              <Search className="mx-auto h-7 w-7 text-slate-400" />
+              <p className="mt-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                No OpenAlex records matched
+                {activePreviewFilterCount > 0
+                  ? ` all ${activePreviewFilterCount} active journal filter${activePreviewFilterCount === 1 ? "" : "s"}`
+                  : " your query"}
+                .
+              </p>
+              <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                Try removing a filter or broadening your search terms.
+              </p>
+              {activePreviewFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewJournalFilters({});
+                    void runLivePreview({});
+                  }}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 sm:text-sm"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Clear Filters &amp; Retry
+                </button>
+              )}
+            </div>
+          )}
 
           {previewResults.length > 0 && (
             <div className="space-y-2.5">

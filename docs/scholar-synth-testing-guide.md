@@ -353,6 +353,7 @@ Only this optional SEO enrichment endpoint (`GET /api/cron/enrich-synth-papers`)
 2. **Distributed Lock:** Acquires `synth:seo-enrich:lock` (10-minute Redis TTL) so overlapping schedules return `409 locked` instead of racing.
 3. **Rotating Journal Cursor (All-Time + Recent Mix):** Reads `synth:seo-enrich:cursor` and selects 10 top-ranked journals (`ABDC A*/A`, `SJR Q1`, `JCR Q1`, or `Scopus Q1` with `openAlexId`), alternating between `all_time` most-cited classics (`citationCount >= 10`) and `recent_2020` high-cited studies (`yearFrom: 2020`, `citationCount >= 5`).
 4. **Resilient In-Memory PDF Fetching & Parallel Dual-AI Extraction:** Pulls up to `50` OpenAlex OA candidates, walks past publisher `403`/`HTML` blocks until `limit` readable PDFs succeed in memory (`15 MB` cap, SSRF-blocked, buffer discarded immediately), extracts the 5 default columns **in parallel** across Gemini (`gemini-3.5-flash-lite`) + Groq (`openai/gpt-oss-20b`) with cross-provider fallback, runs verbatim-quote verification, and **only** saves rows that pass `shouldPromoteWorkIndexable` (ranked journal tier + `>= 3` verified quotes) with `isIndexable = true`.
+   The walk is bounded to **4 attempts / 45 s** because PDF.js parsing happens inside the single shared `node server.js` process. A run also holds the process-wide heavy-job guard (`src/lib/background-jobs.ts`), so it never overlaps `embed-content`; a busy queue returns `409` and the next tick retries.
 
 #### Coolify Scheduled Task Configuration
 Matches the exact Coolify scheduled-task pattern used for `/api/cron/import-openalex-journals`:
@@ -387,7 +388,7 @@ curl -i -H "Authorization: Bearer YOUR_CRON_SECRET" \
 
 - **Expect:**
   - Request 1 returns `HTTP 401`.
-  - Request 2 returns `HTTP 200` with JSON `{ success: true, processed, promotedIndexable, enrichedNoindex }` (or `409 locked` / `429 cooldown`).
+  - Request 2 returns `HTTP 200` with JSON `{ success: true, processed, promotedIndexable, enrichedNoindex }` (or `409 locked`, `409 Another background job is running (embed-content)`, / `429 cooldown`).
   - Verify any promoted row (`isIndexable: true`) renders cleanly at `/synth/papers/[slug]` and appears in `/sitemap.xml`.
 
 ---

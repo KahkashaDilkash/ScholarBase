@@ -893,6 +893,20 @@ export async function updateExtractionCellManualAction(
     return { success: false, error: err instanceof Error ? err.message : "Forbidden" };
   }
 
+  const [ownedPaper, ownedColumn] = await Promise.all([
+    prisma.reviewPaper.findFirst({
+      where: { id: parsed.data.reviewPaperId, projectId: parsed.data.projectId },
+      select: { id: true },
+    }),
+    prisma.extractionColumn.findFirst({
+      where: { id: parsed.data.columnId, projectId: parsed.data.projectId },
+      select: { id: true },
+    }),
+  ]);
+  if (!ownedPaper || !ownedColumn) {
+    return { success: false, error: "Paper or column not found in this project." };
+  }
+
   const cell = await prisma.extractionCell.upsert({
     where: {
       reviewPaperId_columnId: {
@@ -926,7 +940,7 @@ const qualityUpdateSchema = z.object({
 
 export async function updatePaperQualityAction(
   input: z.infer<typeof qualityUpdateSchema>,
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string; qualityScore: number | null }>> {
   const active = await getActiveUser();
   if (active.frozen) return { success: false, error: active.message };
 
@@ -941,16 +955,21 @@ export async function updatePaperQualityAction(
     return { success: false, error: err instanceof Error ? err.message : "Forbidden" };
   }
 
-  await prisma.reviewPaper.update({
-    where: { id: parsed.data.reviewPaperId, projectId: parsed.data.projectId },
-    data: {
-      qualityScore: parsed.data.qualityScore,
-      qualityNotes: parsed.data.qualityNotes ?? null,
-    },
-  });
+  try {
+    const updated = await prisma.reviewPaper.update({
+      where: { id: parsed.data.reviewPaperId, projectId: parsed.data.projectId },
+      data: {
+        qualityScore: parsed.data.qualityScore,
+        qualityNotes: parsed.data.qualityNotes ?? null,
+      },
+      select: { id: true, qualityScore: true },
+    });
 
-  revalidatePath(`/synth/${parsed.data.projectId}`);
-  return { success: true, data: { id: parsed.data.reviewPaperId } };
+    revalidatePath(`/synth/${parsed.data.projectId}`);
+    return { success: true, data: updated };
+  } catch {
+    return { success: false, error: "Could not save the quality rating. Try again." };
+  }
 }
 
 export async function refreshWorkspaceAction(projectId: string) {

@@ -449,10 +449,10 @@ export default function Sidebar({ user, defaultCollapsed }: SidebarProps) {
                   className={`flex items-center overflow-hidden rounded-2xl font-semibold transition-all duration-300 ease-in-out
                     w-full px-4 py-3 justify-start gap-3
                     ${desktopCollapsed ? "lg:w-12 lg:h-12 lg:mx-auto lg:justify-center lg:p-0 lg:gap-0" : ""}
-                    ${isActive ? "bg-blue-50/90 text-blue-700 shadow-sm dark:bg-blue-500/15 dark:text-blue-300" : "text-slate-950 hover:bg-(--surface) hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-900/80 dark:hover:text-white"}
+                    ${isActive ? "bg-blue-50/90 text-blue-700 shadow-sm dark:bg-blue-500/25 dark:text-blue-100" : "text-slate-950 hover:bg-(--surface) hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-900/80 dark:hover:text-white"}
                   `}
                 >
-                  <div className={`shrink-0 transition-colors ${isActive ? "text-blue-600 dark:text-blue-300" : "text-slate-800 dark:text-slate-500"}`}>
+                  <div className={`shrink-0 transition-colors ${isActive ? "text-blue-600 dark:text-blue-200" : "text-slate-800 dark:text-slate-500"}`}>
                     <span className="relative inline-flex">
                       {item.icon}
                       {badge > 0 ? (

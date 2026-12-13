@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { Redis } from "@upstash/redis";
 
+import { callWithAiKeyRotation, pickAiApiKey } from "@/lib/ai-keys";
 import { MAX_JOURNAL_DESCRIPTION } from "@/lib/constants";
 import prisma from "@/lib/db";
 import { getRichTextLength } from "@/lib/html";
@@ -470,11 +471,10 @@ export async function fetchJournalAboutWithFallback(
   if (options.geminiApiKey) {
     for (const { source, url } of sourceUrls) {
       try {
-        const result = await fetchGeminiUrlJournalAbout(
-          journal,
-          url,
+        const result = await callWithAiKeyRotation(
+          "gemini",
           options.geminiApiKey,
-          options.fetcher,
+          (key) => fetchGeminiUrlJournalAbout(journal, url, key, options.fetcher),
         );
         if (result.status === "found") {
           return { result, model: GEMINI_MODEL };
@@ -506,10 +506,8 @@ export async function fetchJournalAboutWithFallback(
     );
   }
   return {
-    result: await fetchGroqSearchedJournalAbout(
-      journal,
-      options.groqApiKey,
-      options.fetcher,
+    result: await callWithAiKeyRotation("groq", options.groqApiKey, (key) =>
+      fetchGroqSearchedJournalAbout(journal, key, options.fetcher),
     ),
     model: GROQ_MODEL,
   };
@@ -550,8 +548,8 @@ export async function runJournalAboutGeneration(options?: {
   redis?: RedisLike;
   fetcher?: typeof fetch;
 }): Promise<JournalAboutImportResult> {
-  const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
-  const groqApiKey = process.env.GROQ_API_KEY?.trim();
+  const geminiApiKey = pickAiApiKey("gemini") ?? undefined;
+  const groqApiKey = pickAiApiKey("groq") ?? undefined;
   if (!geminiApiKey && !groqApiKey) {
     throw new Error("GEMINI_API_KEY or GROQ_API_KEY must be configured");
   }

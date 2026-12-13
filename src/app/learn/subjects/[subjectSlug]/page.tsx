@@ -32,6 +32,10 @@ export async function generateMetadata({
   });
 }
 
+function countLabel(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
 export default async function SubjectSyllabusHubPage({
   params,
 }: {
@@ -102,7 +106,7 @@ export default async function SubjectSyllabusHubPage({
                   <span className="font-bold text-emerald-700 dark:text-emerald-400">
                     Unit {unit.unitNumber}
                   </span>
-                  <span>{unit._count.questions} questions</span>
+                  <span>{countLabel(unit._count.questions, "question")}</span>
                 </div>
                 <h3 className="mt-1 text-base font-semibold text-slate-950 dark:text-white">
                   {unit.title}
@@ -149,7 +153,9 @@ export default async function SubjectSyllabusHubPage({
                   {paper.title}
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
-                  {paper._count.questions} questions · {paper.durationMinutes} min · {paper.attemptCount} CBT attempts
+                  {countLabel(paper._count.questions, "question")} ·{" "}
+                  {paper.durationMinutes} min ·{" "}
+                  {countLabel(paper.attemptCount, "CBT attempt")}
                 </p>
               </Link>
             ))}

@@ -52,6 +52,10 @@ export const createExamQuestionSchema = z.object({
   sourceNotes: z.string().trim().max(512).optional().nullable(),
 });
 
+export const updateExamQuestionSchema = createExamQuestionSchema.extend({
+  questionId: z.string().min(1),
+});
+
 export const submitCorrectionSchema = z.object({
   questionId: z.string().min(1),
   field: z.enum(["ANSWER_KEY", "STEM", "OPTIONS", "EXPLANATION", "UNIT_TAG", "OTHER"]),

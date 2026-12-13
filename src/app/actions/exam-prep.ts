@@ -28,6 +28,7 @@ import {
   startMockAttemptSchema,
   submitCorrectionSchema,
   submitMockAttemptSchema,
+  updateExamQuestionSchema,
 } from "@/lib/exam-prep/validation";
 import { INITIAL_SYLLABUS_SUBJECTS } from "@/lib/exam-prep/syllabus";
 
@@ -245,7 +246,7 @@ export const getExamQuestionBySlugOrId = cache(
 
     if (!question) return null;
 
-    const [siblings, pendingCorrections] = await Promise.all([
+    const [siblings, corrections] = await Promise.all([
       question.paperId && question.questionNumber
         ? prisma.examQuestion.findMany({
             where: {
@@ -259,10 +260,25 @@ export const getExamQuestionBySlugOrId = cache(
             orderBy: { questionNumber: "asc" },
           })
         : Promise.resolve([]),
-      prisma.questionCorrection.count({
-        where: { questionId: question.id, status: "PENDING" },
+      prisma.questionCorrection.findMany({
+        where: { questionId: question.id },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        select: {
+          id: true,
+          field: true,
+          suggestedAnswerIds: true,
+          suggestedText: true,
+          reason: true,
+          status: true,
+          createdAt: true,
+          user: { select: { name: true, handle: true } },
+        },
       }),
     ]);
+    const pendingCorrections = corrections.filter(
+      (correction) => correction.status === "PENDING",
+    ).length;
 
     const prevQuestion = siblings.find(
       (s) => s.questionNumber === (question.questionNumber ?? 0) - 1,
@@ -276,6 +292,7 @@ export const getExamQuestionBySlugOrId = cache(
       prevSlug: prevQuestion?.slug ?? null,
       nextSlug: nextQuestion?.slug ?? null,
       pendingCorrections,
+      corrections,
     };
   },
 );
@@ -523,6 +540,184 @@ export async function deleteExamQuestion(questionId: string) {
   revalidateTag("sitemap-content", { expire: 0 });
 
   return { success: true as const, data: { id: existing.id } };
+}
+
+export async function updateExamQuestion(rawInput: unknown) {
+  const auth = await getActiveUser("You must be signed in to edit a question.");
+  if (auth.frozen) {
+    return {
+      success: false as const,
+      error: "Your account is frozen and cannot edit questions.",
+    };
+  }
+  const user = auth.user;
+
+  const rateLimit = await checkRateLimit({
+    namespace: "exam-question:update",
+    key: user.id,
+    limit: 30,
+    window: "10 m",
+    onDegraded: "closed",
+  });
+  if (!rateLimit.allowed) {
+    return {
+      success: false as const,
+      error: rateLimit.degraded ? RATE_LIMIT_DEGRADED_ERROR : RATE_LIMIT_ERROR,
+    };
+  }
+
+  const parsed = updateExamQuestionSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message ?? "Invalid question payload.",
+    };
+  }
+  const input = parsed.data;
+
+  const existing = await prisma.examQuestion.findUnique({
+    where: { id: input.questionId },
+    select: {
+      id: true,
+      slug: true,
+      authorId: true,
+      isDeleted: true,
+      isFrozen: true,
+      canonicalQuestionId: true,
+    },
+  });
+  if (!existing || existing.isDeleted) {
+    return { success: false as const, error: "Question not found." };
+  }
+
+  // Resolve admin status before any transaction: the cached helper hits the
+  // global client and must never run inside a checked-out transaction.
+  const isAdmin = await isUserAdmin(user.id);
+  if (existing.authorId !== user.id && !isAdmin) {
+    return {
+      success: false as const,
+      error: "You do not have permission to edit this question.",
+    };
+  }
+  if (existing.isFrozen && !isAdmin) {
+    return {
+      success: false as const,
+      error: "This question is frozen by moderators and cannot be edited.",
+    };
+  }
+
+  const subject = await prisma.examSubject.findUnique({
+    where: { id: input.subjectId },
+    select: { id: true },
+  });
+  if (!subject) {
+    return { success: false as const, error: "Selected exam subject does not exist." };
+  }
+
+  if (input.unitId) {
+    const unit = await prisma.examSyllabusUnit.findFirst({
+      where: { id: input.unitId, subjectId: subject.id },
+      select: { id: true },
+    });
+    if (!unit) {
+      return {
+        success: false as const,
+        error: "Selected syllabus unit does not belong to this subject.",
+      };
+    }
+  }
+
+  const normalizedOpts = normalizeQuestionOptions(input.options);
+  if (normalizedOpts.length < 2) {
+    return { success: false as const, error: "Provide at least 2 valid answer options." };
+  }
+  const optionIds = new Set(normalizedOpts.map((option) => option.id));
+  if (
+    input.answerStatus !== "DROPPED" &&
+    !input.correctOptionIds.every((id) => optionIds.has(id))
+  ) {
+    return {
+      success: false as const,
+      error: "The correct option must match one of the answer options.",
+    };
+  }
+
+  try {
+    assertRichTextWithinLimit(input.stem, MAX_QUESTION_STEM, "Question Stem");
+    if (input.explanation) {
+      assertRichTextWithinLimit(input.explanation, MAX_QUESTION_EXPLANATION, "Explanation");
+    }
+  } catch (err) {
+    return {
+      success: false as const,
+      error: err instanceof Error ? err.message : "Content exceeds maximum length.",
+    };
+  }
+
+  if (stripHtmlTags(input.stem).trim().length < 10) {
+    return { success: false as const, error: "Question stem must be at least 10 characters." };
+  }
+
+  const promotedStem = await promoteContentImages({
+    coverKind: "exam-question-cover",
+    inlineKind: "exam-question-inline",
+    imageUrl: input.imageUrl ?? null,
+    html: input.stem,
+    userId: user.id,
+  });
+  if (!promotedStem.ok) {
+    return { success: false as const, error: promotedStem.error };
+  }
+
+  let publishedExplanation = input.explanation ?? null;
+  if (publishedExplanation) {
+    const promotedExp = await promoteContentImages({
+      coverKind: "exam-question-cover",
+      inlineKind: "exam-question-inline",
+      html: publishedExplanation,
+      userId: user.id,
+    });
+    if (!promotedExp.ok) {
+      return { success: false as const, error: promotedExp.error };
+    }
+    publishedExplanation = promotedExp.publishedHtml;
+  }
+
+  const indexable = isQuestionIndexable({
+    isDeleted: false,
+    isFrozen: existing.isFrozen,
+    canonicalQuestionId: existing.canonicalQuestionId,
+    stem: promotedStem.publishedHtml,
+    options: normalizedOpts,
+    correctOptionIds: input.correctOptionIds,
+    answerStatus: input.answerStatus,
+    explanation: publishedExplanation,
+    unitId: input.unitId,
+  });
+
+  const updated = await prisma.examQuestion.update({
+    where: { id: existing.id },
+    data: {
+      isIndexable: indexable,
+      paperKind: input.paperKind,
+      subjectId: subject.id,
+      unitId: input.unitId ?? null,
+      topic: input.topic ?? null,
+      questionType: input.questionType,
+      stem: promotedStem.publishedHtml,
+      imageUrl: promotedStem.coverUrl ?? null,
+      options: normalizedOpts as unknown as Prisma.InputJsonValue,
+      correctOptionIds: input.correctOptionIds,
+      answerStatus: input.answerStatus,
+      explanation: publishedExplanation,
+      editedAt: new Date(),
+    },
+  });
+
+  revalidateContent("EXAM_QUESTION", existing.authorId);
+  revalidateTag("sitemap-content", { expire: 0 });
+
+  return { success: true as const, data: updated };
 }
 
 export async function submitQuestionCorrection(rawInput: unknown) {

@@ -8,11 +8,9 @@ import {
 } from "@/lib/rate-limit";
 import { assertProjectRole } from "@/lib/synth/access";
 import {
-  DAILY_FREE_SYNTHESIS_LIMIT,
   MAX_SYNTH_GEMINI_KEY,
 } from "@/lib/synth/constants";
 import {
-  assertQuotaWithinLimit,
   getUtcDateKey,
   resolveGeminiApiKey,
   synthesizeAcrossPapers,
@@ -88,23 +86,6 @@ export async function POST(request: Request) {
   }
 
   const dateKey = getUtcDateKey();
-  const existingUsage = await prisma.synthUsage.findUnique({
-    where: { userId_dateKey: { userId: user.id, dateKey } },
-    select: { synthesesCount: true },
-  });
-
-  try {
-    assertQuotaWithinLimit(
-      existingUsage?.synthesesCount ?? 0,
-      "synthesis",
-      apiKeyInfo.isByok,
-    );
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Quota reached" },
-      { status: 429 },
-    );
-  }
 
   const [project, papers] = await Promise.all([
     prisma.reviewProject.findUnique({
@@ -172,7 +153,6 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         report,
-        limit: DAILY_FREE_SYNTHESIS_LIMIT,
         isByok: apiKeyInfo.isByok,
       },
       { headers: { "Cache-Control": "no-store" } },

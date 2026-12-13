@@ -16,12 +16,15 @@ export function FieldLabel({
   htmlFor,
   children,
   optional = false,
+  required = false,
   tip,
   className = "",
 }: {
   htmlFor?: string;
   children: ReactNode;
   optional?: boolean;
+  /** Shows a visible required marker (only when the control is actually required). */
+  required?: boolean;
   tip?: string;
   className?: string;
 }) {
@@ -31,6 +34,11 @@ export function FieldLabel({
       className={["sb-label", className].filter(Boolean).join(" ")}
     >
       {children}
+      {required ? (
+        <span aria-hidden="true" className="text-rose-500">
+          *
+        </span>
+      ) : null}
       {optional ? (
         <span className="font-normal text-slate-400">(Optional)</span>
       ) : null}

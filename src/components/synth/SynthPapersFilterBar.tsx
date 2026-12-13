@@ -69,7 +69,8 @@ export function SynthPapersFilterBar({
             placeholder="Search paper title, methodology (e.g., GMM, SmartPLS, DID), dataset, or journal..."
             aria-label="Search analyzed papers"
             maxLength={120}
-            className="sb-input w-full pl-10! pr-9!"
+            enterKeyHint="search"
+            className="sb-input w-full pl-10! pr-9! [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
           />
           {queryInput && (
             <button

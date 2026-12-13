@@ -217,6 +217,17 @@ export function MockResultView({ attempt, rankSummary, leaderboard }: ResultProp
         </div>
 
         <div className="space-y-4">
+          {filteredResponses.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              {filter === "incorrect"
+                ? "No incorrect answers in this attempt — excellent work!"
+                : filter === "correct"
+                  ? "No correct answers in this attempt yet. Review the explanations and retry."
+                  : filter === "unattempted"
+                    ? "All questions were attempted. Nothing left unanswered!"
+                    : "No responses recorded for this attempt."}
+            </div>
+          ) : null}
           {filteredResponses.map((resp, idx) => {
             const q = resp.question;
             const opts = normalizeQuestionOptions(q.options);

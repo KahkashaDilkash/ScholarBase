@@ -101,7 +101,16 @@ describe("buildCsp", () => {
     // `'unsafe-eval'` is granted in development only, because React's dev build
     // and Turbopack's HMR client both need it. Asserted here against the
     // production value so the dev allowance can never leak into a shipped
-    // policy — verified: 0 of the 87 built chunks contain `eval(`.
+    // policy.
+    //
+    // The bundle scan that "verified 0 of N chunks contain `eval(`" was too
+    // narrow: the Function CONSTRUCTOR is eval too, and Next's legacy
+    // `polyfill-nomodule` chunk contains `Function("return this")()` for its
+    // globalThis polyfill. Modern browsers skip that chunk (`noModule`) and the
+    // expression is the last `||` branch anyway, so nothing calls it — but a
+    // scan for `eval(` would not notice if something did. Two consequences:
+    // a `blocked=eval` report can only be attributed via `source-file` (see the
+    // csp-report endpoint), and it is never a reason to add `'unsafe-eval'`.
     expect(process.env.NODE_ENV).not.toBe("production");
 
     const prodPolicy = buildCsp("nonce").replace(/ 'unsafe-eval'/, "");
@@ -251,6 +260,49 @@ describe("csp-report endpoint", () => {
     // First value only — no "[object Object]" or a joined array in the log.
     expect(logged).toContain("directive=default-src");
     expect(logged).toContain("blocked=https://a.example");
+  });
+
+  it("attributes an eval violation to the script that called it", async () => {
+    // The one log line that was actually observed in production:
+    //   [csp-violation] directive=script-src blocked=eval page=https://…/blog
+    // "eval" alone cannot be traced: every script on the page is a suspect.
+    // Chrome sends the caller in `source-file` + line/column, and dropping them
+    // made a one-line answer look like an unexplainable bug.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await post({
+      "csp-report": {
+        "document-uri": "https://scholarbase.app/blog",
+        "blocked-uri": "eval",
+        "violated-directive": "script-src",
+        "source-file":
+          "https://scholarbase.app/cdn-cgi/challenge-platform/h/b/scripts/jsd/9bc446e81c12/main.js",
+        "line-number": 1,
+        "column-number": 4096,
+        "status-code": 404,
+      },
+    });
+
+    const logged = warn.mock.calls.map((c) => c.join(" ")).join("\n");
+    expect(logged).toContain("blocked=eval");
+    expect(logged).toContain(
+      "source=https://scholarbase.app/cdn-cgi/challenge-platform/h/b/scripts/jsd/9bc446e81c12/main.js:1:4096",
+    );
+  });
+
+  it("omits source= when the report has no calling script", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await post({
+      "csp-report": {
+        "document-uri": "https://scholarbase.app/feed",
+        "blocked-uri": "https://cdn.example/evil.js",
+        "violated-directive": "script-src-elem",
+      },
+    });
+
+    const logged = warn.mock.calls.map((c) => c.join(" ")).join("\n");
+    expect(logged).not.toContain("source=");
+    expect(logged).not.toContain("undefined");
   });
 });
 

@@ -8,12 +8,10 @@ import {
 } from "@/lib/rate-limit";
 import { assertProjectRole, createSynthSlug } from "@/lib/synth/access";
 import {
-  DAILY_FREE_EXTRACTION_LIMIT,
   MAX_SYNTH_GEMINI_KEY,
   MAX_SYNTH_PAPER_TEXT,
 } from "@/lib/synth/constants";
 import {
-  assertQuotaWithinLimit,
   extractGroundedMatrixCells,
   getUtcDateKey,
   resolveGeminiApiKey,
@@ -101,19 +99,6 @@ export async function POST(request: Request) {
     where: { userId_dateKey: { userId: user.id, dateKey } },
     select: { extractionsCount: true },
   });
-
-  try {
-    assertQuotaWithinLimit(
-      existingUsage?.extractionsCount ?? 0,
-      "extraction",
-      apiKeyInfo.isByok,
-    );
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Quota reached" },
-      { status: 429 },
-    );
-  }
 
   const [reviewPaper, columns] = await Promise.all([
     prisma.reviewPaper.findFirst({
@@ -263,7 +248,6 @@ export async function POST(request: Request) {
         cells: savedCells,
         usage: {
           used: updatedUsage?.extractionsCount ?? 0,
-          limit: DAILY_FREE_EXTRACTION_LIMIT,
           isByok: apiKeyInfo.isByok,
         },
       },

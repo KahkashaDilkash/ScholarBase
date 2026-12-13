@@ -196,7 +196,7 @@ export function LeaderboardsView({
               >
                 CBT Mocks
               </Link>{" "}
-              or import a paper with <code className="text-xs">scripts/exam-prep/import-pyq.mjs</code>.
+              to start practicing and see your rank here.
             </p>
           </div>
         ) : paperRankings.length === 0 ? (

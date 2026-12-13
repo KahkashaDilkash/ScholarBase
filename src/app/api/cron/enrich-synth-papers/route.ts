@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { currentHeavyJob, tryAcquireHeavyJob } from "@/lib/background-jobs";
 import { verifyCronSecret } from "@/lib/cron";
 import { runSynthSeoEnrichment } from "@/lib/synth/seo-enrichment";
 
@@ -19,9 +20,30 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  // PDF download + PDF.js parsing pegs the shared web process; never run it
+  // alongside another heavy job. The schedule retries on the next tick.
+  const release = tryAcquireHeavyJob("enrich-synth-papers");
+  if (!release) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Another background job is running (${currentHeavyJob() ?? "unknown"})`,
+      },
+      { status: 409 },
+    );
+  }
+
   try {
+    const startedAt = performance.now();
     const result = await runSynthSeoEnrichment({
       limit: parseLimit(request.nextUrl.searchParams.get("limit")),
+    });
+
+    // One greppable line per run: this job does PDF.js parsing inside the web
+    // process, so its duration is the first thing to check after a 524.
+    console.info("[cron/enrich-synth-papers] run finished", {
+      durationMs: Math.round(performance.now() - startedAt),
+      ...result,
     });
 
     if (!result.success) {
@@ -33,9 +55,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(result);
   } catch (err) {
     console.error("[cron/enrich-synth-papers]", err);
-    return NextResponse.json(
-      { success: false, error: "ScholarSynth enrichment cron failed" },
-      { status: 500 },
-    );
+    return NextResponse.json({ success: false, error: "ScholarSynth enrichment cron failed" }, { status: 500 });
+  } finally {
+    release();
   }
 }

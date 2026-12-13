@@ -49,6 +49,7 @@ export default async function CbtMockPaperPage({
         title={started.data.title}
         durationLimitSeconds={started.data.durationLimitSeconds}
         questions={started.data.questions}
+        sessionKey={`paper-${paperId}`}
       />
     </main>
   );

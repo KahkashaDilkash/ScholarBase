@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { checkRateLimit, RATE_LIMIT_DEGRADED_ERROR, RATE_LIMIT_ERROR } from "@/lib/rate-limit";
+import { callWithAiKeyRotation, pickAiApiKey } from "@/lib/ai-keys";
 import { MAX_GROQ_API_KEY } from "@/lib/constants";
 import { lockAcademicEntities, unlockAcademicEntities } from "@/lib/shield/masking";
 import { normalizeRewriteOutput } from "@/lib/shield/rewrite-output";
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
 
   const { paragraph, provider } = parsed.data;
   const apiKey =
-    provider === "byok" ? parsed.data.apiKey : process.env.GROQ_API_KEY;
+    provider === "byok" ? parsed.data.apiKey : pickAiApiKey("groq");
   if (!apiKey) {
     return NextResponse.json(
       {
@@ -131,7 +132,9 @@ export async function POST(request: Request) {
 
   try {
     const { maskedText, restoreMap } = lockAcademicEntities(paragraph);
-    const raw = await groq(maskedText, apiKey);
+    const raw = await callWithAiKeyRotation("groq", apiKey, (key) =>
+      groq(maskedText, key),
+    );
     const finalText = normalizeRewriteOutput(
       unlockAcademicEntities(raw, restoreMap),
     );

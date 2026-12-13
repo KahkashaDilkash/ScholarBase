@@ -34,6 +34,8 @@ import {
 } from "@/lib/synth/constants";
 import { toImportCandidatePayload } from "@/lib/synth/paper-seo";
 import type { PaperCandidate, SynthFramework } from "@/lib/synth/types";
+import { readByokKey } from "@/lib/synth/byok";
+import { ByokKeyDialog } from "./ByokKeyDialog";
 
 export interface DashboardProjectCard {
   id: string;
@@ -53,12 +55,10 @@ export interface DashboardProjectCard {
 export function SynthDashboard({
   projects,
   dailyUsage,
-  dailyLimit,
   initialJournal = null,
 }: {
   projects: DashboardProjectCard[];
   dailyUsage: number;
-  dailyLimit: number;
   initialJournal?: { id: string; title: string } | null;
 }) {
   const router = useRouter();
@@ -90,6 +90,12 @@ export function SynthDashboard({
   );
   const [deleting, setDeleting] = useState(false);
   const [queuedCandidate, setQueuedCandidate] = useState<PaperCandidate | null>(null);
+  const [showByok, setShowByok] = useState(false);
+  const [hasByok, setHasByok] = useState(false);
+
+  useEffect(() => {
+    setHasByok(Boolean(readByokKey()));
+  }, []);
 
   useEffect(() => {
     const onOpenCreate = (event: Event) => {
@@ -202,10 +208,20 @@ export function SynthDashboard({
                 <Sparkles className="h-3.5 w-3.5" />
                 ScholarSynth Workspace
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 sm:text-sm">
+              <button
+                type="button"
+                onClick={() => setShowByok(true)}
+                title="Configure your Gemini BYOK key"
+                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300 sm:text-sm"
+              >
                 <ShieldCheck className="h-3.5 w-3.5" />
-                AI Quota Today: {dailyUsage} / {dailyLimit} Free (+ Unlimited BYOK)
-              </span>
+                AI Extractions Today: {dailyUsage} · Unlimited
+                {hasByok && (
+                  <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-xs leading-none text-white">
+                    BYOK Active
+                  </span>
+                )}
+              </button>
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl dark:text-white">
               PRISMA 2020 Systematic Literature Reviews
@@ -456,7 +472,10 @@ export function SynthDashboard({
                 </div>
 
                 <Link href={`/synth/${p.id}`} className="group block">
-                  <h3 className="line-clamp-2 text-base font-bold text-slate-950 group-hover:text-sky-600 dark:text-white dark:group-hover:text-sky-400">
+                  <h3
+                    title={p.title}
+                    className="line-clamp-2 text-base font-bold text-slate-950 group-hover:text-sky-600 dark:text-white dark:group-hover:text-sky-400"
+                  >
                     {p.title}
                   </h3>
                   {p.researchQuestion && (
@@ -488,7 +507,9 @@ export function SynthDashboard({
                       <Users className="h-3.5 w-3.5 text-slate-500" />
                       {p._count.collaborators + 1}
                     </div>
-                    <div className="text-xs text-slate-500 sm:text-sm">Reviewers</div>
+                    <div className="text-xs text-slate-500 sm:text-sm">
+                      {p._count.collaborators + 1 === 1 ? "Reviewer" : "Reviewers"}
+                    </div>
                   </div>
                 </div>
 
@@ -522,6 +543,12 @@ export function SynthDashboard({
           </button>
         </div>
       )}
+
+      <ByokKeyDialog
+        open={showByok}
+        onClose={() => setShowByok(false)}
+        onSaved={(key) => setHasByok(Boolean(key.trim()))}
+      />
 
       <ConfirmationModal
         isOpen={Boolean(deleteTarget)}

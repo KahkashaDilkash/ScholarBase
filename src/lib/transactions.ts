@@ -414,26 +414,31 @@ export async function handleBookmarkTransaction(
   const config = ENTITY_CONFIG[moduleKey]
   if (!config) throw new Error(`Invalid module for bookmarking: ${module}`)
 
-  const bookmarkWhere = {
-    [`${config.parentFk}_userId`]: { [config.parentFk]: entityId, userId },
-  }
-
   return prisma.$transaction(async (tx) => {
     const { parent, bookmark } = getDelegates(moduleKey, tx)
 
-    const [entity, existingBookmark] = await Promise.all([
-      parent.findUnique({
-        where: { id: entityId },
-        select: { id: true, isFrozen: true },
-      }),
-      bookmark.findUnique({ where: bookmarkWhere, select: { id: true } }),
-    ])
+    // Sequential, not `Promise.all`: every `tx` query runs on the single
+    // connection the transaction checked out, so `pg` cannot execute two at
+    // once — it queues the second and emits a deprecation warning (pg@9 will
+    // reject it). Two small indexed reads cost nothing serialized.
+    const entity = await parent.findUnique({
+      where: { id: entityId },
+      select: { id: true, isFrozen: true },
+    })
+    // Find by fields instead of the generated compound-unique name: each
+    // bookmark model declares `@@unique` in a different order
+    // (`[userId, questionId]` for exam questions, `[postId, userId]` elsewhere),
+    // so a hardcoded `<parentFk>_userId` key silently throws for some modules.
+    const existingBookmark = await bookmark.findFirst({
+      where: { [config.parentFk]: entityId, userId },
+      select: { id: true },
+    })
 
     if (!entity) throw new Error("The content you're trying to bookmark does not exist.")
     if (entity.isFrozen) throw new Error('This content is frozen by moderators and cannot be bookmarked.')
 
     if (existingBookmark) {
-      await bookmark.delete({ where: bookmarkWhere })
+      await bookmark.delete({ where: { id: existingBookmark.id } })
       const updatedEntity = await parent.update({
         where: { id: entityId },
         data: { totalBookmarks: { decrement: 1 } },
@@ -482,13 +487,16 @@ export async function handleVoteTransaction(
     // Dynamically bind delegates to the transaction context (tx)
     const { parent, vote } = getDelegates(moduleKey, tx)
 
-    const [entity, existingVote] = await Promise.all([
-      parent.findUnique({
-        where: { id: entityId },
-        select: { [config.titleField]: true, totalVotes: true, authorId: true, isFrozen: true },
-      }),
-      vote.findUnique({ where: voteWhere, select: { voteType: true } }),
-    ])
+    // Sequential for the same reason as the bookmark path: one transaction
+    // holds one pooled client, so parallel `tx` queries only queue.
+    const entity = await parent.findUnique({
+      where: { id: entityId },
+      select: { [config.titleField]: true, totalVotes: true, authorId: true, isFrozen: true },
+    })
+    const existingVote = await vote.findUnique({
+      where: voteWhere,
+      select: { voteType: true },
+    })
 
     if (!entity) throw new Error("The content you're trying to vote on does not exist.")
     if (entity.isFrozen) throw new Error('This content is frozen by moderators and cannot be voted on.')
@@ -605,13 +613,16 @@ export async function handleCommentVoteTransaction(
     // Dynamically bind delegates to the transaction context (tx)
     const { parent, comment: commentModel, commentVote } = getDelegates(moduleKey, tx)
 
-    const [comment, existingVote] = await Promise.all([
-      commentModel.findUnique({
-        where: { id: commentId },
-        select: { totalVotes: true, [config.commentFk]: true, content: true, authorId: true, isFrozen: true },
-      }),
-      commentVote.findUnique({ where: voteWhere, select: { voteType: true } }),
-    ])
+    // Sequential for the same reason as the vote path: one transaction holds
+    // one pooled client, so parallel `tx` queries only queue.
+    const comment = await commentModel.findUnique({
+      where: { id: commentId },
+      select: { totalVotes: true, [config.commentFk]: true, content: true, authorId: true, isFrozen: true },
+    })
+    const existingVote = await commentVote.findUnique({
+      where: voteWhere,
+      select: { voteType: true },
+    })
 
     if (!comment) throw new Error("Comment not found.")
     if (comment.isFrozen) throw new Error("This comment is frozen by moderators and cannot be voted on.")

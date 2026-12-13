@@ -107,10 +107,14 @@ export function ShareButton({
         if (typeof navigator !== "undefined" && nav.clipboard?.writeText) {
           await nav.clipboard.writeText(shareUrl);
           toast(copySuccessMessage);
+          return;
         }
       }
-    } catch {
-      // ignore (user canceled or clipboard denied)
+      toast("Sharing is unavailable here. Copy the URL from the address bar.", "error");
+    } catch (error) {
+      // A user dismissing the native share sheet is not an error.
+      if ((error as { name?: string } | null)?.name === "AbortError") return;
+      toast("Could not share this page. Copy the URL from the address bar.", "error");
     }
   }, [copySuccessMessage, href, text, title, toast]);
 

@@ -123,9 +123,11 @@ export function MentionComposer({
         loading={isSearching && visibleSuggestions.length === 0}
         onSelect={insertSuggestion}
       />
-      {showPreview && (
+      {/* Preview only once there is something to preview: falling back to the
+          placeholder rendered a second, non-editable copy of the input box. */}
+      {showPreview && value.trim().length > 0 && (
         <div className="mt-2 wrap-anywhere whitespace-pre-wrap rounded-xl border border-dashed border-slate-200 bg-white/70 p-3 text-sm leading-relaxed text-slate-800 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
-          {renderMentionContent(value || placeholder, mentionedUsers)}
+          {renderMentionContent(value, mentionedUsers)}
         </div>
       )}
     </div>

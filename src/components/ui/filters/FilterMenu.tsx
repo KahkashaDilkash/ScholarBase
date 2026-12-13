@@ -32,9 +32,18 @@ export function FilterMenu({
     const closeOnOutsidePointer = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
     document.addEventListener("pointerdown", closeOnOutsidePointer);
-    return () =>
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
       document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
   }, [open]);
 
   // The panel is a full-width bottom sheet on phones: lock the page behind it
@@ -104,7 +113,7 @@ export function FilterMenu({
             id={panelId}
             role="group"
             aria-label={field.label}
-            className="z-40 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[75vh] max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-4 sm:absolute sm:left-0 sm:top-full sm:mt-2 sm:w-72"
+            className="z-40 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[75vh] max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-4 sm:absolute sm:left-0 sm:top-full sm:mt-2 sm:max-h-80 sm:w-72 sm:overflow-y-auto"
           >
             <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-white px-2 py-1.5 dark:bg-slate-900 max-sm:border-b max-sm:border-slate-200 max-sm:dark:border-slate-700">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 sm:text-sm dark:text-slate-400">
@@ -113,7 +122,7 @@ export function FilterMenu({
               <button
                 type="button"
                 onClick={close}
-                className="rounded-lg px-2 py-1 text-xs font-semibold text-blue-600 transition hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:text-blue-300 dark:hover:text-blue-200 sm:hidden"
+                className="rounded-lg px-2 py-1 text-xs font-semibold text-blue-600 transition hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:text-blue-300 dark:hover:text-blue-200"
               >
                 Done
               </button>

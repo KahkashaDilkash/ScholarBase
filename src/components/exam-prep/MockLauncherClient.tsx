@@ -150,11 +150,8 @@ export function MockLauncherClient({
 
         {papers.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-slate-200 bg-white/80 p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/60">
-            No full papers published yet. Import a paper with{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">
-              scripts/exam-prep/import-pyq.mjs
-            </code>{" "}
-            or launch a custom drill above once questions are added.
+            Full previous-year papers are coming soon. In the meantime, launch
+            a custom timed drill above or contribute a PYQ to the Question Bank.
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">

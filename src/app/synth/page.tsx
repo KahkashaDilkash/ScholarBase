@@ -14,7 +14,6 @@ import { SynthDashboard, type DashboardProjectCard } from "@/components/synth/Sy
 import { SEO_PAGES } from "@/constants/seo";
 import prisma from "@/lib/db";
 import { buildMetadata } from "@/lib/seo";
-import { DAILY_FREE_EXTRACTION_LIMIT } from "@/lib/synth/constants";
 import { getUtcDateKey } from "@/lib/synth/extractor";
 import { createClient } from "@/utils/supabase/server";
 
@@ -64,7 +63,7 @@ const PILLARS = [
   {
     icon: <BookOpenCheck className="h-5 w-5 text-indigo-600" />,
     title: "100% Free + Unlimited BYOK",
-    desc: "Start immediately with daily free server AI extractions or paste your own free Google AI Studio key for unlimited high-volume thesis chapters.",
+    desc: "Start immediately with free server AI extractions or paste your own Google AI Studio key for high-volume thesis chapters.",
   },
 ];
 
@@ -137,7 +136,6 @@ export default async function SynthPage({
         <SynthDashboard
           projects={cards}
           dailyUsage={dailyUsage}
-          dailyLimit={DAILY_FREE_EXTRACTION_LIMIT}
           initialJournal={initialJournal}
         />
       </div>

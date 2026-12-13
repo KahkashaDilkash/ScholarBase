@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { assertQuotaWithinLimit, resolveGeminiApiKey } from "@/lib/synth/extractor";
+import { resolveGeminiApiKey } from "@/lib/synth/extractor";
 import {
   appendJournalFiltersToSearchParams,
   matchesJournalFilterSpec,
@@ -91,13 +91,7 @@ describe("assertSafeOaUrl & DNS/Redirect SSRF Guard", () => {
   });
 });
 
-describe("Gemini quota and BYOK resolution", () => {
-  it("enforces daily free limits only when not using BYOK", () => {
-    expect(() => assertQuotaWithinLimit(14, "extraction", false)).not.toThrow();
-    expect(() => assertQuotaWithinLimit(15, "extraction", false)).toThrow();
-    expect(() => assertQuotaWithinLimit(999, "extraction", true)).not.toThrow();
-  });
-
+describe("BYOK resolution", () => {
   it("prefers explicit BYOK key over environment key", () => {
     const info = resolveGeminiApiKey("user-byok-key-123");
     expect(info).toEqual({ apiKey: "user-byok-key-123", isByok: true });

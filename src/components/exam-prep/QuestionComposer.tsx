@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Select } from "@/components/ui/Select";
 import { FieldLabel } from "@/components/ui/FieldLabel";
@@ -10,7 +10,7 @@ import { CautionNote } from "@/components/ui/CautionNote";
 import { Editor } from "@/components/ui/Editor";
 import { FormCancelButton } from "@/components/ui/FormCancelButton";
 import { SubmitBtnWithAuth } from "@/components/ui/SubmitBtnWithAuth";
-import { createExamQuestion } from "@/app/actions/exam-prep";
+import { createExamQuestion, updateExamQuestion } from "@/app/actions/exam-prep";
 import { uploadContentImageAction } from "@/app/actions/content-images";
 import { useToast } from "@/components/ui/Toast";
 import { getRichTextLength } from "@/lib/html";
@@ -28,30 +28,65 @@ interface SubjectOption {
   units: Array<{ id: string; unitNumber: number; title: string }>;
 }
 
+export interface QuestionComposerInitial {
+  id: string;
+  slug: string;
+  subjectId: string;
+  unitId?: string | null;
+  questionType: string;
+  topic?: string | null;
+  stem: string;
+  options: Array<{ id: string; label: string; text: string }>;
+  correctOptionIds: string[];
+  explanation?: string | null;
+}
+
 export function QuestionComposer({
   subjects,
+  initialQuestion,
 }: {
   subjects: SubjectOption[];
+  initialQuestion?: QuestionComposerInitial;
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const isEditing = Boolean(initialQuestion);
 
-  const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? "");
+  const [subjectId, setSubjectId] = useState(
+    initialQuestion?.subjectId ?? subjects[0]?.id ?? "",
+  );
   const selectedSubject = subjects.find((s) => s.id === subjectId);
-  const [unitId, setUnitId] = useState("");
-  const [questionType, setQuestionType] = useState("SINGLE_CHOICE");
-  const [topic, setTopic] = useState("");
-  const [stem, setStem] = useState("");
+  const [unitId, setUnitId] = useState(initialQuestion?.unitId ?? "");
+  const [questionType, setQuestionType] = useState(
+    initialQuestion?.questionType ?? "SINGLE_CHOICE",
+  );
+  const [topic, setTopic] = useState(initialQuestion?.topic ?? "");
+  const [stem, setStem] = useState(initialQuestion?.stem ?? "");
 
-  const [options, setOptions] = useState([
-    { id: "1", label: "1", text: "" },
-    { id: "2", label: "2", text: "" },
-    { id: "3", label: "3", text: "" },
-    { id: "4", label: "4", text: "" },
-  ]);
-  const [correctOptionIds, setCorrectOptionIds] = useState<string[]>(["1"]);
-  const [explanation, setExplanation] = useState("");
+  const [options, setOptions] = useState(
+    initialQuestion?.options?.length
+      ? initialQuestion.options
+      : [
+          { id: "1", label: "1", text: "" },
+          { id: "2", label: "2", text: "" },
+          { id: "3", label: "3", text: "" },
+          { id: "4", label: "4", text: "" },
+        ],
+  );
+  const [correctOptionIds, setCorrectOptionIds] = useState<string[]>(
+    initialQuestion?.correctOptionIds?.length
+      ? initialQuestion.correctOptionIds
+      : ["1"],
+  );
+  const [explanation, setExplanation] = useState(initialQuestion?.explanation ?? "");
   const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState<{
+    stem?: string;
+    options?: string;
+    correct?: string;
+  }>({});
+  const stemFieldRef = useRef<HTMLDivElement>(null);
+  const optionsFieldRef = useRef<HTMLDivElement>(null);
 
   const handleInlineImageUpload = async (
     formData: FormData,
@@ -66,37 +101,65 @@ export function QuestionComposer({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Validate in visual order (stem → options → correct key) and surface the
+    // first problem inline instead of relying on native tooltips that skip the
+    // ProseMirror stem entirely.
     const stemLength = getRichTextLength(stem);
+    const filledOptions = options.filter((o) => o.text.trim().length > 0);
+    const nextErrors: typeof errors = {};
+
     if (stemLength < 10) {
-      toast("Question stem must be at least 10 characters.", "error");
-      return;
+      nextErrors.stem = "Question stem must be at least 10 characters.";
+    } else if (stemLength > MAX_QUESTION_STEM) {
+      nextErrors.stem = `Question stem exceeds ${MAX_QUESTION_STEM} characters.`;
     }
-    if (stemLength > MAX_QUESTION_STEM) {
-      toast(`Question stem exceeds ${MAX_QUESTION_STEM} characters.`, "error");
+    if (filledOptions.length < 2) {
+      nextErrors.options = "Provide at least 2 answer options.";
+    } else if (!correctOptionIds.some((id) => filledOptions.some((o) => o.id === id))) {
+      nextErrors.correct = "Mark one of the filled options as the correct answer.";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      if (nextErrors.stem) {
+        stemFieldRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else if (nextErrors.options || nextErrors.correct) {
+        optionsFieldRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
       return;
     }
 
+    setErrors({});
     setSubmitting(true);
     try {
-      const res = await createExamQuestion({
+      const payload = {
         subjectId,
         unitId: unitId || null,
-        examType: "UGC_NET",
+        examType: "UGC_NET" as const,
         paperKind:
           (selectedSubject?.paperKind as "PAPER_1" | "PAPER_2") ?? "PAPER_2",
         questionType,
         topic: topic.trim() || null,
         stem,
-        options: options.filter((o) => o.text.trim().length > 0),
+        options: filledOptions,
         correctOptionIds,
         answerStatus: correctOptionIds.length > 1 ? "MULTIPLE" : "SINGLE",
         explanation: getRichTextLength(explanation) > 0 ? explanation : null,
-      });
+      };
+      const res = initialQuestion
+        ? await updateExamQuestion({ ...payload, questionId: initialQuestion.id })
+        : await createExamQuestion(payload);
       if (!res.success || !res.data) {
-        toast(res.error || "Failed to publish question.", "error");
+        toast(res.error || "Failed to save question.", "error");
         return;
       }
-      toast("Question published to the Question Bank!", "success");
+      toast(
+        isEditing
+          ? "Question updated."
+          : "Question published to the Question Bank!",
+        "success",
+      );
       router.push(`/learn/questions/${res.data.slug}`);
       router.refresh();
     } finally {
@@ -110,6 +173,7 @@ export function QuestionComposer({
   return (
     <form
       onSubmit={handleSubmit}
+      noValidate
       className="sb-surface-strong flex flex-col gap-5 p-4 sm:p-6 md:p-10"
     >
       <CautionNote />
@@ -193,7 +257,7 @@ export function QuestionComposer({
         />
       </div>
 
-      <div className="space-y-1.5">
+      <div className="space-y-1.5" ref={stemFieldRef}>
         <FieldLabel
           tip="Use the editor toolbar for bold, lists, tables (Match LIST-I / LIST-II), or inline images."
         >
@@ -201,7 +265,10 @@ export function QuestionComposer({
         </FieldLabel>
         <Editor
           value={stem}
-          onChange={setStem}
+          onChange={(value) => {
+            setStem(value);
+            if (errors.stem) setErrors((prev) => ({ ...prev, stem: undefined }));
+          }}
           maxLength={MAX_QUESTION_STEM}
           showCharCount={false}
           className="max-h-80"
@@ -209,20 +276,31 @@ export function QuestionComposer({
           onImageUpload={handleInlineImageUpload}
         />
         <CharacterCounter value={stemCharCount} max={MAX_QUESTION_STEM} />
+        {errors.stem ? (
+          <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+            {errors.stem}
+          </p>
+        ) : null}
       </div>
 
-      <div className="space-y-3">
+      <div className="space-y-3" ref={optionsFieldRef}>
         <FieldLabel tip="Click the option badge (1–4) to mark the correct official answer.">
           Answer Options
         </FieldLabel>
-        {options.map((opt, idx) => {
+        {options.map((opt) => {
           const isCorrect = correctOptionIds.includes(opt.id);
           return (
             <div key={opt.id} className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setCorrectOptionIds([opt.id])}
+                onClick={() => {
+                  setCorrectOptionIds([opt.id]);
+                  if (errors.correct) {
+                    setErrors((prev) => ({ ...prev, correct: undefined }));
+                  }
+                }}
                 aria-label={`Mark option ${opt.label} as correct`}
+                aria-pressed={isCorrect}
                 className={`h-9 w-9 shrink-0 rounded-xl border text-xs font-bold transition-colors ${
                   isCorrect
                     ? "border-emerald-600 bg-emerald-600 text-white"
@@ -233,7 +311,6 @@ export function QuestionComposer({
               </button>
               <input
                 type="text"
-                required={idx < 2}
                 maxLength={2000}
                 value={opt.text}
                 onChange={(e) => {
@@ -243,6 +320,9 @@ export function QuestionComposer({
                       item.id === opt.id ? { ...item, text: val } : item,
                     ),
                   );
+                  if (errors.options) {
+                    setErrors((prev) => ({ ...prev, options: undefined }));
+                  }
                 }}
                 placeholder={`Option (${opt.label}) text`}
                 className="sb-input min-w-0 flex-1"
@@ -250,6 +330,16 @@ export function QuestionComposer({
             </div>
           );
         })}
+        {errors.options ? (
+          <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+            {errors.options}
+          </p>
+        ) : null}
+        {errors.correct ? (
+          <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+            {errors.correct}
+          </p>
+        ) : null}
       </div>
 
       <div className="space-y-1.5">
@@ -275,12 +365,19 @@ export function QuestionComposer({
       </div>
 
       <div className="flex justify-end gap-3 pt-2">
-        <FormCancelButton href="/learn?tab=questions" />
+        <FormCancelButton
+          variant="soft"
+          href={
+            initialQuestion
+              ? `/learn/questions/${initialQuestion.slug}`
+              : "/learn?tab=questions"
+          }
+        />
         <SubmitBtnWithAuth
-          loadingText="Publishing..."
+          loadingText={isEditing ? "Saving..." : "Publishing..."}
           disabled={submitting}
         >
-          Publish Question
+          {isEditing ? "Save Changes" : "Publish Question"}
         </SubmitBtnWithAuth>
       </div>
     </form>

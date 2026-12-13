@@ -1,8 +1,7 @@
 import {
-  DAILY_FREE_EXTRACTION_LIMIT,
-  DAILY_FREE_SYNTHESIS_LIMIT,
   MAX_SYNTH_PAPER_TEXT,
 } from "./constants";
+import { callWithAiKeyRotation, pickAiApiKey } from "@/lib/ai-keys";
 import { chunkAcademicSections } from "./sections";
 import { verifyVerbatimQuote } from "./verifier";
 import type {
@@ -48,30 +47,15 @@ export function resolveGeminiApiKey(byokKey?: string | null): {
   if (userKey) {
     return { apiKey: userKey, isByok: true };
   }
-  const serverKey = process.env.GEMINI_API_KEY?.trim();
+  // Round-robin over GEMINI_API_KEY + GEMINI_API_KEY_1.._10 so concurrent
+  // requests spread over the free-tier quotas instead of all sharing one key.
+  const serverKey = pickAiApiKey("gemini");
   if (!serverKey) {
     throw new Error(
       "Shared Gemini quota is not configured on this server. Paste your free Google AI Studio key in BYOK settings to extract.",
     );
   }
   return { apiKey: serverKey, isByok: false };
-}
-
-export function assertQuotaWithinLimit(
-  currentCount: number,
-  kind: "extraction" | "synthesis",
-  isByok: boolean,
-): void {
-  if (isByok) return;
-  const limit =
-    kind === "extraction"
-      ? DAILY_FREE_EXTRACTION_LIMIT
-      : DAILY_FREE_SYNTHESIS_LIMIT;
-  if (currentCount >= limit) {
-    throw new Error(
-      `Daily free ${kind} limit (${limit}/day) reached. Paste your free Google AI Studio BYOK key to continue with unlimited extractions.`,
-    );
-  }
 }
 
 function parseModelJsonPayload(text: string): unknown {
@@ -93,7 +77,7 @@ function parseModelJsonPayload(text: string): unknown {
   }
 }
 
-async function callGeminiJson(prompt: string, apiKey: string): Promise<unknown> {
+async function requestGeminiJson(prompt: string, apiKey: string): Promise<unknown> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
     apiKey,
   )}`;
@@ -128,7 +112,17 @@ async function callGeminiJson(prompt: string, apiKey: string): Promise<unknown> 
   return parseModelJsonPayload(text);
 }
 
-async function callGroqJson(prompt: string, apiKey: string): Promise<unknown> {
+/**
+ * One Gemini call, retried on the other configured keys when this one is out
+ * of quota. The request is read-only, so a retry is safe.
+ */
+function callGeminiJson(prompt: string, apiKey: string): Promise<unknown> {
+  return callWithAiKeyRotation("gemini", apiKey, (key) =>
+    requestGeminiJson(prompt, key),
+  );
+}
+
+async function requestGroqJson(prompt: string, apiKey: string): Promise<unknown> {
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -167,6 +161,12 @@ async function callGroqJson(prompt: string, apiKey: string): Promise<unknown> {
   }
 
   return parseModelJsonPayload(text);
+}
+
+function callGroqJson(prompt: string, apiKey: string): Promise<unknown> {
+  return callWithAiKeyRotation("groq", apiKey, (key) =>
+    requestGroqJson(prompt, key),
+  );
 }
 
 /**
