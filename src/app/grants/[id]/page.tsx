@@ -147,7 +147,7 @@ export default async function ResearchGrantDetailPage({
             editHref={`/grants/${grant.id}/edit`}
             onDelete={handleDelete}
             isOwner={true}
-            editLabel="Edit Grant"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         ) : null

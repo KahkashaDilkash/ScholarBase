@@ -141,7 +141,7 @@ export default async function HelpPostPage({
             editHref={`/help/${post.id}/edit`}
             onDelete={handleDelete}
             isOwner={true}
-            editLabel="Edit Post"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         ) : null

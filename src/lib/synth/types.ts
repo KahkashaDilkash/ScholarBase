@@ -60,6 +60,8 @@ export interface PaperCandidate {
   journalIssn: string | null;
   openAlexSourceId: string | null;
   oaPdfUrl: string | null;
+  /** Every OpenAlex OA PDF location, best first (the walk falls back through them). */
+  oaPdfUrls?: string[];
   landingUrl: string | null;
   citationCount: number;
   referencedCount: number;

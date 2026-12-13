@@ -150,7 +150,7 @@ const EventDetailPage = async ({
               return { redirect: "/call-for-papers", invalidateQueries: [["call-for-papers"]] };
             }}
             isOwner={true}
-            editLabel="Edit Call for Papers"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         ) : null

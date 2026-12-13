@@ -138,7 +138,7 @@ export function Select({
     <div
       {...rest}
       ref={rootRef}
-      className={`relative ${containerClassName}`.trim()}
+      className={`relative min-w-0 ${containerClassName}`.trim()}
       data-select-root=""
     >
       <select
@@ -170,7 +170,7 @@ export function Select({
         onKeyDown={onTriggerKeyDown}
       >
         <span
-          className={`min-w-0 flex-1 truncate ${
+          className={`w-0 min-w-0 flex-1 truncate ${
             !selectedOption?.value ? "text-slate-400" : ""
           }`.trim()}
         >

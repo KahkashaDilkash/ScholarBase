@@ -103,12 +103,13 @@ describe("ListFilterBar", () => {
     expect(document.activeElement).toBe(trigger());
   });
 
-  it("closes the panel from the backdrop and the Done button", () => {
+  it("closes the panel from an outside click and the Done button", () => {
     draw({});
     act(() => trigger().click());
 
-    const backdrop = container.querySelector('div[aria-hidden="true"]')!;
-    act(() => backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    });
     expect(container.querySelector('input[type="checkbox"]')).toBeNull();
 
     act(() => trigger().click());

@@ -77,7 +77,7 @@ export function ResearchGrantCard({
               }
             }}
             isOwner={true}
-            editLabel="Edit Grant"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         )

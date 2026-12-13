@@ -58,7 +58,7 @@ export function ContributionCard({
           <OwnerActionsDropdown
             editHref={`/contributions/${contribution.id}/edit`}
             isOwner={true}
-            editLabel="Edit Contribution"
+            editLabel="Edit"
             deleteLabel="Delete"
             onDelete={async () => {
               try {

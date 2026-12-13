@@ -90,7 +90,7 @@ export function AdmissionCard({
               }
               return { refresh: false };
             }}
-            editLabel="Edit Admission"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         )

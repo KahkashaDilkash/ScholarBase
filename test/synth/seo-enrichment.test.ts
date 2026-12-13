@@ -4,6 +4,10 @@ import type { ExtractedCellPayload, PaperCandidate } from "@/lib/synth/types";
 const redisGetMock = vi.fn();
 const redisSetMock = vi.fn();
 const redisDelMock = vi.fn();
+const redisLrangeMock = vi.fn();
+const redisLtrimMock = vi.fn();
+const redisRpushMock = vi.fn();
+const redisExpireMock = vi.fn();
 
 const journalFindManyMock = vi.fn();
 const workFindManyMock = vi.fn();
@@ -20,6 +24,10 @@ vi.mock("@upstash/redis", () => ({
       get: (...args: unknown[]) => redisGetMock(...args),
       set: (...args: unknown[]) => redisSetMock(...args),
       del: (...args: unknown[]) => redisDelMock(...args),
+      lrange: (...args: unknown[]) => redisLrangeMock(...args),
+      ltrim: (...args: unknown[]) => redisLtrimMock(...args),
+      rpush: (...args: unknown[]) => redisRpushMock(...args),
+      expire: (...args: unknown[]) => redisExpireMock(...args),
     }),
   },
 }));
@@ -117,6 +125,10 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
     redisGetMock.mockResolvedValue(null);
     redisSetMock.mockResolvedValue("OK");
     redisDelMock.mockResolvedValue(1);
+    redisLrangeMock.mockResolvedValue([]);
+    redisLtrimMock.mockResolvedValue("OK");
+    redisRpushMock.mockResolvedValue(1);
+    redisExpireMock.mockResolvedValue(1);
 
     journalFindManyMock.mockResolvedValue([{ id: "j-1" }, { id: "j-2" }]);
     workFindManyMock.mockResolvedValue([]);
@@ -293,8 +305,114 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
     });
   });
 
-  it("stops walking PDFs once the wall-clock budget is spent", async () => {
+  it("tries every OA location before counting a paper as a PDF failure", async () => {
     searchOpenAlexPapersMock.mockResolvedValue({
+      results: [
+        makeCandidate({
+          openAlexId: "W-MULTI",
+          oaPdfUrl: "https://publisher.test/first.pdf",
+          oaPdfUrls: [
+            "https://publisher.test/first.pdf",
+            "https://repository.test/second.pdf",
+          ],
+        }),
+      ],
+      totalOpenAlexHits: 1,
+      filteredCount: 1,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+
+    extractOaPdfInMemoryMock
+      .mockRejectedValueOnce(new Error("Could not retrieve Open Access PDF (HTTP 403)."))
+      .mockResolvedValueOnce({
+        cleanedText: "Repository copy of the paper",
+        pageCount: 9,
+        wordCount: 3200,
+        strippedReferences: true,
+      });
+    extractGroundedMatrixCellsMock.mockResolvedValue(makeVerifiedCells(4));
+
+    const res = await runSynthSeoEnrichment({ limit: 1 });
+
+    expect(extractOaPdfInMemoryMock).toHaveBeenNthCalledWith(
+      1,
+      "https://publisher.test/first.pdf",
+    );
+    expect(extractOaPdfInMemoryMock).toHaveBeenNthCalledWith(
+      2,
+      "https://repository.test/second.pdf",
+    );
+    expect(res).toMatchObject({ success: true, processed: 1, pdfFailed: 0 });
+  });
+
+  it("retries a queued paper instead of losing it", async () => {
+    const queued = makeCandidate({
+      openAlexId: "W-RETRY",
+      oaPdfUrl: "https://retry.test/paper.pdf",
+    });
+    redisLrangeMock.mockResolvedValue([
+      JSON.stringify({ candidate: queued, attempts: 1 }),
+    ]);
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [],
+      totalOpenAlexHits: 0,
+      filteredCount: 0,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock.mockResolvedValue({
+      cleanedText: "Recovered paper text",
+      pageCount: 11,
+      wordCount: 4100,
+      strippedReferences: true,
+    });
+    extractGroundedMatrixCellsMock.mockResolvedValue(makeVerifiedCells(4));
+
+    const res = await runSynthSeoEnrichment({ limit: 1 });
+
+    expect(extractOaPdfInMemoryMock).toHaveBeenCalledWith(
+      "https://retry.test/paper.pdf",
+    );
+    expect(res).toMatchObject({
+      success: true,
+      processed: 1,
+      pdfRetried: 1,
+    });
+    // A recovered paper leaves the queue.
+    expect(redisRpushMock).not.toHaveBeenCalled();
+  });
+
+  it("re-queues a failed paper after every location was exhausted", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [makeCandidate({ openAlexId: "W-REQUEUE" })],
+      totalOpenAlexHits: 1,
+      filteredCount: 1,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock.mockRejectedValue(
+      new Error("Could not retrieve Open Access PDF (HTTP 403)."),
+    );
+
+    await runSynthSeoEnrichment({ limit: 1 });
+
+    expect(redisRpushMock).toHaveBeenCalledWith(
+      "synth:seo-enrich:retry",
+      expect.stringContaining('"attempts":1'),
+    );
+  });
+
+  it("stops walking PDFs once the wall-clock budget is spent", async () => {    searchOpenAlexPapersMock.mockResolvedValue({
       results: Array.from({ length: 4 }, (_, idx) =>
         makeCandidate({
           openAlexId: `W-SLOW-${idx}`,

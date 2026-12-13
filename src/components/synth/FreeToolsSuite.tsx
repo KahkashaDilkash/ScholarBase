@@ -709,7 +709,7 @@ export function FreeToolsSuite({
               </div>
             )}
 
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-3">
               <ListFilterBar
                 spec={JOURNAL_FILTER_SPEC}
                 values={previewJournalFilters}
@@ -717,23 +717,10 @@ export function FreeToolsSuite({
                   setPreviewJournalFilters((prev) => toggleSynthJournalFilter(prev, key, value))
                 }
                 onClearAll={() => setPreviewJournalFilters({})}
-                className="min-w-0 lg:flex-1"
+                className="min-w-0"
               />
 
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:shrink-0">
-                <button
-                  type="button"
-                  onClick={() => runLivePreview()}
-                  disabled={previewLoading}
-                  className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 sm:flex-1 lg:w-auto lg:flex-initial dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm"
-                >
-                  {previewLoading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Search className="h-3.5 w-3.5" />
-                  )}
-                  Preview OpenAlex Hits
-                </button>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -742,10 +729,23 @@ export function FreeToolsSuite({
                       .getElementById("synth-workspace-top")
                       ?.scrollIntoView({ behavior: "smooth" });
                   }}
-                  className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-900 hover:bg-slate-50 sm:flex-1 lg:w-auto lg:flex-initial dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800 sm:text-sm"
+                  className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800 sm:text-sm"
                 >
                   Create Review Project
                   <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runLivePreview()}
+                  disabled={previewLoading}
+                  className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm"
+                >
+                  {previewLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Search className="h-3.5 w-3.5" />
+                  )}
+                  Preview OpenAlex Hits
                 </button>
               </div>
             </div>

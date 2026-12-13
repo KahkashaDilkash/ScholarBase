@@ -58,7 +58,7 @@ export function SocialPostCard({
           <OwnerActionsDropdown
             editHref={`/feed/${post.id}/edit`}
             isOwner={true}
-            editLabel="Edit Post"
+            editLabel="Edit"
             deleteLabel="Delete"
             onDelete={async () => {
               const response = await deleteSocialPost(post.id);

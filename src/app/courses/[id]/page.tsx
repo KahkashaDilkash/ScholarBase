@@ -181,7 +181,7 @@ export default async function CourseDetailPage({
             editHref={`/courses/${course.id}/edit`}
             onDelete={handleDelete}
             isOwner={true}
-            editLabel="Edit Course"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         ) : null

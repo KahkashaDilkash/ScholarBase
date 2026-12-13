@@ -139,7 +139,7 @@ export default async function SinglePostPage({
             editHref={`/feed/${p.id}/edit`}
             onDelete={handleDelete}
             isOwner={true}
-            editLabel="Edit Post"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         ) : null

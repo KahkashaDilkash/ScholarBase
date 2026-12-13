@@ -84,7 +84,7 @@ export function SupervisorCard({
             editHref={`/supervisor/${supervisor.id}/edit`}
             isOwner={true}
             editLabel="Edit Supervisor"
-            deleteLabel="Delete"
+            deleteLabel="Delete Supervisor"
             onDelete={async () => {
               try {
                 const response = await deleteSupervisor(supervisor.id);

@@ -73,7 +73,7 @@ export function SupervisorHeaderActions({
 
   if (!isDeleted && !isSupervisorOwner && !hasRec) {
     return (
-      <Link prefetch={false} href={`/supervisor/${supervisorId}/recommendation/add`} className="sb-button-primary w-auto">
+      <Link prefetch={false} href={`/supervisor/${supervisorId}/recommendation/add`} className="sb-button-primary w-full justify-center sm:w-auto">
         + Recommend
       </Link>
     );
@@ -146,8 +146,13 @@ export function SupervisorHeaderActions({
 
   return (
     <>
-      <div className="flex items-center gap-3">
-        <div className="relative">
+      <div className="flex w-full items-center gap-3 sm:w-auto">
+        {!hasRec && (
+          <Link prefetch={false} href={`/supervisor/${supervisorId}/recommendation/add`} className="sb-button-primary flex-1 justify-center sm:w-auto sm:flex-initial">
+            + Recommend
+          </Link>
+        )}
+        <div className="relative mx-auto shrink-0 sm:mx-0">
           <button
             ref={btnRef}
             type="button"
@@ -187,11 +192,6 @@ export function SupervisorHeaderActions({
             </div>
           )}
         </div>
-        {!hasRec && (
-          <Link prefetch={false} href={`/supervisor/${supervisorId}/recommendation/add`} className="sb-button-primary w-auto">
-            + Recommend
-          </Link>
-        )}
       </div>
       <ConfirmationModal
         isOpen={pendingDelete !== null}

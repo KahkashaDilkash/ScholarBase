@@ -163,7 +163,7 @@ const AdmissionDetailPage = async ({
             editHref={`/admissions/${admission.id}/edit`}
             onDelete={handleDelete}
             isOwner={true}
-            editLabel="Edit Post"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         ) : null

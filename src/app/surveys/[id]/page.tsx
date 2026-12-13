@@ -161,7 +161,7 @@ const SurveyDetailPage = async ({
               return { redirect: "/surveys", invalidateQueries: [["surveys"]] };
             }}
             isOwner={true}
-            editLabel="Edit Survey"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         ) : null

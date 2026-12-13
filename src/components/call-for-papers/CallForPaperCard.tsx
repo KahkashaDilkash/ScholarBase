@@ -92,7 +92,7 @@ export function CallForPaperCard({
                 return { refresh: false };
               }
             }}
-            editLabel="Edit Call for Papers"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         )

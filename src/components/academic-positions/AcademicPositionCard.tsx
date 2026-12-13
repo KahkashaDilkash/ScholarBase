@@ -87,7 +87,7 @@ export function AcademicPositionCard({ academicPosition,
           <OwnerActionsDropdown
             editHref={`/academic-positions/${academicPosition.id}/edit`}
             isOwner={true}
-            editLabel="Edit Position"
+            editLabel="Edit"
             deleteLabel="Delete"
             onDelete={async () => {
               try {

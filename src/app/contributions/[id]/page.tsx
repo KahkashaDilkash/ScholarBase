@@ -161,7 +161,7 @@ const ContributionDetailPage = async ({
             editHref={`/contributions/${contribution.id}/edit`}
             onDelete={handleDelete}
             isOwner={true}
-            editLabel="Edit Contribution"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         ) : null

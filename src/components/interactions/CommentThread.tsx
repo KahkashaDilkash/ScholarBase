@@ -525,7 +525,7 @@ function CommentCard({
                 placeholder="Update your comment..."
                 mentionedUsers={editedMentions}
                 onMentionedUsersChange={setEditedMentions}
-                label="Edit comment"
+                label="Edit"
                 maxLength={MAX_COMMENT_BODY}
                 rows={3}
               />

@@ -55,7 +55,7 @@ export function ResearchToolCard({
           <OwnerActionsDropdown
             editHref={`/research-tools/${tool.id}/edit`}
             isOwner={true}
-            editLabel="Edit Tool"
+            editLabel="Edit"
             deleteLabel="Delete"
             onDelete={async () => {
               try {

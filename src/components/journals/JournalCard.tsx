@@ -143,7 +143,7 @@ export function JournalCard({
             editHref={`/journal-finder/${journal.id}/edit`}
             isOwner={true}
             editLabel="Edit Journal"
-            deleteLabel="Delete"
+            deleteLabel="Delete Journal"
             onDelete={async () => {
               try {
                 const response = await deleteJournal(journal.id);

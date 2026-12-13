@@ -43,7 +43,7 @@ export default async function EditExamQuestionPage({
 
   return (
     <CreateOrEditPageShell
-      title="Edit Practice Question"
+      title="Edit"
       description="Fix the stem, options, answer key, unit tag, or explanation. The question URL and discussion stay intact."
       backHref={`/learn/questions/${question.slug}`}
       backLabel="Back to Question"

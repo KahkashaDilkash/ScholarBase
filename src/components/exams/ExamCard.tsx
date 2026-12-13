@@ -85,7 +85,7 @@ export function ExamCard({
                 return { refresh: false };
               }
             }}
-            editLabel="Edit Exam"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         )

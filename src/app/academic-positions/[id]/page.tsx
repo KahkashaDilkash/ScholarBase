@@ -185,7 +185,7 @@ const AcademicPositionDetailPage = async ({
               return { redirect: "/academic-positions", invalidateQueries: [["academicPositions"]] };
             }}
             isOwner={true}
-            editLabel="Edit Position"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         ) : null

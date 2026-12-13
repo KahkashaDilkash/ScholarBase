@@ -85,7 +85,7 @@ export function SurveyCard({
                 return { refresh: false };
               }
             }}
-            editLabel="Edit Survey"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         )

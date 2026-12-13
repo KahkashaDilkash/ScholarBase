@@ -143,7 +143,7 @@ const ResearchToolDetailPage = async ({
             editHref={`/research-tools/${tool.id}/edit`}
             onDelete={handleDelete}
             isOwner={true}
-            editLabel="Edit Tool"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         ) : null

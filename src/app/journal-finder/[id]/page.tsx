@@ -322,7 +322,7 @@ const JournalDetailPage = async ({
         />
       }
     >
-      <div className="flex min-w-0 w-full flex-row items-center justify-between gap-4 sm:gap-6 mb-4 sm:mb-6">
+      <div className="mb-4 flex w-full min-w-0 flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
         <div className="min-w-0 flex-1">
           {j.isAnonymous ? (
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">
@@ -333,7 +333,7 @@ const JournalDetailPage = async ({
             {j.title}
           </h1>
         </div>
-        <div className="flex w-auto shrink-0 justify-end">
+        <div className="flex w-full shrink-0 justify-start sm:w-auto sm:justify-end">
           <JournalHeaderActions
             journalId={j.id}
             isJournalOwner={user?.id === j.author?.id}

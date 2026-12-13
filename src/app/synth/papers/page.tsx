@@ -148,13 +148,13 @@ export default async function SynthPapersHubPage({
       </div>
 
       <header className="space-y-4 rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-xs sm:p-7 dark:border-slate-800 dark:bg-slate-900/85">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-2">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          <div className="min-w-0 space-y-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-700 dark:text-sky-300 sm:text-sm">
               <BookOpenCheck className="h-3.5 w-3.5" />
               Verified Methodology &amp; Evidence Directory
             </span>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl dark:text-white">
+            <h1 className="text-2xl font-extrabold tracking-tight text-balance text-slate-950 sm:text-3xl dark:text-white">
               Top-Tier Research Paper Breakdowns
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-300">
@@ -163,7 +163,7 @@ export default async function SynthPapersHubPage({
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2.5 lg:shrink-0">
+          <div className="flex flex-wrap gap-2.5 xl:shrink-0">
             <Link
               href="/synth"
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500"

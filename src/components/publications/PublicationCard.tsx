@@ -87,7 +87,7 @@ export function PublicationCard({
           <OwnerActionsDropdown
             editHref={`/publications/${publication.id}/edit`}
             isOwner={true}
-            editLabel="Edit Publication"
+            editLabel="Edit"
             deleteLabel="Delete"
             onDelete={async () => {
               try {

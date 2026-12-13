@@ -93,7 +93,7 @@ export function CourseCard({
               }
             }}
             isOwner={true}
-            editLabel="Edit Course"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         )

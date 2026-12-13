@@ -261,7 +261,7 @@ export default async function SupervisorPage({
               Anonymous supervisor
             </p>
           ) : null}
-          <div className="flex min-w-0 w-full flex-row items-start justify-between gap-4 sm:gap-6">
+          <div className="flex w-full min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
             <div className="min-w-0 flex-1">
               <h1 className="max-w-full text-xl sm:text-2xl md:text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight mb-1.5 sm:mb-2 wrap-anywhere">
                 {supervisor.name}
@@ -276,7 +276,7 @@ export default async function SupervisorPage({
               )}
             </div>
 
-            <div className="flex w-auto shrink-0 justify-end pt-1">
+            <div className="flex w-full shrink-0 justify-start pt-0 sm:w-auto sm:justify-end sm:pt-1">
               <SupervisorHeaderActions
                 supervisorId={supervisor.id}
                 isSupervisorOwner={user?.id === supervisor.authorId}

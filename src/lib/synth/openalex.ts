@@ -44,6 +44,11 @@ interface OpenAlexWorkRaw {
     landing_page_url?: string | null;
     pdf_url?: string | null;
   } | null;
+  locations?: Array<{
+    pdf_url?: string | null;
+    landing_page_url?: string | null;
+    is_oa?: boolean | null;
+  }> | null;
 }
 
 interface OpenAlexWorksResponse {
@@ -116,10 +121,16 @@ export function mapOpenAlexWorkToCandidate(
     .map((a) => a.author?.display_name?.trim())
     .filter((name): name is string => Boolean(name));
 
-  const oaPdfUrl =
-    work.best_oa_location?.pdf_url?.trim() ||
-    work.primary_location?.pdf_url?.trim() ||
-    null;
+  const oaPdfUrls = Array.from(
+    new Set(
+      [
+        work.best_oa_location?.pdf_url?.trim(),
+        work.primary_location?.pdf_url?.trim(),
+        ...(work.locations ?? []).map((location) => location.pdf_url?.trim()),
+      ].filter((url): url is string => Boolean(url)),
+    ),
+  );
+  const oaPdfUrl = oaPdfUrls[0] ?? null;
 
   const landingUrl =
     work.best_oa_location?.landing_page_url?.trim() ||
@@ -143,6 +154,7 @@ export function mapOpenAlexWorkToCandidate(
     journalIssn: issnCandidates.find(Boolean) ?? null,
     openAlexSourceId,
     oaPdfUrl,
+    oaPdfUrls,
     landingUrl,
     citationCount: work.cited_by_count ?? 0,
     referencedCount: work.referenced_works_count ?? referencedWorks.length,
@@ -164,7 +176,7 @@ export interface SynthSearchResponse {
 }
 
 const SELECT_FIELDS =
-  "id,doi,title,display_name,publication_year,cited_by_count,referenced_works_count,referenced_works,abstract_inverted_index,authorships,primary_location,best_oa_location";
+  "id,doi,title,display_name,publication_year,cited_by_count,referenced_works_count,referenced_works,abstract_inverted_index,authorships,primary_location,best_oa_location,locations";
 
 export async function searchOpenAlexPapers(
   query: string,

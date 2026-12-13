@@ -129,7 +129,7 @@ export default async function ArticlePage({
             editHref={`/blogs/${a.slug}/edit`}
             onDelete={handleDelete}
             isOwner={true}
-            editLabel="Edit Blog"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         ) : null

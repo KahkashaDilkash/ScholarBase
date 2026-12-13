@@ -170,7 +170,7 @@ const PublicationDetailPage = async ({
             editHref={`/publications/${p.id}/edit`}
             onDelete={handleDelete}
             isOwner={true}
-            editLabel="Edit Publication"
+            editLabel="Edit"
             deleteLabel="Delete"
           />
         ) : null

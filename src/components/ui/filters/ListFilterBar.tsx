@@ -46,11 +46,10 @@ export function ListFilterBar({
       className={`flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center ${className}`.trim()}
     >
       {(spec.length > 0 || activeCount > 0) && (
-        // One strip on phones: icon, a scrollable chip row that takes the
-        // remaining width, then Clear all pinned to the right edge. From `sm`
-        // up everything wraps inline as before. The hidden scrollbar keeps it
-        // tidy when a module declares many chips.
-        <div className="flex min-w-0 items-center gap-2 max-sm:-mx-4 max-sm:px-4 sm:flex-wrap">
+        // One line at every size: the chip strip scrolls horizontally when it
+        // runs out of room, while the icon and Clear all stay pinned so the
+        // clear action never wraps onto a second row.
+        <div className="flex min-w-0 items-center gap-2 max-sm:-mx-4 max-sm:px-4">
           {spec.length > 0 && (
             <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wide sm:text-sm text-slate-500 dark:text-slate-400">
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
@@ -58,7 +57,7 @@ export function ListFilterBar({
             </span>
           )}
           {spec.length > 0 && (
-            <div className="flex min-w-0 items-center gap-2 max-sm:flex-1 max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden sm:flex-wrap">
+            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {spec.map((field) => (
                 <FilterMenu
                   key={field.key}

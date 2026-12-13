@@ -73,7 +73,7 @@ export function JournalHeaderActions({
 
   if (!isDeleted && !isJournalOwner && !hasReview) {
     return (
-      <Link prefetch={false} href={`/journal-finder/${journalId}/review/add`} className="sb-button-primary w-auto">
+      <Link prefetch={false} href={`/journal-finder/${journalId}/review/add`} className="sb-button-primary w-full justify-center sm:w-auto">
         + Review
       </Link>
     );
@@ -134,8 +134,13 @@ export function JournalHeaderActions({
 
   return (
     <>
-      <div className="flex items-center gap-3">
-        <div className="relative">
+      <div className="flex w-full items-center gap-3 sm:w-auto">
+        {!isDeleted && !hasReview && (
+          <Link prefetch={false} href={`/journal-finder/${journalId}/review/add`} className="sb-button-primary flex-1 justify-center sm:w-auto sm:flex-initial">
+            + Review
+          </Link>
+        )}
+        <div className="relative mx-auto shrink-0 sm:mx-0">
           <button
             ref={btnRef}
             type="button"
@@ -175,11 +180,6 @@ export function JournalHeaderActions({
             </div>
           )}
         </div>
-        {!isDeleted && !hasReview && (
-          <Link prefetch={false} href={`/journal-finder/${journalId}/review/add`} className="sb-button-primary w-auto">
-            + Review
-          </Link>
-        )}
       </div>
             <ConfirmationModal
         isOpen={pendingDelete !== null}
