@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createExamQuestion,
+  getExamPrepLeaderboards,
   getExamSubjectsWithUnits,
   startMockAttempt,
   submitMockAttempt,
@@ -11,7 +12,7 @@ const { mockPrisma } = vi.hoisted(() => {
   const client = {
     examSubject: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn() },
     examSyllabusUnit: { findFirst: vi.fn(), upsert: vi.fn() },
-    examPaper: { findFirst: vi.fn(), update: vi.fn() },
+    examPaper: { findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     examQuestion: {
       create: vi.fn(),
       findUnique: vi.fn(),
@@ -21,8 +22,9 @@ const { mockPrisma } = vi.hoisted(() => {
     questionCorrection: { create: vi.fn() },
     mockAttempt: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     mockResponse: { createMany: vi.fn() },
-    user: { update: vi.fn() },
+    user: { findMany: vi.fn(), update: vi.fn() },
     userActivity: { create: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   };
   client.$transaction.mockImplementation(
@@ -234,5 +236,97 @@ describe("exam-prep server actions", () => {
     expect(mockPrisma.examSubject.upsert).toHaveBeenCalledTimes(3);
     expect(mockPrisma.examSyllabusUnit.upsert).toHaveBeenCalledTimes(30);
     expect(subjects).toHaveLength(1);
+  });
+
+  it("returns paper CBT rankings, viewer percentile, and top PYQ contributors", async () => {
+    mockPrisma.examPaper.findMany.mockResolvedValue([
+      {
+        id: "paper-1",
+        slug: "ugc-net-commerce-june-2026",
+        title: "UGC-NET Commerce June 2026",
+        attemptCount: 4,
+        durationMinutes: 120,
+        totalMarks: 200,
+        subject: { id: "s1", name: "Commerce", slug: "ugc-net-commerce", code: "08", paperKind: "PAPER_2" },
+        _count: { questions: 100 },
+      },
+    ]);
+    mockPrisma.$queryRaw.mockResolvedValue([
+      {
+        attemptId: "att-1",
+        userId: "u-top",
+        name: "Aarav",
+        handle: "aarav",
+        avatarUrl: null,
+        institutionVerifiedAt: new Date(),
+        score: 184,
+        maxScore: 200,
+        accuracy: 92,
+        timeTakenSeconds: 5100,
+        rank: BigInt(1),
+        totalParticipants: BigInt(5),
+      },
+      {
+        attemptId: "att-2",
+        userId: "user-1",
+        name: "Test Scholar",
+        handle: "test",
+        avatarUrl: null,
+        institutionVerifiedAt: null,
+        score: 162,
+        maxScore: 200,
+        accuracy: 81,
+        timeTakenSeconds: 6000,
+        rank: BigInt(3),
+        totalParticipants: BigInt(5),
+      },
+    ]);
+    mockPrisma.user.findMany.mockResolvedValue([
+      {
+        id: "u-top",
+        name: "Aarav",
+        handle: "aarav",
+        avatarUrl: null,
+        institutionVerifiedAt: new Date(),
+        examQuestionCount: 42,
+        reputation: 120,
+      },
+    ]);
+
+    const res = await getExamPrepLeaderboards({ viewerId: "user-1" });
+    expect(res.selectedPaper?.id).toBe("paper-1");
+    expect(res.totalParticipants).toBe(5);
+    expect(res.viewerRank).toEqual({
+      rank: 3,
+      totalParticipants: 5,
+      percentile: 50,
+      score: 162,
+      maxScore: 200,
+      accuracy: 81,
+    });
+    expect(res.paperRankings).toHaveLength(2);
+    expect(res.contributorRankings).toEqual([
+      {
+        userId: "u-top",
+        name: "Aarav",
+        handle: "aarav",
+        avatarUrl: null,
+        verified: true,
+        examQuestionCount: 42,
+        reputation: 120,
+      },
+    ]);
+  });
+
+  it("handles empty published papers in leaderboards without running raw ranking SQL", async () => {
+    mockPrisma.examPaper.findMany.mockResolvedValue([]);
+    mockPrisma.user.findMany.mockResolvedValue([]);
+
+    const res = await getExamPrepLeaderboards();
+    expect(res.selectedPaper).toBeNull();
+    expect(res.paperRankings).toEqual([]);
+    expect(res.totalParticipants).toBe(0);
+    expect(res.viewerRank).toBeNull();
+    expect(mockPrisma.$queryRaw).not.toHaveBeenCalled();
   });
 });

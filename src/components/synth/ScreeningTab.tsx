@@ -18,6 +18,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { searchScholarsForPicker } from "@/app/actions/scholars";
 import {
   importPapersToProjectAction,
   inviteCollaboratorAction,
@@ -26,8 +27,11 @@ import {
   revertScreeningDecisionAction,
   submitScreeningDecisionAction,
 } from "@/app/actions/synth";
+import { ScholarSuggestionDropdown } from "@/components/interactions/ScholarSuggestionDropdown";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
+import { useScholarSearch } from "@/hooks/useScholarSearch";
+import { MIN_SEARCH_LENGTH } from "@/lib/search-guard";
 import { extractHighlightKeywords } from "@/lib/synth/boolean";
 import { STANDARD_EXCLUSION_REASONS } from "@/lib/synth/constants";
 import type { ConceptBlock, PaperCandidate } from "@/lib/synth/types";
@@ -121,7 +125,27 @@ export function ScreeningTab({
   // Collaborator Drawer
   const [showCollab, setShowCollab] = useState(false);
   const [inviteId, setInviteId] = useState("");
+  const [selectedScholar, setSelectedScholar] = useState<
+    Awaited<ReturnType<typeof searchScholarsForPicker>>[number] | null
+  >(null);
   const [inviting, setInviting] = useState(false);
+
+  const scholarSearchTerm = useMemo(() => {
+    if (selectedScholar) return "";
+    return inviteId.replace(/^@/, "").trim();
+  }, [inviteId, selectedScholar]);
+  const {
+    results: scholarResults,
+    isSearching: scholarSearching,
+    isError: scholarSearchError,
+  } = useScholarSearch(scholarSearchTerm, 6);
+  const filteredScholarSuggestions = useMemo(() => {
+    const existingIds = new Set([
+      project.userId,
+      ...project.collaborators.map((c) => c.userId),
+    ]);
+    return scholarResults.filter((s) => !existingIds.has(s.id));
+  }, [project.collaborators, project.userId, scholarResults]);
 
   const highlightKeywords = useMemo(() => {
     const blocks = Array.isArray(project.picoBlocks)
@@ -425,12 +449,14 @@ export function ScreeningTab({
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteId.trim()) return;
+    if (!selectedScholar && !inviteId.trim()) return;
     setInviting(true);
     try {
       const res = await inviteCollaboratorAction({
         projectId: project.id,
-        identifier: inviteId.trim(),
+        ...(selectedScholar
+          ? { userId: selectedScholar.id }
+          : { identifier: inviteId.trim() }),
         role: "REVIEWER",
       });
       if (!res.success) {
@@ -438,6 +464,7 @@ export function ScreeningTab({
         return;
       }
       setInviteId("");
+      setSelectedScholar(null);
       toast("Reviewer added to project.", "success");
       await onUpdated();
     } finally {
@@ -470,7 +497,7 @@ export function ScreeningTab({
                 filter === key
                   ? "bg-slate-900 text-white dark:bg-sky-600"
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
-              }`}
+              } sm:text-sm`}
             >
               {label}
             </button>
@@ -491,7 +518,7 @@ export function ScreeningTab({
             }}
             aria-label="Sort screening queue"
             containerClassName="w-full sm:w-auto"
-            className="py-1.5! text-xs!"
+            className="py-1.5! text-sm!"
           >
             <option value="tier">Sort: Journal Tier First</option>
             <option value="ai">Sort: AI Relevance (Active Learning)</option>
@@ -504,7 +531,7 @@ export function ScreeningTab({
             disabled={reranking}
             onClick={runAiRerank}
             title="Rank remaining papers by local MiniLM similarity to your included studies"
-            className="inline-flex items-center gap-1 rounded-xl bg-sky-500/10 px-2.5 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-500/20 disabled:opacity-50 dark:text-sky-300"
+            className="inline-flex items-center gap-1 rounded-xl bg-sky-500/10 px-2.5 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-500/20 disabled:opacity-50 dark:text-sky-300 sm:text-sm"
           >
             {reranking ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -518,14 +545,14 @@ export function ScreeningTab({
               type="button"
               onClick={undoLastDecision}
               disabled={submitting}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 sm:text-sm"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Undo (Z)
             </button>
           )}
           {cohensKappa !== null && (
-            <span className="rounded-full bg-purple-500/10 px-3 py-1 text-xs font-semibold text-purple-700 dark:text-purple-300">
+            <span className="rounded-full bg-purple-500/10 px-3 py-1 text-xs font-semibold text-purple-700 dark:text-purple-300 sm:text-sm">
               κ = {cohensKappa} ({agreementPercent}%)
             </span>
           )}
@@ -539,7 +566,7 @@ export function ScreeningTab({
                   await onUpdated();
                 }
               }}
-              className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+              className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 sm:text-sm"
             >
               Include All Full-Text ({counts.ft})
             </button>
@@ -547,7 +574,7 @@ export function ScreeningTab({
           <button
             type="button"
             onClick={() => setShowCollab((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800 sm:text-sm"
           >
             <Users className="h-3.5 w-3.5" />
             Reviewers ({project.collaborators.length + 1})
@@ -563,7 +590,7 @@ export function ScreeningTab({
               <h3 className="text-sm font-bold text-slate-950 dark:text-white">
                 Dual-Screening Team ({project.isBlindScreening ? "Blind Mode ON" : "Standard Mode"})
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 sm:text-sm">
                 In Blind Mode, reviewer votes remain hidden until both reviewers screen the paper. Disagreements route to Conflicts.
               </p>
             </div>
@@ -574,17 +601,49 @@ export function ScreeningTab({
 
           {isOwner && (
             <form onSubmit={handleInvite} className="mb-3 flex flex-col gap-2 sm:flex-row">
-              <input
-                type="text"
-                value={inviteId}
-                onChange={(e) => setInviteId(e.target.value)}
-                placeholder="Scholar @handle or email address..."
-                className="sb-input flex-1 py-2! text-xs!"
-              />
+              <div className="relative flex-1">
+                <input
+                  type="text"
+                  value={inviteId}
+                  onChange={(e) => {
+                    setInviteId(e.target.value);
+                    if (selectedScholar) setSelectedScholar(null);
+                  }}
+                  placeholder="Search scholar name / @handle, or enter email address..."
+                  autoComplete="off"
+                  className="sb-input w-full py-2! text-sm!"
+                />
+                {selectedScholar && (
+                  <p className="mt-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 sm:text-sm">
+                    Selected: {selectedScholar.name || "Scholar"}{" "}
+                    {selectedScholar.handle ? `(@${selectedScholar.handle})` : ""}
+                  </p>
+                )}
+                <ScholarSuggestionDropdown
+                  suggestions={filteredScholarSuggestions}
+                  loading={scholarSearching}
+                  loadingMessage="Searching scholars…"
+                  onSelect={(scholar) => {
+                    setSelectedScholar(scholar);
+                    setInviteId(
+                      scholar.handle
+                        ? `@${scholar.handle}`
+                        : scholar.name || "Scholar",
+                    );
+                  }}
+                  emptyMessage={
+                    scholarSearchError
+                      ? "Scholar search is temporarily unavailable. You can still invite by exact @handle or email."
+                      : scholarSearchTerm.length >= MIN_SEARCH_LENGTH
+                        ? "No matching scholars. Enter an exact @handle or email address."
+                        : undefined
+                  }
+                />
+              </div>
               <button
                 type="submit"
-                disabled={inviting}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-sky-600"
+                disabled={inviting || (!selectedScholar && !inviteId.trim())}
+                className="inline-flex h-fit items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm"
               >
                 {inviting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -600,7 +659,7 @@ export function ScreeningTab({
             {project.collaborators.map((c) => (
               <div
                 key={c.id}
-                className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+                className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs dark:border-slate-700 dark:bg-slate-950 sm:text-sm"
               >
                 <span className="font-semibold text-slate-800 dark:text-slate-200">
                   {c.user.name || c.user.handle || "Scholar"} ({c.role})
@@ -630,7 +689,7 @@ export function ScreeningTab({
           <p className="mt-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
             No papers in this screening queue.
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
             Search OpenAlex, import `.ris`/`.bib` files, or switch queues above.
           </p>
         </div>
@@ -638,7 +697,7 @@ export function ScreeningTab({
         <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
           {/* Active Paper Card */}
           <div className="space-y-4 rounded-3xl border border-slate-200/80 bg-white/95 p-4 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900/90">
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 sm:text-sm">
               <span>
                 Record {safeIndex + 1} of {queue.length} · Stage: <strong>{currentPaper.stage}</strong>
               </span>
@@ -673,7 +732,7 @@ export function ScreeningTab({
                   jcrImpactFactor={currentPaper.work.jcrIfSnapshot}
                 />
                 {aiScores[currentPaper.id] !== undefined && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 dark:text-sky-300">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-bold text-sky-700 dark:text-sky-300 sm:text-sm">
                     <Sparkles className="h-3 w-3" />
                     AI Match: {aiScores[currentPaper.id]}%
                   </span>
@@ -682,7 +741,7 @@ export function ScreeningTab({
               <h3 className="text-lg font-bold leading-snug text-slate-950 sm:text-xl dark:text-white">
                 {currentPaper.work.title}
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400">
+              <p className="text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
                 {(Array.isArray(currentPaper.work.authorsJson)
                   ? (currentPaper.work.authorsJson as string[])
                   : []
@@ -704,7 +763,7 @@ export function ScreeningTab({
                     href={currentPaper.work.landingUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-50 dark:border-slate-700 dark:text-sky-300 dark:hover:bg-sky-950/60"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-50 dark:border-slate-700 dark:text-sky-300 dark:hover:bg-sky-950/60 sm:text-sm"
                   >
                     Publisher / DOI <ExternalLink className="h-3 w-3" />
                   </a>
@@ -714,7 +773,7 @@ export function ScreeningTab({
                     href={currentPaper.work.oaPdfUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 sm:text-sm"
                   >
                     Legal OA PDF <ExternalLink className="h-3 w-3" />
                   </a>
@@ -723,7 +782,7 @@ export function ScreeningTab({
                   <button
                     type="button"
                     onClick={() => openSnowball(currentPaper, "backward")}
-                    className="inline-flex items-center gap-1 rounded-lg bg-purple-500/10 px-2.5 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-500/20 dark:text-purple-300"
+                    className="inline-flex items-center gap-1 rounded-lg bg-purple-500/10 px-2.5 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-500/20 dark:text-purple-300 sm:text-sm"
                   >
                     <GitBranch className="h-3.5 w-3.5" />
                     Snowball Citations (S)
@@ -734,7 +793,7 @@ export function ScreeningTab({
 
             {/* Abstract with Keyword Highlighting */}
             <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
-              <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <div className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 sm:text-sm">
                 Abstract
               </div>
               <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-200">
@@ -753,7 +812,7 @@ export function ScreeningTab({
 
             {/* Conflict Banner if Blind Dual-Screening Disagreed */}
             {currentPaper.finalStatus === "CONFLICT" && (
-              <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs">
+              <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs sm:text-sm">
                 <div className="flex items-center gap-2 font-bold text-amber-800 dark:text-amber-200">
                   <AlertTriangle className="h-4 w-4" />
                   Reviewer Disagreement — Owner Resolution Required
@@ -778,7 +837,7 @@ export function ScreeningTab({
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
               placeholder="Optional screening note (saved with your vote)..."
-              className="sb-input py-1.5! text-xs!"
+              className="sb-input py-1.5! text-sm!"
             />
 
             <div className="hidden flex-wrap items-center justify-between gap-2 pt-1 md:flex">
@@ -793,7 +852,7 @@ export function ScreeningTab({
                       currentPaper.finalStatus === "CONFLICT",
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60 sm:text-sm"
                 >
                   <Check className="h-4 w-4" />
                   Include (I)
@@ -802,7 +861,7 @@ export function ScreeningTab({
                   type="button"
                   disabled={submitting}
                   onClick={() => setShowExcludePicker(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-60 sm:text-sm"
                 >
                   <X className="h-4 w-4" />
                   Exclude (E)
@@ -811,13 +870,13 @@ export function ScreeningTab({
                   type="button"
                   disabled={submitting}
                   onClick={() => castDecision("MAYBE")}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-500/10 px-4 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-200"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-500/10 px-4 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-200 sm:text-sm"
                 >
                   <HelpCircle className="h-4 w-4" />
                   Maybe (M)
                 </button>
               </div>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-xs text-slate-500 sm:text-sm">
                 Shortcuts: I Include · E Exclude · M Maybe · Z Undo · J/K Nav · S Snowball
               </span>
             </div>
@@ -826,7 +885,7 @@ export function ScreeningTab({
             {showExcludePicker && (
               <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-bold text-rose-800 dark:text-rose-200">
+                  <span className="text-xs font-bold text-rose-800 dark:text-rose-200 sm:text-sm">
                     Select PRISMA Exclusion Reason
                   </span>
                   <button type="button" onClick={() => setShowExcludePicker(false)}>
@@ -843,7 +902,7 @@ export function ScreeningTab({
                         selectedReason === reason
                           ? "border-rose-500 bg-rose-600 text-white"
                           : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                      }`}
+                      } sm:text-sm`}
                     >
                       {reason}
                     </button>
@@ -855,7 +914,7 @@ export function ScreeningTab({
                     value={customReason}
                     onChange={(e) => setCustomReason(e.target.value)}
                     placeholder="Or type custom reason..."
-                    className="sb-input flex-1 py-1.5! text-xs!"
+                    className="sb-input flex-1 py-1.5! text-sm!"
                   />
                   <button
                     type="button"
@@ -867,7 +926,7 @@ export function ScreeningTab({
                         currentPaper.finalStatus === "CONFLICT",
                       )
                     }
-                    className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500"
+                    className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 sm:text-sm"
                   >
                     Confirm Exclusion
                   </button>
@@ -878,15 +937,15 @@ export function ScreeningTab({
 
           {/* Right Sidebar: Pinned Inclusion/Exclusion Criteria */}
           <aside className="space-y-3 rounded-3xl border border-slate-200/80 bg-white/85 p-4 dark:border-slate-800 dark:bg-slate-900/85">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 sm:text-sm">
               <ShieldAlert className="h-4 w-4 text-sky-600" />
               Eligibility Rubric
             </div>
             <div>
-              <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 sm:text-sm">
                 Include If:
               </div>
-              <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-slate-300">
+              <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-slate-300 sm:text-sm">
                 {project.inclusionCriteria.length > 0 ? (
                   project.inclusionCriteria.map((c, idx) => <li key={idx}>{c}</li>)
                 ) : (
@@ -895,10 +954,10 @@ export function ScreeningTab({
               </ul>
             </div>
             <div>
-              <div className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+              <div className="text-xs font-semibold text-rose-700 dark:text-rose-300 sm:text-sm">
                 Exclude If:
               </div>
-              <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-slate-300">
+              <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-slate-300 sm:text-sm">
                 {project.exclusionCriteria.length > 0 ? (
                   project.exclusionCriteria.map((c, idx) => <li key={idx}>{c}</li>)
                 ) : (
@@ -918,7 +977,7 @@ export function ScreeningTab({
               type="button"
               disabled={submitting}
               onClick={() => setShowExcludePicker(true)}
-              className="flex flex-col items-center justify-center rounded-xl bg-rose-600 py-2 text-[11px] font-bold text-white"
+              className="flex flex-col items-center justify-center rounded-xl bg-rose-600 py-2 text-xs font-bold text-white sm:text-sm"
             >
               <X className="h-4 w-4" />
               Exclude
@@ -927,7 +986,7 @@ export function ScreeningTab({
               type="button"
               disabled={submitting}
               onClick={() => castDecision("MAYBE")}
-              className="flex flex-col items-center justify-center rounded-xl bg-amber-500/15 py-2 text-[11px] font-bold text-amber-800 dark:text-amber-200"
+              className="flex flex-col items-center justify-center rounded-xl bg-amber-500/15 py-2 text-xs font-bold text-amber-800 dark:text-amber-200 sm:text-sm"
             >
               <HelpCircle className="h-4 w-4" />
               Maybe
@@ -942,7 +1001,7 @@ export function ScreeningTab({
                   currentPaper.finalStatus === "CONFLICT",
                 )
               }
-              className="flex flex-col items-center justify-center rounded-xl bg-emerald-600 py-2 text-[11px] font-bold text-white"
+              className="flex flex-col items-center justify-center rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white sm:text-sm"
             >
               <Check className="h-4 w-4" />
               Include
@@ -950,7 +1009,7 @@ export function ScreeningTab({
             <button
               type="button"
               onClick={() => openSnowball(currentPaper, "backward")}
-              className="flex flex-col items-center justify-center rounded-xl bg-purple-600/15 py-2 text-[11px] font-bold text-purple-700 dark:text-purple-200"
+              className="flex flex-col items-center justify-center rounded-xl bg-purple-600/15 py-2 text-xs font-bold text-purple-700 dark:text-purple-200 sm:text-sm"
             >
               <GitBranch className="h-4 w-4" />
               Snowball
@@ -968,7 +1027,7 @@ export function ScreeningTab({
                 <h3 className="text-base font-bold text-slate-950 dark:text-white">
                   Citation Snowballing
                 </h3>
-                <p className="line-clamp-1 text-xs text-slate-500">
+                <p className="line-clamp-1 text-xs text-slate-500 sm:text-sm">
                   Seed: {snowballPaper.work.title}
                 </p>
               </div>
@@ -989,7 +1048,7 @@ export function ScreeningTab({
                   snowballDirection === "backward"
                     ? "bg-slate-900 text-white dark:bg-sky-600"
                     : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                }`}
+                } sm:text-sm`}
               >
                 Backward (References)
               </button>
@@ -1000,7 +1059,7 @@ export function ScreeningTab({
                   snowballDirection === "forward"
                     ? "bg-slate-900 text-white dark:bg-sky-600"
                     : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                }`}
+                } sm:text-sm`}
               >
                 Forward (Cited By)
               </button>
@@ -1012,7 +1071,7 @@ export function ScreeningTab({
                   <Loader2 className="h-6 w-6 animate-spin text-sky-600" />
                 </div>
               ) : snowballItems.length === 0 ? (
-                <p className="py-10 text-center text-xs text-slate-500">
+                <p className="py-10 text-center text-xs text-slate-500 sm:text-sm">
                   No citations returned for this direction.
                 </p>
               ) : (
@@ -1027,10 +1086,10 @@ export function ScreeningTab({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-slate-950 dark:text-white">
+                          <p className="text-xs font-semibold text-slate-950 dark:text-white sm:text-sm">
                             {item.title}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-slate-500">
+                          <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
                             {item.authors.slice(0, 2).join(", ")}
                             {item.publicationYear ? ` · ${item.publicationYear}` : ""}
                             {item.journalName ? ` · ${item.journalName}` : ""} · Cites:{" "}
@@ -1049,7 +1108,7 @@ export function ScreeningTab({
                           type="button"
                           disabled={Boolean(alreadyAdded)}
                           onClick={() => addSnowballCandidate(item)}
-                          className="shrink-0 rounded-xl bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white disabled:bg-emerald-600/20 disabled:text-emerald-700 dark:bg-sky-600"
+                          className="shrink-0 rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white disabled:bg-emerald-600/20 disabled:text-emerald-700 dark:bg-sky-600 sm:text-sm"
                         >
                           {alreadyAdded ? (
                             "In Review"

@@ -13,7 +13,11 @@ import type {
 } from "./types";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
-const GEMINI_TIMEOUT_MS = 45_000;
+const GROQ_MODEL = "openai/gpt-oss-20b";
+const AI_TIMEOUT_MS = 45_000;
+const MAX_GROQ_PAPER_TEXT = 24_000;
+
+export type ExtractionAiProvider = "gemini" | "groq";
 
 interface GeminiGenerateResponse {
   candidates?: Array<{
@@ -22,6 +26,14 @@ interface GeminiGenerateResponse {
     };
   }>;
   error?: { message?: string; code?: number };
+}
+
+interface GroqChatResponse {
+  choices?: Array<{
+    message?: {
+      content?: string | null;
+    } | null;
+  }>;
 }
 
 export function getUtcDateKey(date = new Date()): string {
@@ -62,6 +74,25 @@ export function assertQuotaWithinLimit(
   }
 }
 
+function parseModelJsonPayload(text: string): unknown {
+  const cleaned = text
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```$/i, "")
+    .trim();
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error("AI model returned invalid JSON.");
+  }
+}
+
 async function callGeminiJson(prompt: string, apiKey: string): Promise<unknown> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
     apiKey,
@@ -77,13 +108,13 @@ async function callGeminiJson(prompt: string, apiKey: string): Promise<unknown> 
         responseMimeType: "application/json",
       },
     }),
-    signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
   });
 
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     if (res.status === 429) {
-      throw new Error("Gemini rate limit reached. Wait a few seconds or supply a BYOK key.");
+      throw new Error("Gemini rate limit reached (429). Wait a few seconds or supply a BYOK key.");
     }
     throw new Error(`Gemini request failed (${res.status}): ${body.slice(0, 220)}`);
   }
@@ -94,13 +125,48 @@ async function callGeminiJson(prompt: string, apiKey: string): Promise<unknown> 
     throw new Error("Gemini returned an empty extraction payload.");
   }
 
-  const cleaned = text
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/```$/i, "")
-    .trim();
+  return parseModelJsonPayload(text);
+}
 
-  return JSON.parse(cleaned);
+async function callGroqJson(prompt: string, apiKey: string): Promise<unknown> {
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: GROQ_MODEL,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You are a rigorous systematic literature review extraction assistant. Return ONLY a valid JSON object matching the schema, with no markdown fences or extra prose.",
+        },
+        { role: "user", content: prompt },
+      ],
+      temperature: 0.1,
+      max_completion_tokens: 2048,
+      reasoning_effort: "low",
+    }),
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    if (res.status === 429) {
+      throw new Error("Groq rate limit reached (429).");
+    }
+    throw new Error(`Groq request failed (${res.status}): ${body.slice(0, 220)}`);
+  }
+
+  const data = (await res.json()) as GroqChatResponse;
+  const text = data.choices?.[0]?.message?.content?.trim();
+  if (!text) {
+    throw new Error("Groq returned an empty extraction payload.");
+  }
+
+  return parseModelJsonPayload(text);
 }
 
 /**
@@ -113,9 +179,12 @@ export async function extractGroundedMatrixCells(params: {
   sourceBasis: "OA_URL" | "LOCAL_BROWSER_PDF" | "ABSTRACT_ONLY";
   columns: ExtractionColumnInput[];
   apiKey: string;
+  provider?: ExtractionAiProvider;
 }): Promise<ExtractedCellPayload[]> {
+  const provider: ExtractionAiProvider = params.provider ?? "gemini";
+  const maxChars = provider === "groq" ? MAX_GROQ_PAPER_TEXT : MAX_SYNTH_PAPER_TEXT;
   const { cleanedText } = chunkAcademicSections(params.sourceText);
-  const boundedText = (cleanedText || params.sourceText).slice(0, MAX_SYNTH_PAPER_TEXT);
+  const boundedText = (cleanedText || params.sourceText).slice(0, maxChars);
 
   const columnList = params.columns
     .map(
@@ -150,7 +219,11 @@ Paper Text:
 ${boundedText}
 """`;
 
-  const parsed = (await callGeminiJson(prompt, params.apiKey)) as {
+  const parsed = (
+    provider === "groq"
+      ? await callGroqJson(prompt, params.apiKey)
+      : await callGeminiJson(prompt, params.apiKey)
+  ) as {
     cells?: Array<{
       columnKey?: unknown;
       value?: unknown;

@@ -99,7 +99,7 @@ export function PrismaExportsTab({
           <h2 className="text-base font-bold text-slate-950 dark:text-white">
             Academic Exports (100% Client-Side)
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 sm:text-sm">
             Export multi-sheet Excel matrices, Zotero/Mendeley `.ris`/`.bib` libraries, and PRISMA 2020 flow graphics.
           </p>
         </div>
@@ -115,7 +115,7 @@ export function PrismaExportsTab({
                 papers: exportablePapers,
               })
             }
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 sm:text-sm"
           >
             <FileSpreadsheet className="h-4 w-4" />
             Export Matrix (.xlsx)
@@ -127,7 +127,7 @@ export function PrismaExportsTab({
                 includedOnly.length > 0 ? includedOnly : exportablePapers,
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800 sm:text-sm"
           >
             <Download className="h-4 w-4" />
             BibTeX (.bib)
@@ -139,7 +139,7 @@ export function PrismaExportsTab({
                 includedOnly.length > 0 ? includedOnly : exportablePapers,
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800 sm:text-sm"
           >
             <Download className="h-4 w-4" />
             RIS (.ris)
@@ -163,21 +163,21 @@ export function PrismaExportsTab({
             Included Studies by Publication Year ({includedOnly.length})
           </h3>
           {yearBuckets.length === 0 ? (
-            <p className="mt-4 text-xs text-slate-500">
+            <p className="mt-4 text-xs text-slate-500 sm:text-sm">
               Include studies with publication years to render the trend chart.
             </p>
           ) : (
             <div className="mt-4 flex h-44 items-end gap-2 overflow-x-auto pb-2">
               {yearBuckets.map(([year, count]) => (
                 <div key={year} className="flex min-w-8.5 flex-1 flex-col items-center gap-1">
-                  <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 sm:text-sm">
                     {count}
                   </span>
                   <div
                     className="w-full max-w-9 rounded-t-lg bg-sky-500/80 transition-all"
                     style={{ height: `${Math.max(12, Math.round((count / maxYearCount) * 120))}px` }}
                   />
-                  <span className="text-[10px] font-medium text-slate-500">{year}</span>
+                  <span className="text-xs font-medium text-slate-500 sm:text-sm">{year}</span>
                 </div>
               ))}
             </div>
@@ -193,7 +193,7 @@ export function PrismaExportsTab({
               <div className="text-2xl font-bold text-amber-700 dark:text-amber-300">
                 {tierStats.abdcTop}
               </div>
-              <div className="mt-1 text-[11px] font-semibold text-amber-800/80 dark:text-amber-200/80">
+              <div className="mt-1 text-xs font-semibold text-amber-800/80 dark:text-amber-200/80 sm:text-sm">
                 ABDC A* / A
               </div>
             </div>
@@ -201,7 +201,7 @@ export function PrismaExportsTab({
               <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">
                 {tierStats.scopusQ1}
               </div>
-              <div className="mt-1 text-[11px] font-semibold text-emerald-800/80 dark:text-emerald-200/80">
+              <div className="mt-1 text-xs font-semibold text-emerald-800/80 dark:text-emerald-200/80 sm:text-sm">
                 Scopus Q1
               </div>
             </div>
@@ -209,7 +209,7 @@ export function PrismaExportsTab({
               <div className="text-2xl font-bold text-purple-700 dark:text-purple-300">
                 {tierStats.wos}
               </div>
-              <div className="mt-1 text-[11px] font-semibold text-purple-800/80 dark:text-purple-200/80">
+              <div className="mt-1 text-xs font-semibold text-purple-800/80 dark:text-purple-200/80 sm:text-sm">
                 WoS Indexed
               </div>
             </div>

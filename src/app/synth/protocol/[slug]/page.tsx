@@ -64,11 +64,11 @@ export default async function PublicProtocolPage({
     <main className="mx-auto w-full max-w-5xl space-y-6 px-3 py-6 sm:px-6 sm:py-10">
       <header className="space-y-4 rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900/85">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 sm:text-sm">
             <CheckCircle2 className="h-3.5 w-3.5" />
             Public PRISMA 2020 Protocol · {project.framework}
           </span>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-slate-500 sm:text-sm">
             Curated by {project.owner.name || project.owner.handle || "ScholarBase Researcher"}
           </span>
         </div>
@@ -86,7 +86,7 @@ export default async function PublicProtocolPage({
         <div className="flex flex-wrap gap-2.5 pt-1">
           <Link
             href="/synth"
-            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500"
+            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm"
           >
             <Sparkles className="h-3.5 w-3.5" />
             Run Your Own Review in ScholarSynth
@@ -102,7 +102,7 @@ export default async function PublicProtocolPage({
             <h2 className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
               Inclusion Criteria
             </h2>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-slate-300">
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-slate-300 sm:text-sm">
               {project.inclusionCriteria.map((c, idx) => (
                 <li key={idx}>{c}</li>
               ))}
@@ -112,7 +112,7 @@ export default async function PublicProtocolPage({
             <h2 className="text-sm font-bold text-rose-700 dark:text-rose-300">
               Exclusion Criteria
             </h2>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-slate-300">
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-slate-300 sm:text-sm">
               {project.exclusionCriteria.map((c, idx) => (
                 <li key={idx}>{c}</li>
               ))}
@@ -133,15 +133,15 @@ export default async function PublicProtocolPage({
       {/* Search Audit Log */}
       {project.searchLogs.length > 0 && (
         <section className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 dark:border-slate-800 dark:bg-slate-900/85">
-          <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-slate-950 dark:text-white">
-            <History className="h-4 w-4 text-sky-600" />
-            PRISMA-S Search Audit Log
+          <h2 className="mb-3 flex items-start gap-2 text-base font-bold leading-snug text-slate-950 dark:text-white">
+            <History className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
+            <span>PRISMA-S Search Audit Log</span>
           </h2>
           <div className="space-y-2">
             {project.searchLogs.map((log) => (
               <div
                 key={log.id}
-                className="rounded-2xl border border-slate-100 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950"
+                className="rounded-2xl border border-slate-100 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950 sm:text-sm"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-slate-800 dark:text-slate-200">
                   <span>
@@ -152,7 +152,7 @@ export default async function PublicProtocolPage({
                     {log.duplicatesSkipped}
                   </span>
                 </div>
-                <code className="mt-1 block wrap-break-word text-[11px] text-slate-600 dark:text-slate-400">
+                <code className="mt-1 block wrap-break-word text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
                   {log.queryString}
                 </code>
               </div>
@@ -191,7 +191,7 @@ export default async function PublicProtocolPage({
                           {item.work.title}
                         </p>
                       )}
-                      <p className="mt-0.5 text-xs text-slate-500">
+                      <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
                         {authors.slice(0, 3).join(", ")}
                         {item.work.publicationYear ? ` · ${item.work.publicationYear}` : ""}
                         {item.work.journalName ? ` · ${item.work.journalName}` : ""}

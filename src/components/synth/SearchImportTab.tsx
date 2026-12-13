@@ -299,11 +299,11 @@ export function SearchImportTab({
                   key={db}
                   type="button"
                   onClick={() => setActiveDbView(db)}
-                  className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                  className={`rounded-lg px-2 py-1 text-xs font-semibold ${
                     activeDbView === db
                       ? "bg-slate-900 text-white dark:bg-sky-600"
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
-                  }`}
+                  } sm:text-sm`}
                 >
                   {db}
                 </button>
@@ -318,14 +318,14 @@ export function SearchImportTab({
               key={block.id}
               className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60"
             >
-              <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              <div className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500 sm:text-sm">
                 {block.role}
               </div>
               <div className="mb-2 flex flex-wrap gap-1.5">
                 {block.terms.map((t) => (
                   <span
                     key={t}
-                    className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-0.5 text-xs font-medium text-sky-800 dark:text-sky-200"
+                    className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-0.5 text-xs font-medium text-sky-800 dark:text-sky-200 sm:text-sm"
                   >
                     {t}
                     <button
@@ -359,7 +359,7 @@ export function SearchImportTab({
                     }
                   }}
                   placeholder="Add keyword/synonym..."
-                  className="sb-input py-1.5! text-xs!"
+                  className="sb-input py-1.5! text-sm!"
                 />
                 <button
                   type="button"
@@ -373,7 +373,7 @@ export function SearchImportTab({
           ))}
         </div>
 
-        <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-950">
+        <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-950 sm:text-sm">
           <span className="font-semibold text-slate-500">{activeDbView} Syntax: </span>
           <code className="wrap-break-word text-slate-800 dark:text-slate-200">
             {compiledAll[activeDbView] || "Add terms above or type a custom query below."}
@@ -426,27 +426,27 @@ export function SearchImportTab({
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-medium text-slate-500">Years:</span>
+                <span className="text-xs font-medium text-slate-500 sm:text-sm">Years:</span>
                 <input
                   type="number"
                   value={yearFrom}
                   onChange={(e) => setYearFrom(e.target.value)}
                   aria-label="From Year"
                   placeholder="From"
-                  className="sb-input w-24! py-1.5! text-xs!"
+                  className="sb-input w-24! py-1.5! text-sm!"
                 />
-                <span className="text-xs text-slate-400">–</span>
+                <span className="text-xs text-slate-400 sm:text-sm">–</span>
                 <input
                   type="number"
                   value={yearTo}
                   onChange={(e) => setYearTo(e.target.value)}
                   aria-label="To Year"
                   placeholder="To"
-                  className="sb-input w-24! py-1.5! text-xs!"
+                  className="sb-input w-24! py-1.5! text-sm!"
                 />
               </div>
 
-              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 sm:text-sm">
                 <input
                   type="checkbox"
                   checked={openAccessOnly}
@@ -464,7 +464,7 @@ export function SearchImportTab({
       {results.length > 0 && (
         <div className="space-y-3 rounded-3xl border border-slate-200/80 bg-white/90 p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/85">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 sm:text-sm">
               Showing {results.length} matching records (OpenAlex total hits: {totalHits.toLocaleString()}) ·{" "}
               <span className="text-sky-600">{selectedIds.size} selected</span>
             </div>
@@ -478,7 +478,7 @@ export function SearchImportTab({
                       : new Set(results.map((r) => r.tempId)),
                   )
                 }
-                className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:text-sm"
               >
                 {selectedIds.size === results.length ? "Deselect All" : "Select All"}
               </button>
@@ -486,7 +486,7 @@ export function SearchImportTab({
                 type="button"
                 onClick={importSelected}
                 disabled={importing}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60 sm:text-sm"
               >
                 {importing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -544,7 +544,7 @@ export function SearchImportTab({
                           compact
                         />
                       </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                      <p className="text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
                         {paper.authors.slice(0, 3).join(", ") || "Unknown authors"}
                         {paper.publicationYear ? ` · ${paper.publicationYear}` : ""}
                         {paper.journalName ? ` · ${paper.journalName}` : ""} · Citations:{" "}
@@ -552,7 +552,7 @@ export function SearchImportTab({
                         {paper.oaPdfUrl ? " · Legal OA PDF" : ""}
                       </p>
                       {paper.abstract && (
-                        <p className="line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
+                        <p className="line-clamp-2 text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
                           {paper.abstract}
                         </p>
                       )}
@@ -579,7 +579,7 @@ export function SearchImportTab({
           <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">
             Import Scopus / WoS / PubMed Exports (.ris, .bib, .csv)
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
             Auto-deduplicates against papers already in this review and logs PRISMA duplicate counts.
           </p>
         </label>
@@ -593,7 +593,7 @@ export function SearchImportTab({
             </h3>
           </div>
           {searchLogs.length === 0 ? (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 sm:text-sm">
               Every OpenAlex import or file upload records an immutable query &amp; timestamp here.
             </p>
           ) : (
@@ -601,7 +601,7 @@ export function SearchImportTab({
               {searchLogs.map((log) => (
                 <div
                   key={log.id}
-                  className="rounded-xl border border-slate-100 bg-slate-50 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-950"
+                  className="rounded-xl border border-slate-100 bg-slate-50 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-950 sm:text-sm"
                 >
                   <div className="flex items-center justify-between font-semibold text-slate-800 dark:text-slate-200">
                     <span>{log.sourceDatabase}</span>
@@ -609,7 +609,7 @@ export function SearchImportTab({
                       +{log.importedCount} added · {log.duplicatesSkipped} dedup
                     </span>
                   </div>
-                  <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
+                  <p className="mt-0.5 line-clamp-1 text-xs text-slate-500 sm:text-sm">
                     {new Date(log.executedAt).toISOString().slice(0, 10)} — {log.queryString}
                   </p>
                 </div>

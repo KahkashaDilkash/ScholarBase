@@ -691,11 +691,16 @@ export async function promoteAllPendingToIncludedAction(
   return { success: true, data: { promotedCount } };
 }
 
-const inviteCollaboratorSchema = z.object({
-  projectId: z.string().trim().min(1),
-  identifier: z.string().trim().min(2).max(120),
-  role: z.enum(["REVIEWER", "VIEWER"]).default("REVIEWER"),
-});
+const inviteCollaboratorSchema = z
+  .object({
+    projectId: z.string().trim().min(1),
+    identifier: z.string().trim().min(2).max(120).optional(),
+    userId: z.string().trim().min(1).max(64).optional(),
+    role: z.enum(["REVIEWER", "VIEWER"]).default("REVIEWER"),
+  })
+  .refine((data) => Boolean(data.userId || data.identifier), {
+    message: "Select a scholar or enter a handle or email address.",
+  });
 
 export async function inviteCollaboratorAction(
   input: z.infer<typeof inviteCollaboratorSchema>,
@@ -705,7 +710,7 @@ export async function inviteCollaboratorAction(
 
   const parsed = inviteCollaboratorSchema.safeParse(input);
   if (!parsed.success) {
-    return { success: false, error: "Enter a scholar handle or email address." };
+    return { success: false, error: "Select a scholar or enter a handle or email address." };
   }
 
   try {
@@ -714,14 +719,25 @@ export async function inviteCollaboratorAction(
     return { success: false, error: err instanceof Error ? err.message : "Forbidden" };
   }
 
-  const clean = parsed.data.identifier.replace(/^@/, "").toLowerCase();
-  const targetUser = await prisma.user.findFirst({
-    where: {
-      isDeleted: false,
-      OR: [{ email: clean }, { handle: clean }],
-    },
-    select: { id: true, name: true, email: true },
-  });
+  let targetUser: { id: string; name: string | null; email: string } | null = null;
+  if (parsed.data.userId) {
+    targetUser = await prisma.user.findFirst({
+      where: {
+        id: parsed.data.userId,
+        isDeleted: false,
+      },
+      select: { id: true, name: true, email: true },
+    });
+  } else if (parsed.data.identifier) {
+    const clean = parsed.data.identifier.replace(/^@/, "").toLowerCase();
+    targetUser = await prisma.user.findFirst({
+      where: {
+        isDeleted: false,
+        OR: [{ email: clean }, { handle: clean }],
+      },
+      select: { id: true, name: true, email: true },
+    });
+  }
 
   if (!targetUser) {
     return {

@@ -9,7 +9,7 @@ import type {
 } from "@prisma/client";
 
 const BADGE_BASE =
-  "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-tight";
+  "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold tracking-tight";
 
 export function formatAbdcLabel(tier: AbdcTier | null | undefined): string | null {
   if (!tier || tier === "NONE") return null;

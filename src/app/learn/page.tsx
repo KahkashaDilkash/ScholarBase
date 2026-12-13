@@ -8,6 +8,7 @@ import { getTrendingExamQuestions } from "@/lib/trending";
 import { TrendingList } from "@/components/feed/TrendingList";
 import { AsyncListRegion } from "@/components/cards/AsyncListRegion";
 import {
+  getExamPrepLeaderboards,
   getExamQuestions,
   getExamSubjectsWithUnits,
   getPublishedExamPapers,
@@ -21,6 +22,7 @@ import {
   type ExamQuestionCardData,
 } from "@/components/exam-prep/ExamQuestionCard";
 import { MockLauncherClient } from "@/components/exam-prep/MockLauncherClient";
+import { LeaderboardsView } from "@/components/exam-prep/LeaderboardsView";
 
 export const metadata: Metadata = buildMetadata({
   title: SEO_PAGES.learn.title,
@@ -32,7 +34,7 @@ export const metadata: Metadata = buildMetadata({
 type TrendingItem = import("@/types/trending").TrendingItem;
 
 function resolveTab(raw?: string): LearningZoneTab {
-  if (raw === "mocks" || raw === "trending") {
+  if (raw === "mocks" || raw === "leaderboards" || raw === "trending") {
     return raw;
   }
   return "questions";
@@ -92,7 +94,37 @@ export default async function LearningZonePage({
         </AsyncListRegion>
       }
       all={
-        activeTab === "mocks" ? (
+        activeTab === "leaderboards" ? (
+          <AsyncListRegion
+            key={`leaderboards-${params.subject ?? ""}-${params.paper ?? ""}`}
+            fetcher={async () => {
+              const supabase = await supabasePromise;
+              const {
+                data: { user },
+              } = await supabase.auth.getUser();
+              const data = await getExamPrepLeaderboards({
+                subjectSlug: params.subject,
+                paperId: params.paper,
+                viewerId: user?.id ?? null,
+              });
+              return { data, userId: user?.id ?? null };
+            }}
+          >
+            {({ data, userId }) => (
+              <LeaderboardsView
+                subjects={subjects}
+                activeSubjectSlug={params.subject}
+                papers={data.papers}
+                selectedPaper={data.selectedPaper}
+                paperRankings={data.paperRankings}
+                totalParticipants={data.totalParticipants}
+                viewerRank={data.viewerRank}
+                viewerId={userId}
+                contributorRankings={data.contributorRankings}
+              />
+            )}
+          </AsyncListRegion>
+        ) : activeTab === "mocks" ? (
           <AsyncListRegion
             key={`mocks-${params.subject ?? ""}`}
             fetcher={async () => {

@@ -3,7 +3,7 @@ import { Redis } from "@upstash/redis";
 import prisma from "@/lib/db";
 import { createSynthSlug } from "./access";
 import { EXTRACTION_PRESETS } from "./constants";
-import { extractGroundedMatrixCells } from "./extractor";
+import { extractGroundedMatrixCells, type ExtractionAiProvider } from "./extractor";
 import { extractOaPdfInMemory } from "./oa-resolver";
 import { searchOpenAlexPapers } from "./openalex";
 import { hasRankedJournalQuality, mergeStructuredSummaries } from "./paper-seo";
@@ -11,11 +11,15 @@ import type { ExtractedCellPayload, PaperCandidate } from "./types";
 
 const LOCK_KEY = "synth:seo-enrich:lock";
 const CURSOR_KEY = "synth:seo-enrich:cursor";
-const COOLDOWN_KEY = "synth:seo-enrich:cooldown";
+const COOLDOWN_PREFIX = "synth:seo-enrich:cooldown";
 const LOCK_TTL_MS = 10 * 60 * 1000;
-const COOLDOWN_TTL_SEC = 6 * 60 * 60; // 6 hours backoff on Gemini 429
+const COOLDOWN_TTL_SEC = 6 * 60 * 60; // 6 hours per-provider backoff on 429
 const DEFAULT_LIMIT = 2;
 const MAX_LIMIT = 5;
+const OPENALEX_POOL_SIZE = 50;
+const MAX_PDF_FETCH_ATTEMPTS = 15;
+const MIN_ALL_TIME_CITATIONS = 10;
+const MIN_RECENT_CITATIONS = 5;
 
 export type SynthSeoEnrichResult =
   | {
@@ -23,6 +27,12 @@ export type SynthSeoEnrichResult =
       processed: number;
       promotedIndexable: number;
       enrichedNoindex: number;
+      pdfFailed?: number;
+      aiFailed?: number;
+      skippedUnverified?: number;
+      alreadyEnriched?: number;
+      mode?: "all_time" | "recent_2020";
+      providersUsed?: Record<ExtractionAiProvider, number>;
       skippedReason?: string;
     }
   | { success: false; reason: "locked" | "redis_unavailable" | "cooldown" };
@@ -46,17 +56,43 @@ export function shouldPromoteWorkIndexable(
   return verifiedCount >= 3;
 }
 
+/**
+ * Pure high-search-probability candidate filter: keeps only top-ranked journal
+ * OA papers with substantive titles, abstracts, and real citation traction.
+ */
+export function isHighSearchQualityCandidate(
+  candidate: PaperCandidate,
+  minCitations: number,
+): boolean {
+  if (!candidate.openAlexId || !candidate.oaPdfUrl) return false;
+  if (!hasRankedJournalQuality(candidate.journalTier)) return false;
+  if (candidate.title.trim().length < 18) return false;
+  if (!candidate.abstract || candidate.abstract.trim().length < 80) return false;
+  return candidate.citationCount >= minCitations;
+}
+
+function isRateLimitError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message.toLowerCase() : "";
+  return msg.includes("429") || msg.includes("rate limit");
+}
+
+function cooldownKey(provider: ExtractionAiProvider): string {
+  return `${COOLDOWN_PREFIX}:${provider}`;
+}
+
 export async function runSynthSeoEnrichment(options?: {
   limit?: number;
 }): Promise<SynthSeoEnrichResult> {
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!geminiKey) {
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() || null;
+  const groqKey = process.env.GROQ_API_KEY?.trim() || null;
+
+  if (!geminiKey && !groqKey) {
     return {
       success: true,
       processed: 0,
       promotedIndexable: 0,
       enrichedNoindex: 0,
-      skippedReason: "missing_gemini_key",
+      skippedReason: "missing_ai_keys",
     };
   }
 
@@ -67,8 +103,20 @@ export async function runSynthSeoEnrichment(options?: {
     return { success: false, reason: "redis_unavailable" };
   }
 
-  const inCooldown = await redis.get<string>(COOLDOWN_KEY).catch(() => null);
-  if (inCooldown) {
+  const [geminiCooldown, groqCooldown] = await Promise.all([
+    geminiKey ? redis.get<string>(cooldownKey("gemini")).catch(() => null) : null,
+    groqKey ? redis.get<string>(cooldownKey("groq")).catch(() => null) : null,
+  ]);
+
+  const activeProviders: Array<{ provider: ExtractionAiProvider; apiKey: string }> = [];
+  if (geminiKey && !geminiCooldown) {
+    activeProviders.push({ provider: "gemini", apiKey: geminiKey });
+  }
+  if (groqKey && !groqCooldown) {
+    activeProviders.push({ provider: "groq", apiKey: groqKey });
+  }
+
+  if (activeProviders.length === 0) {
     return { success: false, reason: "cooldown" };
   }
 
@@ -84,14 +132,20 @@ export async function runSynthSeoEnrichment(options?: {
   const limit = clampSeoEnrichLimit(options?.limit);
   let processed = 0;
   let promotedIndexable = 0;
-  let enrichedNoindex = 0;
+  let pdfFailed = 0;
+  let aiFailed = 0;
+  let skippedUnverified = 0;
+  const providersUsed: Record<ExtractionAiProvider, number> = { gemini: 0, groq: 0 };
 
   try {
     const cursorRaw = await redis.get<number>(CURSOR_KEY).catch(() => 0);
     const offset = Number.isFinite(cursorRaw) && (cursorRaw ?? 0) >= 0 ? Number(cursorRaw) : 0;
+    const mode: "all_time" | "recent_2020" =
+      Math.floor(offset / 10) % 2 === 0 ? "all_time" : "recent_2020";
+    const minCitations =
+      mode === "all_time" ? MIN_ALL_TIME_CITATIONS : MIN_RECENT_CITATIONS;
 
-    // Select top-ranked journals with OpenAlex IDs using populated /data tiers
-    // (ABDC A*/A, SJR Q1, JCR Q1, plus Scopus Q1 when added in future).
+    // Select top-ranked journals with OpenAlex IDs (ABDC A*/A, SJR Q1, JCR Q1, Scopus Q1).
     const topJournals = await prisma.journal.findMany({
       where: {
         isDeleted: false,
@@ -118,6 +172,7 @@ export async function runSynthSeoEnrichment(options?: {
         processed: 0,
         promotedIndexable: 0,
         enrichedNoindex: 0,
+        mode,
         skippedReason: "no_top_journals",
       };
     }
@@ -125,25 +180,28 @@ export async function runSynthSeoEnrichment(options?: {
     const search = await searchOpenAlexPapers("", {
       journalIds: topJournals.map((j) => j.id),
       openAccessOnly: true,
-      yearFrom: 2020,
-      perPage: 25,
+      ...(mode === "recent_2020" ? { yearFrom: 2020 } : {}),
+      perPage: OPENALEX_POOL_SIZE,
     });
 
-    const oaCandidates = search.results.filter((c) => Boolean(c.oaPdfUrl && c.openAlexId));
-    if (oaCandidates.length === 0) {
+    const qualityPool = search.results.filter((c) =>
+      isHighSearchQualityCandidate(c, minCitations),
+    );
+    if (qualityPool.length === 0) {
       return {
         success: true,
         processed: 0,
         promotedIndexable: 0,
         enrichedNoindex: 0,
-        skippedReason: "no_oa_candidates",
+        mode,
+        skippedReason: "no_quality_oa_candidates",
       };
     }
 
     const existing = await prisma.literatureWork.findMany({
       where: {
         openAlexId: {
-          in: oaCandidates
+          in: qualityPool
             .map((c) => c.openAlexId)
             .filter((id): id is string => Boolean(id)),
         },
@@ -151,45 +209,104 @@ export async function runSynthSeoEnrichment(options?: {
       },
       select: { openAlexId: true },
     });
-    const alreadyEnriched = new Set(existing.map((e) => e.openAlexId));
+    const alreadyEnrichedSet = new Set(existing.map((e) => e.openAlexId));
+    const unenriched = qualityPool.filter(
+      (c) => c.openAlexId && !alreadyEnrichedSet.has(c.openAlexId),
+    );
 
-    const queue = oaCandidates
-      .filter((c) => c.openAlexId && !alreadyEnriched.has(c.openAlexId))
-      .slice(0, limit);
+    if (unenriched.length === 0) {
+      return {
+        success: true,
+        processed: 0,
+        promotedIndexable: 0,
+        enrichedNoindex: 0,
+        alreadyEnriched: alreadyEnrichedSet.size,
+        mode,
+        skippedReason: "batch_already_enriched",
+      };
+    }
+
+    // Walk un-enriched candidates until `limit` readable OA PDFs are extracted
+    // in memory (so blocked 403/HTML links don't abort the run at 0).
+    const readyPapers: Array<{ candidate: PaperCandidate; cleanedText: string }> = [];
+    for (const candidate of unenriched.slice(0, MAX_PDF_FETCH_ATTEMPTS)) {
+      if (!candidate.oaPdfUrl) continue;
+      try {
+        const textResult = await extractOaPdfInMemory(candidate.oaPdfUrl);
+        readyPapers.push({ candidate, cleanedText: textResult.cleanedText });
+        if (readyPapers.length >= limit) break;
+      } catch {
+        pdfFailed++;
+      }
+    }
+
+    if (readyPapers.length === 0) {
+      return {
+        success: true,
+        processed: 0,
+        promotedIndexable: 0,
+        enrichedNoindex: 0,
+        pdfFailed,
+        alreadyEnriched: alreadyEnrichedSet.size,
+        mode,
+        skippedReason: "all_oa_pdfs_failed",
+      };
+    }
 
     const columns = EXTRACTION_PRESETS.empirical_quant.columns;
 
-    for (const candidate of queue) {
-      if (!candidate.oaPdfUrl || !candidate.openAlexId) continue;
+    // Distribute papers across active AI providers (Gemini & Groq) in parallel,
+    // with automatic cross-provider fallback if one fails or hits 429.
+    const extractionResults = await Promise.all(
+      readyPapers.map(async ({ candidate, cleanedText }, idx) => {
+        const primary = activeProviders[idx % activeProviders.length];
+        const fallback = activeProviders.length > 1
+          ? activeProviders[(idx + 1) % activeProviders.length]
+          : null;
 
-      let textResult: Awaited<ReturnType<typeof extractOaPdfInMemory>>;
-      try {
-        textResult = await extractOaPdfInMemory(candidate.oaPdfUrl);
-      } catch {
-        continue;
-      }
+        const ordered = fallback && fallback.provider !== primary.provider
+          ? [primary, fallback]
+          : [primary];
 
-      let cells: ExtractedCellPayload[];
-      try {
-        cells = await extractGroundedMatrixCells({
-          title: candidate.title,
-          sourceText: textResult.cleanedText,
-          sourceBasis: "OA_URL",
-          columns,
-          apiKey: geminiKey,
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "";
-        if (msg.includes("429") || msg.toLowerCase().includes("rate limit")) {
-          await redis
-            .set(COOLDOWN_KEY, "1", { ex: COOLDOWN_TTL_SEC })
-            .catch(() => {});
-          break;
+        for (const attempt of ordered) {
+          try {
+            const cells = await extractGroundedMatrixCells({
+              title: candidate.title,
+              sourceText: cleanedText,
+              sourceBasis: "OA_URL",
+              columns,
+              apiKey: attempt.apiKey,
+              provider: attempt.provider,
+            });
+            return { candidate, cells, provider: attempt.provider };
+          } catch (err) {
+            if (isRateLimitError(err)) {
+              await redis
+                .set(cooldownKey(attempt.provider), "1", { ex: COOLDOWN_TTL_SEC })
+                .catch(() => {});
+            }
+          }
         }
+
+        aiFailed++;
+        return null;
+      }),
+    );
+
+    for (const item of extractionResults) {
+      if (!item) continue;
+      const { candidate, cells, provider } = item;
+      if (!candidate.openAlexId) continue;
+
+      providersUsed[provider]++;
+
+      // Only persist papers that pass both top-tier journal quality and >= 3
+      // verbatim-quote checks so the database holds high-value indexable pages only.
+      if (!shouldPromoteWorkIndexable(candidate, cells)) {
+        skippedUnverified++;
         continue;
       }
 
-      const isIndexable = shouldPromoteWorkIndexable(candidate, cells);
       const summarySnapshot = cells.reduce<
         Record<string, { value: string; verbatimQuote: string | null; isQuoteVerified: boolean }>
       >((acc, cell) => {
@@ -233,13 +350,13 @@ export async function runSynthSeoEnrichment(options?: {
           referencedCount: candidate.referencedCount,
           referencedWorks: candidate.referencedWorks,
           isEnriched: true,
-          isIndexable,
+          isIndexable: true,
           structuredSummary: mergedSummary,
           enrichedAt: new Date(),
         },
         update: {
           isEnriched: true,
-          isIndexable,
+          isIndexable: true,
           slug: existingWork?.slug ?? createSynthSlug(candidate.title),
           structuredSummary: mergedSummary,
           enrichedAt: new Date(),
@@ -247,15 +364,20 @@ export async function runSynthSeoEnrichment(options?: {
       });
 
       processed++;
-      if (isIndexable) promotedIndexable++;
-      else enrichedNoindex++;
+      promotedIndexable++;
     }
 
     return {
       success: true,
       processed,
       promotedIndexable,
-      enrichedNoindex,
+      enrichedNoindex: 0,
+      pdfFailed,
+      aiFailed,
+      skippedUnverified,
+      alreadyEnriched: alreadyEnrichedSet.size,
+      mode,
+      providersUsed,
     };
   } finally {
     const current = await redis.get<string>(LOCK_KEY).catch(() => null);

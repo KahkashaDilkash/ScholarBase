@@ -107,6 +107,12 @@ describe("ScholarSynth server actions security & validation", () => {
       role: "REVIEWER",
     });
     expect(res.success).toBe(false);
+
+    const missingBoth = await inviteCollaboratorAction({
+      projectId: "proj-1",
+      role: "REVIEWER",
+    });
+    expect(missingBoth.success).toBe(false);
   });
 
   it("enforces role and rate limit on revertScreeningDecisionAction", async () => {

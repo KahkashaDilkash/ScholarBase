@@ -52,7 +52,7 @@ export function ListFilterBar({
         // tidy when a module declares many chips.
         <div className="flex min-w-0 items-center gap-2 max-sm:-mx-4 max-sm:px-4 sm:flex-wrap">
           {spec.length > 0 && (
-            <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wide sm:text-sm text-slate-500 dark:text-slate-400">
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="max-sm:hidden">Filter</span>
             </span>
@@ -73,7 +73,7 @@ export function ListFilterBar({
             <button
               type="button"
               onClick={onClearAll}
-              className="shrink-0 rounded-full px-2 py-1 text-xs font-medium text-slate-600 underline-offset-2 transition hover:text-slate-900 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:text-slate-400 dark:hover:text-slate-100"
+              className="shrink-0 rounded-full px-2 py-1 text-xs font-medium text-slate-600 sm:text-sm underline-offset-2 transition hover:text-slate-900 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:text-slate-400 dark:hover:text-slate-100"
             >
               Clear all
             </button>
@@ -82,14 +82,14 @@ export function ListFilterBar({
       )}
       {sort && sort.options.length > 0 && (
         <div className="flex items-center gap-1.5 max-sm:w-full sm:ml-auto">
-          <span className="shrink-0 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <span className="shrink-0 text-xs font-medium text-slate-500 sm:text-sm dark:text-slate-400">
             Sort
           </span>
           <Select
             aria-label="Sort order"
             value={sort.value}
             onChange={(event) => sort.onChange(event.target.value)}
-            className="min-h-0 py-1.5 text-xs max-sm:min-h-11"
+            className="min-h-0 py-1.5 text-xs max-sm:min-h-11 sm:text-sm"
             containerClassName="min-w-36 max-sm:min-w-0 max-sm:flex-1"
           >
             {sort.options.map((option) => (

@@ -53,11 +53,11 @@ export function AnalyzedPaperCardItem({
             openAlexDoajListed={paper.journal?.openAlexDoajListed}
             compact
           />
-          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 sm:text-sm">
             {paper.publicationYear && <span>{paper.publicationYear}</span>}
             <span>Citations: {paper.citationCount.toLocaleString()}</span>
             {paper.oaPdfUrl && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 sm:text-sm">
                 <FileText className="h-3 w-3" />
                 OA PDF
               </span>
@@ -98,7 +98,7 @@ export function AnalyzedPaperCardItem({
                 key={key}
                 className="rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/60"
               >
-                <dt className="flex items-center justify-between gap-1 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <dt className="flex items-center justify-between gap-1 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 sm:text-sm">
                   <span className="truncate">{formatSummaryFieldLabel(key)}</span>
                   {entry.isQuoteVerified && (
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />

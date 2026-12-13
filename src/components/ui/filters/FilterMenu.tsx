@@ -75,7 +75,7 @@ export function FilterMenu({
         aria-controls={panelId}
         aria-haspopup="true"
         onClick={() => setOpen((current) => !current)}
-        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition max-sm:min-h-9 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold sm:text-sm transition max-sm:min-h-9 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
           count > 0
             ? "border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-900/60"
             : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -83,7 +83,7 @@ export function FilterMenu({
       >
         {field.label}
         {count > 0 && (
-          <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] leading-none text-white">
+          <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-xs leading-none text-white">
             {count}
           </span>
         )}
@@ -107,7 +107,7 @@ export function FilterMenu({
             className="z-40 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[75vh] max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-4 sm:absolute sm:left-0 sm:top-full sm:mt-2 sm:w-72"
           >
             <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-white px-2 py-1.5 dark:bg-slate-900 max-sm:border-b max-sm:border-slate-200 max-sm:dark:border-slate-700">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 sm:text-sm dark:text-slate-400">
                 {field.label}
               </p>
               <button

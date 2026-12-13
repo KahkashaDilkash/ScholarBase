@@ -1,0 +1,259 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ExtractedCellPayload, PaperCandidate } from "@/lib/synth/types";
+
+const redisGetMock = vi.fn();
+const redisSetMock = vi.fn();
+const redisDelMock = vi.fn();
+
+const journalFindManyMock = vi.fn();
+const workFindManyMock = vi.fn();
+const workFindUniqueMock = vi.fn();
+const workUpsertMock = vi.fn();
+
+const searchOpenAlexPapersMock = vi.fn();
+const extractOaPdfInMemoryMock = vi.fn();
+const extractGroundedMatrixCellsMock = vi.fn();
+
+vi.mock("@upstash/redis", () => ({
+  Redis: {
+    fromEnv: () => ({
+      get: (...args: unknown[]) => redisGetMock(...args),
+      set: (...args: unknown[]) => redisSetMock(...args),
+      del: (...args: unknown[]) => redisDelMock(...args),
+    }),
+  },
+}));
+
+vi.mock("@/lib/db", () => ({
+  default: {
+    journal: {
+      findMany: (...args: unknown[]) => journalFindManyMock(...args),
+    },
+    literatureWork: {
+      findMany: (...args: unknown[]) => workFindManyMock(...args),
+      findUnique: (...args: unknown[]) => workFindUniqueMock(...args),
+      upsert: (...args: unknown[]) => workUpsertMock(...args),
+    },
+  },
+}));
+
+vi.mock("@/lib/synth/openalex", () => ({
+  searchOpenAlexPapers: (...args: unknown[]) => searchOpenAlexPapersMock(...args),
+}));
+
+vi.mock("@/lib/synth/oa-resolver", () => ({
+  extractOaPdfInMemory: (...args: unknown[]) => extractOaPdfInMemoryMock(...args),
+}));
+
+vi.mock("@/lib/synth/extractor", () => ({
+  extractGroundedMatrixCells: (...args: unknown[]) =>
+    extractGroundedMatrixCellsMock(...args),
+}));
+
+import {
+  isHighSearchQualityCandidate,
+  runSynthSeoEnrichment,
+} from "@/lib/synth/seo-enrichment";
+
+function makeCandidate(overrides: Partial<PaperCandidate> = {}): PaperCandidate {
+  return {
+    tempId: "W1",
+    openAlexId: "W1",
+    doi: "10.1000/test-1",
+    title: "Corporate ESG Disclosure and Cost of Equity Capital",
+    authors: ["Jane Doe"],
+    publicationYear: 2022,
+    abstract:
+      "We examine a panel of 4,200 listed firms across 28 economies from 2010 to 2021 using two-stage least squares regression.",
+    journalName: "Journal of Corporate Finance",
+    journalIssn: "0929-1199",
+    openAlexSourceId: "S1",
+    oaPdfUrl: "https://example.org/paper.pdf",
+    landingUrl: "https://example.org/paper",
+    citationCount: 85,
+    referencedCount: 40,
+    referencedWorks: [],
+    journalTier: {
+      journalId: "j-1",
+      journalTitle: "Journal of Corporate Finance",
+      abdcRanking: "A_STAR",
+      scopusQuartile: "NONE",
+      scopusIndexStatus: "VERIFIED",
+      sjrQuartile: "Q1",
+      wosIndex: "SSCI",
+      wosQuartile: "Q1",
+      jcrImpactFactor: 6.1,
+      jcrQuartile: "Q1",
+      openAccess: "CLOSED",
+      openAlexDoajListed: false,
+      openAlexSourceId: "S1",
+    },
+    ...overrides,
+  };
+}
+
+function makeVerifiedCells(verifiedCount = 4): ExtractedCellPayload[] {
+  return ["methodology", "tools_software", "dataset_sample", "key_findings", "research_gap"].map(
+    (key, idx) => ({
+      columnKey: key,
+      value: `Value ${key}`,
+      verbatimQuote: idx < verifiedCount ? `Verified verbatim quote ${key}` : null,
+      sectionHint: "Results",
+      isQuoteVerified: idx < verifiedCount,
+    }),
+  );
+}
+
+describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallback)", () => {
+  const originalGemini = process.env.GEMINI_API_KEY;
+  const originalGroq = process.env.GROQ_API_KEY;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.GEMINI_API_KEY = "gem-test-key";
+    process.env.GROQ_API_KEY = "groq-test-key";
+
+    redisGetMock.mockResolvedValue(null);
+    redisSetMock.mockResolvedValue("OK");
+    redisDelMock.mockResolvedValue(1);
+
+    journalFindManyMock.mockResolvedValue([{ id: "j-1" }, { id: "j-2" }]);
+    workFindManyMock.mockResolvedValue([]);
+    workFindUniqueMock.mockResolvedValue(null);
+    workUpsertMock.mockResolvedValue({ id: "w-1" });
+  });
+
+  afterEach(() => {
+    if (originalGemini === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalGemini;
+    if (originalGroq === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = originalGroq;
+  });
+
+  it("filters out low-citation, missing-abstract, or unranked papers", () => {
+    expect(isHighSearchQualityCandidate(makeCandidate(), 10)).toBe(true);
+    expect(isHighSearchQualityCandidate(makeCandidate({ citationCount: 2 }), 10)).toBe(false);
+    expect(isHighSearchQualityCandidate(makeCandidate({ abstract: "Too short" }), 10)).toBe(false);
+    expect(isHighSearchQualityCandidate(makeCandidate({ journalTier: null }), 10)).toBe(false);
+  });
+
+  it("keeps scanning past blocked PDFs and runs Gemini + Groq in parallel across limit papers", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [
+        makeCandidate({ openAlexId: "W-BLOCKED-1", oaPdfUrl: "https://blocked.test/1.pdf" }),
+        makeCandidate({ openAlexId: "W-OK-1", oaPdfUrl: "https://ok.test/1.pdf", title: "All-Time Landmark Green Bond Paper" }),
+        makeCandidate({ openAlexId: "W-OK-2", oaPdfUrl: "https://ok.test/2.pdf", title: "Panel Quantile ESG Performance Paper" }),
+      ],
+      totalOpenAlexHits: 3,
+      filteredCount: 3,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+
+    extractOaPdfInMemoryMock
+      .mockRejectedValueOnce(new Error("Could not retrieve Open Access PDF (HTTP 403)."))
+      .mockResolvedValueOnce({ cleanedText: "Full paper text 1", pageCount: 12, wordCount: 4000, strippedReferences: true })
+      .mockResolvedValueOnce({ cleanedText: "Full paper text 2", pageCount: 10, wordCount: 3500, strippedReferences: true });
+
+    extractGroundedMatrixCellsMock.mockResolvedValue(makeVerifiedCells(4));
+
+    const res = await runSynthSeoEnrichment({ limit: 2 });
+
+    expect(res).toMatchObject({
+      success: true,
+      processed: 2,
+      promotedIndexable: 2,
+      enrichedNoindex: 0,
+      pdfFailed: 1,
+      mode: "all_time",
+      providersUsed: { gemini: 1, groq: 1 },
+    });
+    expect(extractGroundedMatrixCellsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: "gemini", apiKey: "gem-test-key" }),
+    );
+    expect(extractGroundedMatrixCellsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: "groq", apiKey: "groq-test-key" }),
+    );
+    expect(workUpsertMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to Groq and skips persisting unverified noindex papers", async () => {
+    delete process.env.GEMINI_API_KEY; // Only Groq configured initially
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [
+        makeCandidate({ openAlexId: "W-UNVERIFIED", oaPdfUrl: "https://ok.test/unverified.pdf" }),
+        makeCandidate({ openAlexId: "W-VERIFIED", oaPdfUrl: "https://ok.test/verified.pdf" }),
+      ],
+      totalOpenAlexHits: 2,
+      filteredCount: 2,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+
+    extractOaPdfInMemoryMock.mockResolvedValue({
+      cleanedText: "Clean PDF body",
+      pageCount: 14,
+      wordCount: 4800,
+      strippedReferences: true,
+    });
+    extractGroundedMatrixCellsMock
+      .mockResolvedValueOnce(makeVerifiedCells(1)) // insufficient quotes -> skipped
+      .mockResolvedValueOnce(makeVerifiedCells(4)); // >= 3 -> saved as indexable
+
+    const res = await runSynthSeoEnrichment({ limit: 2 });
+
+    expect(res).toMatchObject({
+      success: true,
+      processed: 1,
+      promotedIndexable: 1,
+      enrichedNoindex: 0,
+      skippedUnverified: 1,
+      providersUsed: { gemini: 0, groq: 2 },
+    });
+    expect(workUpsertMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to Groq immediately when Gemini hits 429 during extraction", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [makeCandidate({ openAlexId: "W-FALLBACK" })],
+      totalOpenAlexHits: 1,
+      filteredCount: 1,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+
+    extractOaPdfInMemoryMock.mockResolvedValue({
+      cleanedText: "Paper body",
+      pageCount: 8,
+      wordCount: 3000,
+      strippedReferences: true,
+    });
+
+    extractGroundedMatrixCellsMock
+      .mockRejectedValueOnce(new Error("Gemini rate limit reached (429)"))
+      .mockResolvedValueOnce(makeVerifiedCells(4));
+
+    const res = await runSynthSeoEnrichment({ limit: 1 });
+
+    expect(res).toMatchObject({
+      success: true,
+      processed: 1,
+      promotedIndexable: 1,
+      providersUsed: { gemini: 0, groq: 1 },
+    });
+    expect(redisSetMock).toHaveBeenCalledWith(
+      "synth:seo-enrich:cooldown:gemini",
+      "1",
+      { ex: 6 * 60 * 60 },
+    );
+  });
+});

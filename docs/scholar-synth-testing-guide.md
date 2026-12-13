@@ -147,7 +147,14 @@ Save as `sample-library-paper.txt` (Note: the local dropzone accepts `.pdf`, `.d
 1. **Open `/synth` in an incognito/logged-out browser (also verify `/literature-review` redirects permanently to `/synth`).**
    - **Expect:** Hero section, creation form, and **Instant PRISMA Prep Tools** (`#free-tools`) load cleanly.
    - **Check Sidebar:** Confirm **ScholarSynth** points directly to `/synth` in the left sidebar (desktop) and mobile drawer, right below Scholar Shield.
-2. **Test `.RIS / .BIB Tier Tagger` (Default Tab in Free Toolkit):**
+2. **Test `Boolean Query Translator` (Default Tab in Free Toolkit):**
+   - Switch between **PICO**, **SPIDER**, **PCC**, and **CUSTOM** pills → block titles update.
+   - Type `"carbon pricing"` into one block and press `Enter` → pill appears; click trash icon on a pill → removes it.
+   - Verify the 5 syntax boxes (**OpenAlex**, **Scopus**, **Web of Science**, **PubMed**, **IEEE Xplore**) update live with database-specific operators (`TITLE-ABS-KEY(...)`, `TS=(...)`, `[Title/Abstract]`, `"All Metadata":...`).
+   - Click **Copy** on Scopus → verify clipboard holds the exact string.
+   - Toggle any combination of checkboxes in the Journal Finder quality bar (**Scopus**, **Web of Science**, **JCR**, **SJR**, **ABDC**, **Open access**) and click **Preview OpenAlex Hits** → verify up to 10 real OpenAlex papers render with matching journal badges and citation counts.
+3. **Test `.RIS / .BIB Tier Tagger` Tab:**
+   - Switch to **.RIS / .BIB Tier Tagger**.
    - Click the upload dropzone and upload `sample-scopus.ris` + `sample-wos.bib` together.
    - **Expect:**
      - Toast reports **5 records parsed, 4 unique, 1 duplicate removed** (it detects that the second `sample-scopus.ris` entry has the same DOI despite `https://doi.org/` and uppercase letters).
@@ -155,13 +162,6 @@ Save as `sample-library-paper.txt` (Note: the local dropzone accepts `.pdf`, `.d
      - Records whose ISSN (`0929-1199`, `0148-2963`, `1544-6123`) matches your seeded `Journal` table display colored **ABDC / SJR / JCR / Scopus / WoS / Open Access** badges.
      - Use the Journal Finder multi-select checkbox filter chips (**Scopus** `Indexed`/`Formerly indexed`, **Web of Science** `Indexed`, **JCR** `Q1–Q4`, **SJR** `Q1–Q4`, **ABDC** `A*–C`, **Open access** `Open access`/`Diamond`/`Closed`) → list updates immediately and **Clear** resets filters.
      - Click **Export .xlsx**, **.RIS**, and **.BIB** → verify all 3 files download cleanly and open without errors (open `.xlsx` in Excel/LibreOffice/Google Sheets to check columns).
-3. **Test `Boolean Query Translator` Tab:**
-   - Switch to **Boolean Query Translator**.
-   - Switch between **PICO**, **SPIDER**, **PCC**, and **CUSTOM** pills → block titles update.
-   - Type `"carbon pricing"` into one block and press `Enter` → pill appears; click trash icon on a pill → removes it.
-   - Verify the 5 syntax boxes (**OpenAlex**, **Scopus**, **Web of Science**, **PubMed**, **IEEE Xplore**) update live with database-specific operators (`TITLE-ABS-KEY(...)`, `TS=(...)`, `[Title/Abstract]`, `"All Metadata":...`).
-   - Click **Copy** on Scopus → verify clipboard holds the exact string.
-   - Toggle any combination of checkboxes in the Journal Finder quality bar (**Scopus**, **Web of Science**, **JCR**, **SJR**, **ABDC**, **Open access**) and click **Preview OpenAlex Hits** → verify up to 10 real OpenAlex papers render with matching journal badges and citation counts.
 
 ---
 
@@ -349,10 +349,10 @@ Switch to **4. PRISMA & Exports**:
 #### How the Background Paper Enrichment Worker Operates
 Only this optional SEO enrichment endpoint (`GET /api/cron/enrich-synth-papers`) runs as a background scheduled task—all interactive ScholarSynth tools work live on demand without any cron. When triggered, each invocation performs these bounded steps:
 
-1. **Security & Quota Check:** Validates `Authorization: Bearer <CRON_SECRET>` (`verifyCronSecret()`), checks `GEMINI_API_KEY`, and checks Redis cooldown (`synth:seo-enrich:cooldown`, 6h backoff if Gemini previously returned `429` so live users and `generate-journal-about` are never starved).
+1. **Security & Dual-API Quota Check:** Validates `Authorization: Bearer <CRON_SECRET>` (`verifyCronSecret()`), reads `GEMINI_API_KEY` and `GROQ_API_KEY`, and checks independent per-provider Redis cooldowns (`synth:seo-enrich:cooldown:gemini` / `synth:seo-enrich:cooldown:groq`). If one provider hits `429`, only that provider cools down while the other continues seamlessly.
 2. **Distributed Lock:** Acquires `synth:seo-enrich:lock` (10-minute Redis TTL) so overlapping schedules return `409 locked` instead of racing.
-3. **Rotating Journal Cursor:** Reads `synth:seo-enrich:cursor` and selects 10 top-ranked journals (`ABDC A*/A`, `SJR Q1`, `JCR Q1`, or `Scopus Q1` with `openAlexId`), advancing the cursor for the next invocation.
-4. **In-Memory OA PDF Extraction & SEO Gate:** Pulls recent Open Access papers (`2020+`) from those journals, streams each OA PDF strictly in memory (`15 MB` cap, DNS/redirect SSRF-blocked, `%PDF-` checked, buffer discarded immediately), extracts the 5 default columns via `gemini-3.5-flash-lite`, runs deterministic verbatim-quote verification, and **only** sets `isIndexable = true` when **at least 3 of 5** cells have verified quotes on a ranked journal.
+3. **Rotating Journal Cursor (All-Time + Recent Mix):** Reads `synth:seo-enrich:cursor` and selects 10 top-ranked journals (`ABDC A*/A`, `SJR Q1`, `JCR Q1`, or `Scopus Q1` with `openAlexId`), alternating between `all_time` most-cited classics (`citationCount >= 10`) and `recent_2020` high-cited studies (`yearFrom: 2020`, `citationCount >= 5`).
+4. **Resilient In-Memory PDF Fetching & Parallel Dual-AI Extraction:** Pulls up to `50` OpenAlex OA candidates, walks past publisher `403`/`HTML` blocks until `limit` readable PDFs succeed in memory (`15 MB` cap, SSRF-blocked, buffer discarded immediately), extracts the 5 default columns **in parallel** across Gemini (`gemini-3.5-flash-lite`) + Groq (`openai/gpt-oss-20b`) with cross-provider fallback, runs verbatim-quote verification, and **only** saves rows that pass `shouldPromoteWorkIndexable` (ranked journal tier + `>= 3` verified quotes) with `isIndexable = true`.
 
 #### Coolify Scheduled Task Configuration
 Matches the exact Coolify scheduled-task pattern used for `/api/cron/import-openalex-journals`:

@@ -1035,3 +1035,179 @@ export async function getMockAttemptResultAndLeaderboard(attemptId: string) {
 
   return { attempt, rankSummary, leaderboard };
 }
+
+export interface PaperLeaderboardEntry {
+  attemptId: string;
+  userId: string;
+  name: string | null;
+  handle: string | null;
+  avatarUrl: string | null;
+  verified: boolean;
+  score: number;
+  maxScore: number;
+  accuracy: number;
+  timeTakenSeconds: number;
+  rank: number;
+}
+
+export interface ContributorLeaderboardEntry {
+  userId: string;
+  name: string | null;
+  handle: string | null;
+  avatarUrl: string | null;
+  verified: boolean;
+  examQuestionCount: number;
+  reputation: number;
+}
+
+export async function getExamPrepLeaderboards(filters?: {
+  subjectSlug?: string;
+  paperId?: string;
+  viewerId?: string | null;
+}) {
+  const papers = await getPublishedExamPapers({
+    subjectSlug: filters?.subjectSlug || undefined,
+  });
+
+  const selectedPaper =
+    (filters?.paperId ? papers.find((p) => p.id === filters.paperId) : undefined) ??
+    papers.find((p) => p.attemptCount > 0) ??
+    papers[0] ??
+    null;
+
+  let paperRankings: PaperLeaderboardEntry[] = [];
+  let viewerRank: {
+    rank: number;
+    totalParticipants: number;
+    percentile: number;
+    score: number;
+    maxScore: number;
+    accuracy: number;
+  } | null = null;
+  let totalParticipants = 0;
+
+  if (selectedPaper) {
+    const viewerId = filters?.viewerId ?? null;
+    const rows = await prisma.$queryRaw<
+      Array<{
+        attemptId: string;
+        userId: string;
+        name: string | null;
+        handle: string | null;
+        avatarUrl: string | null;
+        institutionVerifiedAt: Date | null;
+        score: number;
+        maxScore: number;
+        accuracy: number;
+        timeTakenSeconds: number;
+        rank: bigint;
+        totalParticipants: bigint;
+      }>
+    >`
+      WITH best_per_user AS (
+        SELECT DISTINCT ON (m."userId")
+          m."id" AS "attemptId",
+          m."userId",
+          u."name",
+          u."handle",
+          u."avatarUrl",
+          u."institutionVerifiedAt",
+          m."score",
+          m."maxScore",
+          m."accuracy",
+          m."timeTakenSeconds"
+        FROM "MockAttempt" m
+        JOIN "User" u ON u."id" = m."userId"
+        WHERE m."paperId" = ${selectedPaper.id}
+          AND m."status" = 'SUBMITTED'
+          AND u."isDeleted" = false
+          AND u."isFrozen" = false
+        ORDER BY m."userId", m."score" DESC, m."timeTakenSeconds" ASC, m."submittedAt" ASC
+      ),
+      ranked AS (
+        SELECT
+          b.*,
+          RANK() OVER (ORDER BY b."score" DESC, b."timeTakenSeconds" ASC) AS rank,
+          COUNT(*) OVER () AS "totalParticipants"
+        FROM best_per_user b
+      )
+      SELECT * FROM ranked
+      WHERE rank <= 25 OR (${viewerId}::text IS NOT NULL AND "userId" = ${viewerId})
+      ORDER BY rank ASC, "timeTakenSeconds" ASC
+    `;
+
+    totalParticipants = rows[0] ? Number(rows[0].totalParticipants) : 0;
+
+    if (viewerId) {
+      const mine = rows.find((r) => r.userId === viewerId);
+      if (mine) {
+        const rank = Number(mine.rank);
+        const total = Number(mine.totalParticipants);
+        const percentile =
+          total <= 1 ? 100 : Math.round(((total - rank) / (total - 1)) * 1000) / 10;
+        viewerRank = {
+          rank,
+          totalParticipants: total,
+          percentile,
+          score: mine.score,
+          maxScore: mine.maxScore,
+          accuracy: mine.accuracy,
+        };
+      }
+    }
+
+    paperRankings = rows
+      .filter((r) => Number(r.rank) <= 25)
+      .map((r) => ({
+        attemptId: r.attemptId,
+        userId: r.userId,
+        name: r.name,
+        handle: r.handle,
+        avatarUrl: r.avatarUrl,
+        verified: Boolean(r.institutionVerifiedAt),
+        score: r.score,
+        maxScore: r.maxScore,
+        accuracy: r.accuracy,
+        timeTakenSeconds: r.timeTakenSeconds,
+        rank: Number(r.rank),
+      }));
+  }
+
+  const contributors = await prisma.user.findMany({
+    where: {
+      isDeleted: false,
+      isFrozen: false,
+      examQuestionCount: { gt: 0 },
+    },
+    orderBy: [{ examQuestionCount: "desc" }, { reputation: "desc" }],
+    take: 15,
+    select: {
+      id: true,
+      name: true,
+      handle: true,
+      avatarUrl: true,
+      institutionVerifiedAt: true,
+      examQuestionCount: true,
+      reputation: true,
+    },
+  });
+
+  const contributorRankings: ContributorLeaderboardEntry[] = contributors.map((u) => ({
+    userId: u.id,
+    name: u.name,
+    handle: u.handle,
+    avatarUrl: u.avatarUrl,
+    verified: Boolean(u.institutionVerifiedAt),
+    examQuestionCount: u.examQuestionCount,
+    reputation: u.reputation,
+  }));
+
+  return {
+    papers,
+    selectedPaper,
+    paperRankings,
+    totalParticipants,
+    viewerRank,
+    contributorRankings,
+  };
+}

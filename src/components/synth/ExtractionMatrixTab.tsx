@@ -313,7 +313,7 @@ export function ExtractionMatrixTab({
           <h2 className="text-sm font-bold text-slate-950 sm:text-base dark:text-white">
             Grounded Literature Matrix ({includedPapers.length} studies)
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 sm:text-sm">
             Drop paywalled university PDFs locally (parsed in your browser—0 bytes uploaded) or parse legal OA PDFs.
           </p>
         </div>
@@ -322,7 +322,7 @@ export function ExtractionMatrixTab({
           <button
             type="button"
             onClick={() => setShowByok((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800 sm:text-sm"
           >
             <KeyRound className="h-3.5 w-3.5 text-amber-500" />
             {byokKey.trim() ? "BYOK Key Active" : "BYOK Gemini Key"}
@@ -330,7 +330,7 @@ export function ExtractionMatrixTab({
           <button
             type="button"
             onClick={() => setShowAddCol((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800 sm:text-sm"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Column
@@ -341,7 +341,7 @@ export function ExtractionMatrixTab({
               onClick={() => {
                 cancelBatchRef.current = true;
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white sm:text-sm"
             >
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Extracting {batchProgress.current}/{batchProgress.total} (Stop)
@@ -351,7 +351,7 @@ export function ExtractionMatrixTab({
               type="button"
               disabled={Boolean(extractingId)}
               onClick={runBatchExtract}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 sm:text-sm"
             >
               <Sparkles className="h-3.5 w-3.5" />
               Batch Extract (Next 5)
@@ -361,7 +361,7 @@ export function ExtractionMatrixTab({
             type="button"
             disabled={synthesizing || selectedForSynth.size < 2}
             onClick={runSynthesis}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm"
           >
             {synthesizing ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -377,7 +377,7 @@ export function ExtractionMatrixTab({
       {showByok && (
         <div className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-4">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
+            <span className="text-xs font-bold text-amber-900 dark:text-amber-200 sm:text-sm">
               Bring Your Own Free Google AI Studio Key (Stored Only in Your Browser)
             </span>
             <button type="button" onClick={() => setShowByok(false)}>
@@ -390,9 +390,9 @@ export function ExtractionMatrixTab({
             maxLength={MAX_SYNTH_GEMINI_KEY}
             onChange={(e) => saveByok(e.target.value)}
             placeholder="AIza..."
-            className="sb-input text-xs!"
+            className="sb-input text-sm!"
           />
-          <p className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
             ScholarBase never saves or logs your BYOK key in Postgres. Using BYOK bypasses the 15/day shared free quota.
           </p>
         </div>
@@ -430,14 +430,14 @@ export function ExtractionMatrixTab({
             <button
               type="button"
               onClick={() => setShowAddCol(false)}
-              className="rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-600"
+              className="rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-600 sm:text-sm"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={addingCol}
-              className="rounded-xl bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white dark:bg-sky-600"
+              className="rounded-xl bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white dark:bg-sky-600 sm:text-sm"
             >
               {addingCol ? "Saving..." : "Save Column"}
             </button>
@@ -463,7 +463,7 @@ export function ExtractionMatrixTab({
             {synthesisReport.themes.map((t, idx) => (
               <div
                 key={idx}
-                className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950"
+                className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950 sm:text-sm"
               >
                 <div className="font-bold text-slate-950 dark:text-white">{t.theme}</div>
                 <p className="mt-1.5 text-emerald-800 dark:text-emerald-300">
@@ -487,7 +487,7 @@ export function ExtractionMatrixTab({
           <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-300">
             No included studies yet.
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
             Include papers in the Screening Cockpit to populate your extraction matrix.
           </p>
         </div>
@@ -522,7 +522,7 @@ export function ExtractionMatrixTab({
                         <p className="text-sm font-bold text-slate-950 dark:text-white">
                           {paper.work.title}
                         </p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-xs text-slate-500 sm:text-sm">
                           {paper.work.publicationYear ?? "n.d."} · {paper.work.journalName ?? "Unknown Journal"} ·{" "}
                           {paper.fullTextSource}
                         </p>
@@ -543,12 +543,12 @@ export function ExtractionMatrixTab({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleOaPdfExtract(paper)}
-                        className="rounded-xl bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        className="rounded-xl bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white sm:text-sm"
                       >
                         {isBusy ? "Extracting..." : "Parse OA PDF"}
                       </button>
                     )}
-                    <label className="cursor-pointer rounded-xl bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white dark:bg-sky-600">
+                    <label className="cursor-pointer rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white dark:bg-sky-600 sm:text-sm">
                       <input
                         type="file"
                         accept=".pdf,.docx,.txt,.md"
@@ -566,7 +566,7 @@ export function ExtractionMatrixTab({
                         onClick={() =>
                           runExtraction(paper, paper.work.abstract!, "ABSTRACT_ONLY")
                         }
-                        className="rounded-xl border border-slate-300 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                        className="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:text-sm"
                       >
                         Extract Abstract
                       </button>
@@ -589,7 +589,7 @@ export function ExtractionMatrixTab({
                               setEditValue(cell.value);
                             }
                           }}
-                          className="rounded-xl bg-slate-50 p-2.5 text-xs dark:bg-slate-950"
+                          className="rounded-xl bg-slate-50 p-2.5 text-xs dark:bg-slate-950 sm:text-sm"
                         >
                           <div className="flex items-center justify-between font-semibold text-slate-500">
                             <span>{col.label}</span>
@@ -619,7 +619,7 @@ export function ExtractionMatrixTab({
 
           {/* Desktop Matrix Table (>= md) */}
           <div className="hidden overflow-x-auto rounded-3xl border border-slate-200 bg-white md:block dark:border-slate-800 dark:bg-slate-900">
-            <table className="w-full min-w-230 border-collapse text-left text-xs">
+            <table className="w-full min-w-230 border-collapse text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/90 dark:border-slate-800 dark:bg-slate-950">
                   <th className="w-10 p-3 text-center">Synth</th>
@@ -681,7 +681,7 @@ export function ExtractionMatrixTab({
                         <p className="font-semibold text-slate-950 dark:text-white">
                           {paper.work.title}
                         </p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-xs text-slate-500 sm:text-sm">
                           {paper.work.publicationYear ?? "n.d."} · {paper.work.journalName ?? "Unknown"}
                         </p>
                         <JournalTierBadges
@@ -696,7 +696,7 @@ export function ExtractionMatrixTab({
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleOaPdfExtract(paper)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 sm:text-sm"
                             >
                               {isBusy ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -706,7 +706,7 @@ export function ExtractionMatrixTab({
                               OA PDF
                             </button>
                           )}
-                          <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500">
+                          <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-900 px-2 py-1 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm">
                             <input
                               type="file"
                               accept=".pdf,.docx,.txt,.md"
@@ -725,7 +725,7 @@ export function ExtractionMatrixTab({
                               onClick={() =>
                                 runExtraction(paper, paper.work.abstract!, "ABSTRACT_ONLY")
                               }
-                              className="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                              className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 sm:text-sm"
                             >
                               Abstract
                             </button>
@@ -787,7 +787,7 @@ export function ExtractionMatrixTab({
                                 <p className="line-clamp-4 text-slate-800 dark:text-slate-200">
                                   {cell.value}
                                 </p>
-                                <div className="flex items-center gap-1 text-[10px] font-semibold">
+                                <div className="flex items-center gap-1 text-xs font-semibold sm:text-sm">
                                   {cell.isQuoteVerified ? (
                                     <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
                                       <CheckCircle2 className="h-3 w-3" />
@@ -820,7 +820,7 @@ export function ExtractionMatrixTab({
           <div className="w-full max-w-lg space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-sky-600">
+                <span className="text-xs font-bold uppercase tracking-wider text-sky-600 sm:text-sm">
                   {inspectCell.colLabel}
                 </span>
                 <h3 className="line-clamp-2 text-sm font-bold text-slate-950 dark:text-white">
@@ -833,19 +833,19 @@ export function ExtractionMatrixTab({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300 sm:text-sm">
                 Extracted Value (Editable)
               </label>
               <textarea
                 rows={3}
                 value={editValue}
                 onChange={(e) => setEditValue(e.target.value)}
-                className="sb-textarea text-xs"
+                className="sb-textarea text-sm"
               />
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
-              <div className="mb-1 flex items-center justify-between text-[11px] font-semibold">
+              <div className="mb-1 flex items-center justify-between text-xs font-semibold sm:text-sm">
                 <span className="text-slate-500">
                   Verbatim Supporting Quote
                   {inspectCell.cell.sectionHint ? ` (${inspectCell.cell.sectionHint})` : ""}
@@ -862,7 +862,7 @@ export function ExtractionMatrixTab({
                     : "Not exact substring"}
                 </span>
               </div>
-              <p className="text-xs italic text-slate-700 dark:text-slate-300">
+              <p className="text-xs italic text-slate-700 dark:text-slate-300 sm:text-sm">
                 {inspectCell.cell.verbatimQuote
                   ? `"${inspectCell.cell.verbatimQuote}"`
                   : "No verbatim quote returned."}
@@ -873,7 +873,7 @@ export function ExtractionMatrixTab({
               <button
                 type="button"
                 onClick={() => setInspectCell(null)}
-                className="rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-600"
+                className="rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-600 sm:text-sm"
               >
                 Close
               </button>
@@ -892,7 +892,7 @@ export function ExtractionMatrixTab({
                     await onUpdated();
                   }
                 }}
-                className="rounded-xl bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white dark:bg-sky-600"
+                className="rounded-xl bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white dark:bg-sky-600 sm:text-sm"
               >
                 Save Edit
               </button>
