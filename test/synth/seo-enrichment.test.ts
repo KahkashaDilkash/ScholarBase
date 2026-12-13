@@ -51,6 +51,7 @@ vi.mock("@/lib/synth/extractor", () => ({
 }));
 
 import {
+  clampSeoEnrichLimit,
   isHighSearchQualityCandidate,
   runSynthSeoEnrichment,
 } from "@/lib/synth/seo-enrichment";
@@ -336,5 +337,16 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
       nowSpy.mockRestore();
       warnSpy.mockRestore();
     }
+  });
+});
+
+describe("clampSeoEnrichLimit", () => {
+  it("defaults to 2 and clamps the cron limit to 1..10", () => {
+    expect(clampSeoEnrichLimit(undefined)).toBe(2);
+    expect(clampSeoEnrichLimit(Number.NaN)).toBe(2);
+    expect(clampSeoEnrichLimit(0)).toBe(1);
+    expect(clampSeoEnrichLimit(3.9)).toBe(3);
+    expect(clampSeoEnrichLimit(10)).toBe(10);
+    expect(clampSeoEnrichLimit(50)).toBe(10);
   });
 });

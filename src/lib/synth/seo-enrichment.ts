@@ -24,15 +24,16 @@ const LOCK_TTL_MS = 10 * 60 * 1000;
  */
 const COOLDOWN_TTL_SEC = 8 * 60;
 const DEFAULT_LIMIT = 2;
-const MAX_LIMIT = 5;
+const MAX_LIMIT = 10;
 const OPENALEX_POOL_SIZE = 50;
 /**
- * A run stops walking candidates after this many PDF attempts even if it has
- * not filled `limit` yet. Each attempt is a 20 s download plus a CPU-bound
- * PDF.js parse inside the shared web process, so a long walk (this used to be
- * 15) holds the box for minutes and starves page requests. 4 keeps 2x headroom
- * over the default `limit` of 2 while bounding the damage; the unread rest of
- * the pool is re-derived from the same OpenAlex pool on the next tick.
+ * Floor for how many PDF candidates a run may attempt, even if it has not
+ * filled `limit` yet. Each attempt is a 20 s download plus a CPU-bound PDF.js
+ * parse inside the shared web process, so a long walk (this used to be 15)
+ * holds the box for minutes and starves page requests. 4 keeps 2x headroom
+ * over the default `limit` of 2. Above that, the caller's `limit` raises the
+ * attempt allowance (up to MAX_LIMIT) so the cron parameter stays meaningful;
+ * PDF_WALK_BUDGET_MS remains the hard wall-clock guard either way.
  */
 const MAX_PDF_FETCH_ATTEMPTS = 4;
 /**
@@ -255,7 +256,10 @@ export async function runSynthSeoEnrichment(options?: {
     // place the cron does CPU-bound work in the shared web process.
     const readyPapers: Array<{ candidate: PaperCandidate; cleanedText: string }> = [];
     const walkStartedAt = Date.now();
-    for (const candidate of unenriched.slice(0, MAX_PDF_FETCH_ATTEMPTS)) {
+    for (const candidate of unenriched.slice(
+      0,
+      Math.max(MAX_PDF_FETCH_ATTEMPTS, limit),
+    )) {
       if (!candidate.oaPdfUrl) continue;
       if (Date.now() - walkStartedAt > PDF_WALK_BUDGET_MS) {
         console.warn(
