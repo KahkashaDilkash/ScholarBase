@@ -47,8 +47,7 @@ export async function GET(request: NextRequest) {
     });
 
     if (!result.success) {
-      const status =
-        result.reason === "locked" ? 409 : result.reason === "cooldown" ? 429 : 503;
+      const status = result.reason === "locked" ? 409 : 503;
       return NextResponse.json({ success: false, error: result.reason }, { status });
     }
 

@@ -251,11 +251,11 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
       promotedIndexable: 1,
       providersUsed: { gemini: 0, groq: 1 },
     });
-    expect(redisSetMock).toHaveBeenCalledWith(
-      "synth:seo-enrich:cooldown:gemini",
-      "1",
-      { ex: 8 * 60 },
-    );
+    // No app-level provider cooldown: rotation is handled per key, and a
+    // failed provider must not park the whole job for the next scheduled tick.
+    expect(
+      redisSetMock.mock.calls.some(([key]) => String(key).includes("cooldown")),
+    ).toBe(false);
   });
 
   it("caps PDF attempts so one cron run cannot monopolise the web process", async () => {

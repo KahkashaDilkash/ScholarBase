@@ -349,11 +349,11 @@ Switch to **4. PRISMA & Exports**:
 #### How the Background Paper Enrichment Worker Operates
 Only this optional SEO enrichment endpoint (`GET /api/cron/enrich-synth-papers`) runs as a background scheduled task—all interactive ScholarSynth tools work live on demand without any cron. When triggered, each invocation performs these bounded steps:
 
-1. **Security & Dual-API Quota Check:** Validates `Authorization: Bearer <CRON_SECRET>` (`verifyCronSecret()`), reads `GEMINI_API_KEY` and `GROQ_API_KEY`, and checks independent per-provider Redis cooldowns (`synth:seo-enrich:cooldown:gemini` / `synth:seo-enrich:cooldown:groq`). If one provider hits `429`, only that provider cools down while the other continues seamlessly.
+1. **Security & Dual-API Availability Check:** Validates `Authorization: Bearer <CRON_SECRET>` (`verifyCronSecret()`) and reads `GEMINI_API_KEY` and `GROQ_API_KEY` (plus numbered `_1`…`_10` keys). There is no app-level provider cooldown: a `429` is handled per key by `callWithAiKeyRotation` (60 s), and the paper falls back to the other provider.
 2. **Distributed Lock:** Acquires `synth:seo-enrich:lock` (10-minute Redis TTL) so overlapping schedules return `409 locked` instead of racing.
 3. **Rotating Journal Cursor (All-Time + Recent Mix):** Reads `synth:seo-enrich:cursor` and selects 10 top-ranked journals (`ABDC A*/A`, `SJR Q1`, `JCR Q1`, or `Scopus Q1` with `openAlexId`), alternating between `all_time` most-cited classics (`citationCount >= 10`) and `recent_2020` high-cited studies (`yearFrom: 2020`, `citationCount >= 5`).
 4. **Resilient In-Memory PDF Fetching & Parallel Dual-AI Extraction:** Pulls up to `50` OpenAlex OA candidates, walks past publisher `403`/`HTML` blocks until `limit` readable PDFs succeed in memory (`15 MB` cap, SSRF-blocked, buffer discarded immediately), extracts the 5 default columns **in parallel** across Gemini (`gemini-3.5-flash-lite`) + Groq (`openai/gpt-oss-20b`) with cross-provider fallback, runs verbatim-quote verification, and **only** saves rows that pass `shouldPromoteWorkIndexable` (ranked journal tier + `>= 3` verified quotes) with `isIndexable = true`.
-   The walk is bounded to **4 attempts / 45 s** because PDF.js parsing happens inside the single shared `node server.js` process. A run also holds the process-wide heavy-job guard (`src/lib/background-jobs.ts`), so it never overlaps `embed-content`; a busy queue returns `409` and the next tick retries.
+   The walk is bounded to **max(4, limit) attempts / 45 s** because PDF.js parsing happens inside the single shared `node server.js` process. A run also holds the process-wide heavy-job guard (`src/lib/background-jobs.ts`), so it never overlaps `embed-content`; a busy queue returns `409` and the next tick retries.
 
 #### Coolify Scheduled Task Configuration
 Matches the exact Coolify scheduled-task pattern used for `/api/cron/import-openalex-journals`:
@@ -371,7 +371,7 @@ curl --fail-with-body --silent --show-error \
 | --- | --- | --- |
 | `SYNTH_APP_URL` | `http://scholarbase-staging-app:3000` | `http://scholarbase-production-app:3000` |
 | `CRON_SECRET` | Staging app's `CRON_SECRET` | Production app's `CRON_SECRET` |
-| `SYNTH_ENRICH_LIMIT` | `1` (pilot) / `2` | `2` (clamped `1–5`) |
+| `SYNTH_ENRICH_LIMIT` | `1` (pilot) / `2` | `2` (clamped `1–10`) |
 
 - **Recommended Pilot:** Create the Staging Coolify task first, leave the recurring schedule paused, and click **Execute Now** with `SYNTH_ENRICH_LIMIT=1`.
 - **Recommended Cadence:** `*/30 * * * *` (every 30 minutes, ~96 papers/day) or `*/15 * * * *` (~192 papers/day) so `GEMINI_API_KEY` free-tier headroom stays safe alongside `generate-journal-about`.
@@ -388,7 +388,7 @@ curl -i -H "Authorization: Bearer YOUR_CRON_SECRET" \
 
 - **Expect:**
   - Request 1 returns `HTTP 401`.
-  - Request 2 returns `HTTP 200` with JSON `{ success: true, processed, promotedIndexable, enrichedNoindex }` (or `409 locked`, `409 Another background job is running (embed-content)`, / `429 cooldown`).
+  - Request 2 returns `HTTP 200` with JSON `{ success: true, processed, promotedIndexable, enrichedNoindex }` (or `409 locked`, `409 Another background job is running (embed-content)`).
   - Verify any promoted row (`isIndexable: true`) renders cleanly at `/synth/papers/[slug]` and appears in `/sitemap.xml`.
 
 ---

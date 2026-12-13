@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { Redis } from "@upstash/redis";
-import { pickAiApiKey } from "@/lib/ai-keys";
+import { aiApiKeys, pickAiApiKey } from "@/lib/ai-keys";
 import prisma from "@/lib/db";
 import { createSynthSlug } from "./access";
 import { EXTRACTION_PRESETS } from "./constants";
@@ -12,17 +12,7 @@ import type { ExtractedCellPayload, PaperCandidate } from "./types";
 
 const LOCK_KEY = "synth:seo-enrich:lock";
 const CURSOR_KEY = "synth:seo-enrich:cursor";
-const COOLDOWN_PREFIX = "synth:seo-enrich:cooldown";
 const LOCK_TTL_MS = 10 * 60 * 1000;
-/**
- * Provider-wide backoff in Redis, set only when EVERY key for that provider
- * failed with a quota error in one run (`callWithAiKeyRotation` retries across
- * the pool first). Per-key 429s are already handled in-process for 60 s, so
- * this is the last resort, and it must be short: free-tier limits mostly reset
- * per minute, and a long block stops all enrichment work even after the quota
- * comes back. It used to be 6 hours, sized for one key per provider.
- */
-const COOLDOWN_TTL_SEC = 8 * 60;
 const DEFAULT_LIMIT = 2;
 const MAX_LIMIT = 10;
 const OPENALEX_POOL_SIZE = 50;
@@ -59,7 +49,7 @@ export type SynthSeoEnrichResult =
       providersUsed?: Record<ExtractionAiProvider, number>;
       skippedReason?: string;
     }
-  | { success: false; reason: "locked" | "redis_unavailable" | "cooldown" };
+  | { success: false; reason: "locked" | "redis_unavailable" };
 
 export function clampSeoEnrichLimit(raw: number | undefined): number {
   if (raw === undefined || !Number.isFinite(raw)) return DEFAULT_LIMIT;
@@ -95,22 +85,15 @@ export function isHighSearchQualityCandidate(
   return candidate.citationCount >= minCitations;
 }
 
-function isRateLimitError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message.toLowerCase() : "";
-  return msg.includes("429") || msg.includes("rate limit");
-}
-
-function cooldownKey(provider: ExtractionAiProvider): string {
-  return `${COOLDOWN_PREFIX}:${provider}`;
-}
-
 export async function runSynthSeoEnrichment(options?: {
   limit?: number;
 }): Promise<SynthSeoEnrichResult> {
-  const geminiKey = pickAiApiKey("gemini");
-  const groqKey = pickAiApiKey("groq");
+  // Availability, not a chosen key: the key is picked per attempt below so
+  // concurrent papers spread over the pool instead of bursting on one key.
+  const hasGeminiKey = aiApiKeys("gemini").length > 0;
+  const hasGroqKey = aiApiKeys("groq").length > 0;
 
-  if (!geminiKey && !groqKey) {
+  if (!hasGeminiKey && !hasGroqKey) {
     return {
       success: true,
       processed: 0,
@@ -127,22 +110,9 @@ export async function runSynthSeoEnrichment(options?: {
     return { success: false, reason: "redis_unavailable" };
   }
 
-  const [geminiCooldown, groqCooldown] = await Promise.all([
-    geminiKey ? redis.get<string>(cooldownKey("gemini")).catch(() => null) : null,
-    groqKey ? redis.get<string>(cooldownKey("groq")).catch(() => null) : null,
-  ]);
-
-  const activeProviders: Array<{ provider: ExtractionAiProvider; apiKey: string }> = [];
-  if (geminiKey && !geminiCooldown) {
-    activeProviders.push({ provider: "gemini", apiKey: geminiKey });
-  }
-  if (groqKey && !groqCooldown) {
-    activeProviders.push({ provider: "groq", apiKey: groqKey });
-  }
-
-  if (activeProviders.length === 0) {
-    return { success: false, reason: "cooldown" };
-  }
+  const activeProviders: ExtractionAiProvider[] = [];
+  if (hasGeminiKey) activeProviders.push("gemini");
+  if (hasGroqKey) activeProviders.push("groq");
 
   const token = randomBytes(16).toString("hex");
   const acquired = await redis.set(LOCK_KEY, token, {
@@ -297,31 +267,33 @@ export async function runSynthSeoEnrichment(options?: {
     const extractionResults = await Promise.all(
       readyPapers.map(async ({ candidate, cleanedText }, idx) => {
         const primary = activeProviders[idx % activeProviders.length];
-        const fallback = activeProviders.length > 1
-          ? activeProviders[(idx + 1) % activeProviders.length]
-          : null;
+        const fallback =
+          activeProviders.length > 1
+            ? activeProviders[(idx + 1) % activeProviders.length]
+            : null;
 
-        const ordered = fallback && fallback.provider !== primary.provider
-          ? [primary, fallback]
-          : [primary];
+        const ordered =
+          fallback && fallback !== primary ? [primary, fallback] : [primary];
 
-        for (const attempt of ordered) {
+        for (const provider of ordered) {
+          // Pick inside the attempt (synchronously, before awaiting) so the
+          // round-robin cursor advances for each concurrent paper and the
+          // pool's per-key quotas are actually used in parallel.
+          const apiKey = pickAiApiKey(provider);
+          if (!apiKey) continue;
           try {
             const cells = await extractGroundedMatrixCells({
               title: candidate.title,
               sourceText: cleanedText,
               sourceBasis: "OA_URL",
               columns,
-              apiKey: attempt.apiKey,
-              provider: attempt.provider,
+              apiKey,
+              provider,
             });
-            return { candidate, cells, provider: attempt.provider };
-          } catch (err) {
-            if (isRateLimitError(err)) {
-              await redis
-                .set(cooldownKey(attempt.provider), "1", { ex: COOLDOWN_TTL_SEC })
-                .catch(() => {});
-            }
+            return { candidate, cells, provider };
+          } catch {
+            // Quota handling lives in callWithAiKeyRotation (per-key, 60 s).
+            // Try the other provider for this paper, then move on.
           }
         }
 
