@@ -57,6 +57,9 @@ vi.mock("@/lib/synth/openalex", () => ({
 
 vi.mock("@/lib/synth/oa-resolver", () => ({
   extractOaPdfInMemory: (...args: unknown[]) => extractOaPdfInMemoryMock(...args),
+  isPermanentOaFailure: (error: unknown) =>
+    error instanceof Error && error.name === "OaFetchError" &&
+    (error as Error & { permanent?: boolean }).permanent === true,
 }));
 
 vi.mock("@/lib/synth/extractor", () => ({
@@ -182,7 +185,7 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
 
     extractGroundedMatrixCellsMock.mockResolvedValue(makeVerifiedCells(4));
 
-    const res = await runSynthSeoEnrichment({ limit: 2 });
+    const res = await runSynthSeoEnrichment({ limit: 3 });
 
     expect(res).toMatchObject({
       success: true,
@@ -298,18 +301,20 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
     });
 
     extractOaPdfInMemoryMock.mockRejectedValue(
-      new Error("Could not retrieve Open Access PDF (HTTP 403)."),
+      Object.assign(new Error("Could not retrieve Open Access PDF (HTTP 403)."), {
+        name: "OaFetchError",
+        permanent: true,
+      }),
     );
 
     const res = await runSynthSeoEnrichment({ limit: 2 });
 
-    // 8 candidates available, 4 attempts allowed: the old ceiling of 15 let a
-    // single run parse 15 publisher PDFs back-to-back inside `node server.js`.
-    expect(extractOaPdfInMemoryMock).toHaveBeenCalledTimes(4);
+    // The candidate walk is now strictly tied to the passed limit.
+    expect(extractOaPdfInMemoryMock).toHaveBeenCalledTimes(2);
     expect(res).toMatchObject({
       success: true,
       processed: 0,
-      pdfFailed: 4,
+      pdfFailed: 2,
       skippedReason: "all_oa_pdfs_failed",
     });
   });
@@ -504,7 +509,10 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
       compiledOpenAlexUrl: "https://api.openalex.org/works",
     });
     extractOaPdfInMemoryMock.mockRejectedValue(
-      new Error("Could not retrieve Open Access PDF (HTTP 403)."),
+      Object.assign(new Error("Could not retrieve Open Access PDF (HTTP 403)."), {
+        name: "OaFetchError",
+        permanent: true,
+      }),
     );
 
     await runSynthSeoEnrichment({ limit: 1 });
@@ -512,14 +520,14 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
     expect(workUpdateManyMock).toHaveBeenCalledWith({
       where: { openAlexId: "W-DEAD" },
       data: expect.objectContaining({
-        enrichAttempts: { increment: 1 },
+        enrichAttempts: { increment: 3 },
         lastEnrichError: expect.stringContaining("403"),
       }),
     });
     expect(workCreateMock).toHaveBeenCalledWith({
       data: expect.objectContaining({
         openAlexId: "W-DEAD",
-        enrichAttempts: 1,
+        enrichAttempts: 3,
       }),
     });
   });

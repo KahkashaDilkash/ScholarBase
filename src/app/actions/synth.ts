@@ -24,6 +24,8 @@ import {
 } from "@/lib/synth/constants";
 import { deduplicateRecords, normalizeDoi, normalizeTitleKey } from "@/lib/synth/parsers";
 import { computePrisma2020Counts } from "@/lib/synth/prisma";
+import { matchJournalTiersForBatch } from "@/lib/synth/journal-tiers";
+import { normalizeIssn } from "@/lib/journal-identifiers";
 import type { PaperCandidate } from "@/lib/synth/types";
 
 type ActionResult<T = unknown> =
@@ -338,6 +340,13 @@ export async function importPapersToProjectAction(
     { dois: existingDois, titleKeys: existingTitles },
   );
 
+  // Journal-quality badges are reputation-sensitive. Resolve them from the
+  // canonical Journal catalog on the server; never persist tier fields sent by
+  // an untrusted browser client.
+  const journalLookup = await matchJournalTiersForBatch({
+    issns: dedup.unique.map((item) => item.journalIssn),
+  });
+
   const importedCount = await prisma.$transaction(async (tx) => {
     const oaIds = dedup.unique
       .map((i) => i.openAlexId)
@@ -379,6 +388,11 @@ export async function importPapersToProjectAction(
         continue;
       }
 
+      const journalTier = (() => {
+        const issn = normalizeIssn(item.journalIssn);
+        return issn ? journalLookup.byIssn[issn] ?? null : null;
+      })();
+
       const newId = `lw_${randomBytes(12).toString("hex")}`;
       toCreate.push({
         id: newId,
@@ -390,11 +404,11 @@ export async function importPapersToProjectAction(
         abstract: item.abstract ?? null,
         journalName: item.journalName ?? null,
         journalIssn: item.journalIssn ?? null,
-        journalId: item.journalTier?.journalId ?? null,
-        abdcSnapshot: item.journalTier?.abdcRanking ?? null,
-        scopusSnapshot: item.journalTier?.scopusQuartile ?? null,
-        wosSnapshot: item.journalTier?.wosIndex ?? null,
-        jcrIfSnapshot: item.journalTier?.jcrImpactFactor ?? null,
+        journalId: journalTier?.journalId ?? null,
+        abdcSnapshot: journalTier?.abdcRanking ?? null,
+        scopusSnapshot: journalTier?.scopusQuartile ?? null,
+        wosSnapshot: journalTier?.wosIndex ?? null,
+        jcrIfSnapshot: journalTier?.jcrImpactFactor ?? null,
         oaPdfUrl: item.oaPdfUrl ?? null,
         landingUrl: item.landingUrl ?? null,
         citationCount: item.citationCount,
@@ -550,7 +564,9 @@ export async function submitScreeningDecisionAction(
     let nextStage: ReviewStage = stage;
     let nextStatus: ScreeningStatus = decision;
     let nextReason: string | null =
-      decision === "EXCLUDED" ? reasonTag || paper.exclusionReason : null;
+      decision === "EXCLUDED"
+        ? reasonTag || paper.exclusionReason || "Unspecified reason"
+        : null;
 
     const multiReviewerMode =
       project.isBlindScreening && project._count.collaborators > 0;
@@ -568,7 +584,7 @@ export async function submitScreeningDecisionAction(
           nextStatus = consensus;
           nextReason =
             consensus === "EXCLUDED"
-              ? stageDecisions.find((d) => d.reasonTag)?.reasonTag ?? null
+              ? stageDecisions.find((d) => d.reasonTag)?.reasonTag ?? "Unspecified reason"
               : null;
         }
       }

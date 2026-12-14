@@ -119,7 +119,13 @@ export function ExtractionMatrixTab({
         cells?: Array<{ value?: string }>;
       };
       if (!res.ok) {
-        toast(data.error || "Extraction failed.", "error");
+        toast(
+          data.error ||
+            (res.status >= 500
+              ? "The extraction service is temporarily unavailable. Please retry in a moment."
+              : "Extraction failed."),
+          "error",
+        );
         return;
       }
       if (!Array.isArray(data.cells) || data.cells.length === 0) {
@@ -275,6 +281,8 @@ export function ExtractionMatrixTab({
     cancelBatchRef.current = false;
     setBatchProgress({ current: 0, total: pending.length });
     let succeeded = 0;
+    let failed = 0;
+    let firstError: string | null = null;
 
     for (let i = 0; i < pending.length; i++) {
       if (cancelBatchRef.current) break;
@@ -307,7 +315,11 @@ export function ExtractionMatrixTab({
         }
       }
 
-      if (!sourceText.trim()) continue;
+      if (!sourceText.trim()) {
+        failed++;
+        firstError ??= "No readable OA PDF or abstract text was available.";
+        continue;
+      }
 
       const extRes = await fetch("/api/synth/extract", {
         method: "POST",
@@ -322,8 +334,16 @@ export function ExtractionMatrixTab({
       });
       if (!extRes.ok) {
         const err = (await extRes.json().catch(() => ({}))) as { error?: string };
-        toast(err.error || "Batch extraction paused on error.", "error");
-        break;
+        failed++;
+        firstError ??=
+          err.error ||
+          (extRes.status >= 500
+            ? "The extraction service is temporarily unavailable."
+            : "Batch extraction failed for one paper.");
+        // A quota/rate-limit response applies to the remaining requests too;
+        // stop there, but keep successful extractions and report the cause.
+        if (extRes.status === 429) break;
+        continue;
       }
       succeeded++;
     }
@@ -331,8 +351,15 @@ export function ExtractionMatrixTab({
     setExtracting(null);
     setBatchProgress(null);
     if (succeeded > 0) {
-      toast(`Extracted ${succeeded} studies into your matrix.`, "success");
+      toast(
+        failed > 0
+          ? `Extracted ${succeeded} studies; ${failed} failed. ${firstError ?? "Check the individual paper source."}`
+          : `Extracted ${succeeded} studies into your matrix.`,
+        failed > 0 ? "error" : "success",
+      );
       await onUpdated();
+    } else if (failed > 0) {
+      toast(firstError ?? "Batch extraction failed.", "error");
     }
   };
 

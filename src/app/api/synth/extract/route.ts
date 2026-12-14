@@ -11,11 +11,13 @@ import {
   MAX_SYNTH_GEMINI_KEY,
   MAX_SYNTH_PAPER_TEXT,
 } from "@/lib/synth/constants";
+import { releaseSharedExtraction, reserveSharedExtraction } from "@/lib/synth/usage";
 import {
   extractGroundedMatrixCells,
   getUtcDateKey,
   resolveGeminiApiKey,
 } from "@/lib/synth/extractor";
+import { isRetryableAiError, pickAiApiKey } from "@/lib/ai-keys";
 import {
   hasRankedJournalQuality,
   mergeStructuredSummaries,
@@ -23,6 +25,7 @@ import {
 import { createClient } from "@/utils/supabase/server";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const extractRequestSchema = z.object({
   projectId: z.string().trim().min(1),
@@ -95,11 +98,6 @@ export async function POST(request: Request) {
   }
 
   const dateKey = getUtcDateKey();
-  const existingUsage = await prisma.synthUsage.findUnique({
-    where: { userId_dateKey: { userId: user.id, dateKey } },
-    select: { extractionsCount: true },
-  });
-
   const [reviewPaper, columns] = await Promise.all([
     prisma.reviewPaper.findFirst({
       where: { id: reviewPaperId, projectId },
@@ -136,8 +134,22 @@ export async function POST(request: Request) {
     );
   }
 
+  const hasSharedReservation = !apiKeyInfo.isByok;
+  if (hasSharedReservation) {
+    const reserved = await reserveSharedExtraction({
+      userId: user.id,
+      dateKey,
+    });
+    if (!reserved) {
+      return NextResponse.json(
+        { error: "Daily shared AI extraction limit reached. Use BYOK or try again tomorrow." },
+        { status: 429 },
+      );
+    }
+  }
+
   try {
-    const extracted = await extractGroundedMatrixCells({
+    const extractionInput = {
       title: reviewPaper.work.title,
       sourceText,
       sourceBasis,
@@ -147,8 +159,31 @@ export async function POST(request: Request) {
         promptInstruction: c.promptInstruction,
         dataType: c.dataType,
       })),
-      apiKey: apiKeyInfo.apiKey,
-    });
+    } as const;
+
+    let provider: "gemini" | "groq" = "gemini";
+    let extracted;
+    try {
+      extracted = await extractGroundedMatrixCells({
+        ...extractionInput,
+        apiKey: apiKeyInfo.apiKey,
+        provider,
+      });
+    } catch (geminiError) {
+      // A BYOK key must never fall through to ScholarBase's provider pool.
+      // Shared-key requests may use Groq when Gemini is temporarily unavailable.
+      const groqKey =
+        !apiKeyInfo.isByok && isRetryableAiError(geminiError)
+          ? pickAiApiKey("groq")
+          : null;
+      if (!groqKey) throw geminiError;
+      provider = "groq";
+      extracted = await extractGroundedMatrixCells({
+        ...extractionInput,
+        apiKey: groqKey,
+        provider,
+      });
+    }
 
     const columnByKey = new Map(columns.map((c) => [c.key, c.id]));
     const summarySnapshot = extracted.reduce<
@@ -162,7 +197,7 @@ export async function POST(request: Request) {
       return acc;
     }, {});
 
-    const updatedUsage = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       for (const cell of extracted) {
         const columnId = columnByKey.get(cell.columnKey);
         if (!columnId) continue;
@@ -228,32 +263,31 @@ export async function POST(request: Request) {
         },
       });
 
-      if (!apiKeyInfo.isByok) {
-        return tx.synthUsage.upsert({
-          where: { userId_dateKey: { userId: user.id, dateKey } },
-          create: { userId: user.id, dateKey, extractionsCount: 1 },
-          update: { extractionsCount: { increment: 1 } },
-          select: { extractionsCount: true, synthesesCount: true },
-        });
-      }
-      return existingUsage ?? { extractionsCount: 0, synthesesCount: 0 };
     });
 
-    const savedCells = await prisma.extractionCell.findMany({
-      where: { reviewPaperId },
-    });
+    const [savedCells, usage] = await Promise.all([
+      prisma.extractionCell.findMany({ where: { reviewPaperId } }),
+      prisma.synthUsage.findUnique({
+        where: { userId_dateKey: { userId: user.id, dateKey } },
+        select: { extractionsCount: true },
+      }),
+    ]);
 
     return NextResponse.json(
       {
         cells: savedCells,
         usage: {
-          used: updatedUsage?.extractionsCount ?? 0,
+          used: usage?.extractionsCount ?? 0,
           isByok: apiKeyInfo.isByok,
+          provider,
         },
       },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (err) {
+    if (hasSharedReservation) {
+      await releaseSharedExtraction({ userId: user.id, dateKey }).catch(() => {});
+    }
     const message =
       err instanceof Error ? err.message : "Extraction failed.";
     return NextResponse.json({ error: message }, { status: 502 });

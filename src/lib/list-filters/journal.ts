@@ -77,16 +77,21 @@ export const JOURNAL_FILTER_SPEC = [
   },
   {
     key: "oa",
-    label: "Open access",
+    label: "Journal open access",
     column: "openAccess",
     options: [
       {
         value: "OPEN",
         label: "Open access",
+        description: "Journal-level licence status; does not guarantee a downloadable PDF.",
         matches: ["GOLD", "HYBRID", "DIAMOND"],
       },
-      { value: "DIAMOND", label: "Diamond" },
-      { value: "CLOSED", label: "Closed" },
+      {
+        value: "DIAMOND",
+        label: "Diamond",
+        description: "Open access without author charges, where catalogued.",
+      },
+      { value: "CLOSED", label: "Closed", description: "Journal is not catalogued as open access." },
     ],
   },
 ] as const satisfies FilterSpec;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -51,6 +51,27 @@ export function SynthWorkspace({
   const [tab, setTab] = useState<WorkspaceTab>(
     initialProject.papers.length > 0 ? "screen" : "search",
   );
+  const tabStorageKey = `scholarsynth_workspace_tab_${initialProject.id}`;
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(tabStorageKey);
+      if (saved === "search" || saved === "screen" || saved === "matrix" || saved === "prisma") {
+        setTab(saved);
+      }
+    } catch {
+      // localStorage may be unavailable; the server-safe default remains valid.
+    }
+  }, [tabStorageKey]);
+
+  const selectTab = (nextTab: WorkspaceTab) => {
+    setTab(nextTab);
+    try {
+      window.localStorage.setItem(tabStorageKey, nextTab);
+    } catch {
+      // Keep navigation functional when storage is unavailable.
+    }
+  };
   const [showSettings, setShowSettings] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletingProject, setDeletingProject] = useState(false);
@@ -220,7 +241,7 @@ export function SynthWorkspace({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id)}
+                onClick={() => selectTab(t.id)}
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
                   tab === t.id
                     ? "bg-slate-900 text-white shadow-sm dark:bg-sky-600"
@@ -245,6 +266,14 @@ export function SynthWorkspace({
         <SearchImportTab
           projectId={project.id}
           framework={project.framework}
+          existingWorkKeys={{
+            openAlexIds: project.papers
+              .map((paper) => paper.work.openAlexId)
+              .filter((id): id is string => Boolean(id)),
+            dois: project.papers
+              .map((paper) => paper.work.doi)
+              .filter((doi): doi is string => Boolean(doi)),
+          }}
           initialBlocks={
             Array.isArray(project.picoBlocks)
               ? (project.picoBlocks as ConceptBlock[])
@@ -253,7 +282,7 @@ export function SynthWorkspace({
           searchLogs={project.searchLogs}
           onImported={async () => {
             await refresh();
-            setTab("screen");
+            selectTab("screen");
           }}
         />
       </div>

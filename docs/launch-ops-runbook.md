@@ -138,8 +138,9 @@ What the code now does about it:
 - `src/lib/background-jobs.ts` allows only one CPU-heavy job at a time
   (`enrich-synth-papers`, `embed-content`). A second run gets `409` with the
   name of the job holding the queue; the next tick picks the work up again.
-- The enrichment PDF walk stops after max(4, `limit`) attempts **or** 45 s
-  (`MAX_PDF_FETCH_ATTEMPTS`, `PDF_WALK_BUDGET_MS` in
+- The enrichment PDF walk stops after exactly the clamped `limit` candidate
+  papers **or** 45 s
+  (`PDF_WALK_BUDGET_MS` in
   `src/lib/synth/seo-enrichment.ts`). The 45 s budget is passed into each fetch
   as a hard deadline and every redirect hop has its own 10 s request timeout
   (`OA_REQUEST_TIMEOUT_MS`, `OA_TOTAL_TIMEOUT_MS` in

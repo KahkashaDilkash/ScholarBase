@@ -411,13 +411,20 @@ html[data-theme="dark"] {
   .sb-select-trigger:disabled { cursor: not-allowed; opacity: 0.6; }
   .sb-select-chevron { color: var(--muted); line-height: 1; }
   .sb-select-menu {
-    @apply absolute right-0 mt-1 max-h-48 w-full min-w-full overflow-y-auto rounded-xl border p-1 shadow-xl;
+    @apply absolute right-0 mt-1 max-h-48 overflow-y-auto rounded-xl border p-1 shadow-xl;
+    /* Do not inherit a narrow toolbar trigger width. Menus need enough room
+       for their options while remaining inside the viewport. */
+    width: max-content;
+    min-width: max(12rem, 100%);
+    max-width: min(24rem, calc(100vw - 1rem));
     z-index: var(--z-index-menu);
     background: var(--surface-strong);
     border-color: var(--border-strong);
   }
   .sb-select-option {
     @apply block w-full rounded-lg px-2 py-2 text-left text-sm transition;
+    white-space: normal;
+    overflow-wrap: anywhere;
     color: var(--foreground);
   }
   .sb-select-option:hover,

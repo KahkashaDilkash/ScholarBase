@@ -11,6 +11,7 @@ import {
   aiApiKeys,
   callWithAiKeyRotation,
   isQuotaError,
+  isRetryableAiError,
   pickAiApiKey,
   resetAiKeyRotation,
 } from "@/lib/ai-keys";
@@ -136,5 +137,12 @@ describe("ai-keys", () => {
     expect(isQuotaError(new Error("You exceeded your current quota"))).toBe(true);
     expect(isQuotaError(new Error("Gemini returned an empty payload."))).toBe(false);
     expect(isQuotaError(new Error("fetch failed"))).toBe(false);
+  });
+
+  it("classifies transient provider failures without treating model errors as retryable", () => {
+    expect(isRetryableAiError(new Error("Gemini request failed (503)"))).toBe(true);
+    expect(isRetryableAiError(new Error("fetch failed"))).toBe(true);
+    expect(isRetryableAiError(new Error("AI model returned invalid JSON."))).toBe(false);
+    expect(isRetryableAiError(new Error("API key is invalid (401)"))).toBe(false);
   });
 });

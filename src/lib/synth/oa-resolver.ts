@@ -17,6 +17,20 @@ const OA_REQUEST_TIMEOUT_MS = 10_000;
 const OA_TOTAL_TIMEOUT_MS = 25_000;
 const MAX_REDIRECT_HOPS = 3;
 
+export class OaFetchError extends Error {
+  readonly permanent: boolean;
+
+  constructor(message: string, options?: { permanent?: boolean; cause?: unknown }) {
+    super(message, options?.cause === undefined ? undefined : { cause: options.cause });
+    this.name = "OaFetchError";
+    this.permanent = options?.permanent ?? false;
+  }
+}
+
+export function isPermanentOaFailure(error: unknown): boolean {
+  return error instanceof OaFetchError && error.permanent;
+}
+
 export function isPrivateOrBlockedHost(hostOrIp: string): boolean {
   const lower = hostOrIp.toLowerCase().replace(/^\[|\]$/g, "");
   if (
@@ -62,14 +76,14 @@ export function isPrivateOrBlockedHost(hostOrIp: string): boolean {
 export function assertSafeOaUrl(rawUrl: string): URL {
   const validated = validateExternalUrl(rawUrl, "Open Access PDF URL", 1024);
   if (!validated) {
-    throw new Error("Open Access PDF URL is required.");
+    throw new OaFetchError("Open Access PDF URL is required.", { permanent: true });
   }
   const url = new URL(validated);
   if (isPrivateOrBlockedHost(url.hostname)) {
-    throw new Error("Blocked non-public host.");
+    throw new OaFetchError("Blocked non-public host.", { permanent: true });
   }
   if (url.port && url.port !== "80" && url.port !== "443") {
-    throw new Error("Blocked non-standard port.");
+    throw new OaFetchError("Blocked non-standard port.", { permanent: true });
   }
   return url;
 }
@@ -88,15 +102,17 @@ export async function assertSafeOaUrlWithDns(rawUrl: string): Promise<URL> {
   try {
     resolved = await lookup(url.hostname, { all: true });
   } catch {
-    throw new Error("Could not resolve Open Access host.");
+    throw new OaFetchError("Could not resolve Open Access host.");
   }
 
   if (resolved.length === 0) {
-    throw new Error("Open Access host resolved to no addresses.");
+    throw new OaFetchError("Open Access host resolved to no addresses.");
   }
   for (const record of resolved) {
     if (isPrivateOrBlockedHost(record.address)) {
-      throw new Error("Blocked Open Access host resolving to private address.");
+      throw new OaFetchError("Blocked Open Access host resolving to private address.", {
+        permanent: true,
+      });
     }
   }
 
@@ -131,7 +147,7 @@ export async function extractOaPdfInMemory(
   for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
     const remainingMs = deadlineAt - Date.now();
     if (remainingMs <= 0) {
-      throw new Error("Open Access PDF fetch exceeded the time budget.");
+      throw new OaFetchError("Open Access PDF fetch exceeded the time budget.");
     }
 
     try {
@@ -151,7 +167,7 @@ export async function extractOaPdfInMemory(
         err instanceof Error &&
         (err.name === "TimeoutError" || err.name === "AbortError")
       ) {
-        throw new Error("Open Access PDF fetch timed out.");
+        throw new OaFetchError("Open Access PDF fetch timed out.");
       }
       throw err;
     }
@@ -159,7 +175,9 @@ export async function extractOaPdfInMemory(
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
       if (!location) {
-        throw new Error("Open Access redirect missing Location header.");
+        throw new OaFetchError("Open Access redirect missing Location header.", {
+          permanent: true,
+        });
       }
       const nextAbsolute = new URL(location, currentUrl).toString();
       currentUrl = await assertSafeOaUrlWithDns(nextAbsolute);
@@ -169,36 +187,51 @@ export async function extractOaPdfInMemory(
   }
 
   if (!response) {
-    throw new Error("Failed to fetch Open Access PDF.");
+    throw new OaFetchError("Failed to fetch Open Access PDF.");
   }
   if (response.status >= 300 && response.status < 400) {
-    throw new Error("Too many redirects from Open Access publisher link.");
+    throw new OaFetchError("Too many redirects from Open Access publisher link.", {
+      permanent: true,
+    });
   }
   if (!response.ok) {
-    throw new Error(`Could not retrieve Open Access PDF (HTTP ${response.status}).`);
+    throw new OaFetchError(
+      `Could not retrieve Open Access PDF (HTTP ${response.status}).`,
+      {
+        permanent:
+          response.status === 403 ||
+          response.status === 404 ||
+          response.status === 405 ||
+          response.status === 410,
+      },
+    );
   }
 
   const contentLength = Number(response.headers.get("content-length") ?? "0");
   if (Number.isFinite(contentLength) && contentLength > MAX_OA_PDF_BYTES) {
-    throw new Error("Open Access PDF exceeds the 15 MB memory safety limit.");
+    throw new OaFetchError("Open Access PDF exceeds the 15 MB memory safety limit.", {
+      permanent: true,
+    });
   }
 
   const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
   // Reject before reading the body: a landing page is worth 0 bytes of download.
   if (contentType.includes("text/html")) {
-    throw new Error(
+    throw new OaFetchError(
       "The publisher link returned an HTML landing page instead of a direct PDF. Drop your local PDF directly instead.",
+      { permanent: true },
     );
   }
   if (contentType.startsWith("text/") || contentType.includes("json")) {
-    throw new Error(
+    throw new OaFetchError(
       "The publisher link returned a web page instead of a direct PDF. Drop your local PDF directly instead.",
+      { permanent: true },
     );
   }
 
   const reader = response.body?.getReader();
   if (!reader) {
-    throw new Error("Empty response stream from Open Access link.");
+    throw new OaFetchError("Empty response stream from Open Access link.");
   }
 
   const chunks: Uint8Array[] = [];
@@ -212,7 +245,9 @@ export async function extractOaPdfInMemory(
         totalBytes += value.byteLength;
         if (totalBytes > MAX_OA_PDF_BYTES) {
           await reader.cancel().catch(() => {});
-          throw new Error("Open Access PDF exceeds the 15 MB memory safety limit.");
+          throw new OaFetchError("Open Access PDF exceeds the 15 MB memory safety limit.", {
+            permanent: true,
+          });
         }
         chunks.push(value);
       }
@@ -222,7 +257,7 @@ export async function extractOaPdfInMemory(
       err instanceof Error &&
       (err.name === "TimeoutError" || err.name === "AbortError")
     ) {
-      throw new Error("Open Access PDF download timed out.");
+      throw new OaFetchError("Open Access PDF download timed out.");
     }
     throw err;
   }
@@ -237,8 +272,9 @@ export async function extractOaPdfInMemory(
   // Verify PDF magic header (%PDF-) before invoking PDF.js parser
   const header = new TextDecoder().decode(merged.subarray(0, 5));
   if (header !== "%PDF-") {
-    throw new Error(
+    throw new OaFetchError(
       "Downloaded Open Access file is not a valid PDF. Drop your local PDF directly instead.",
+      { permanent: true },
     );
   }
 
@@ -248,7 +284,10 @@ export async function extractOaPdfInMemory(
   const rawText = typeof extracted.text === "string" ? extracted.text : "";
 
   if (!rawText.trim()) {
-    throw new Error("No extractable text found in Open Access PDF (may be scanned images).");
+    throw new OaFetchError(
+      "No extractable text found in Open Access PDF (may be scanned images).",
+      { permanent: true },
+    );
   }
 
   const { cleanedText, strippedReferences } = chunkAcademicSections(rawText);

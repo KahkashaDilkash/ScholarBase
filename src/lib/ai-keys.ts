@@ -107,6 +107,17 @@ export function isQuotaError(error: unknown): boolean {
   );
 }
 
+/** Only failures that another provider can plausibly recover from. */
+export function isRetryableAiError(error: unknown): boolean {
+  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    isQuotaError(error) ||
+    /(?:\b5\d{2}\b|timeout|timed out|fetch failed|network|econnreset|unavailable|overloaded)/i.test(
+      message,
+    )
+  );
+}
+
 /**
  * Run `attempt` with `key`, retrying on the other configured keys of the same
  * provider when it fails with a quota/rate-limit error.

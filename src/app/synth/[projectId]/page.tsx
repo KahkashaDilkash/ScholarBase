@@ -31,12 +31,12 @@ export default async function SynthProjectPage({
   }
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-3 py-5 sm:px-6 sm:py-7">
+    <div className="mx-auto w-full max-w-7xl px-3 py-5 sm:px-6 sm:py-7">
       <SynthWorkspace
         initialProject={workspace.project as unknown as WorkspaceProjectDTO}
         currentUserId={user.id}
         initialRole={workspace.role}
       />
-    </main>
+    </div>
   );
 }

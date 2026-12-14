@@ -215,7 +215,7 @@ export function SynthDashboard({
                 className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300 sm:text-sm"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
-                AI Extractions Today: {dailyUsage} · Unlimited
+                AI Extractions Today: {dailyUsage}/15 · BYOK unlimited
                 {hasByok && (
                   <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-xs leading-none text-white">
                     BYOK Active

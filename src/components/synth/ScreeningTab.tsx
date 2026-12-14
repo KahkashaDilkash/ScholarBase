@@ -271,11 +271,17 @@ export function ScreeningTab({
         setCustomReason("");
         setNoteDraft("");
         await onUpdated();
+        // MAYBE remains in the active queue by design, so move forward after
+        // recording it. Include/Exclude remove or advance the current record
+        // through the queue update and must keep the same index.
+        if (decision === "MAYBE") {
+          setActiveIndex((index) => Math.min(queue.length - 1, index + 1));
+        }
       } finally {
         setSubmitting(false);
       }
     },
-    [currentPaper, submitting, project.id, noteDraft, toast, onUpdated],
+    [currentPaper, submitting, project.id, noteDraft, toast, onUpdated, queue.length],
   );
 
   const undoLastDecision = useCallback(async () => {

@@ -170,7 +170,7 @@ export function Select({
         onKeyDown={onTriggerKeyDown}
       >
         <span
-          className={`w-0 min-w-0 flex-1 truncate ${
+          className={`min-w-0 flex-1 truncate ${
             !selectedOption?.value ? "text-slate-400" : ""
           }`.trim()}
         >

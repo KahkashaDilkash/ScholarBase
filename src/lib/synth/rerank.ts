@@ -125,11 +125,11 @@ export async function rerankProjectQueue(params: {
     return { scores: {}, positiveSeeds: 0, negativeSeeds: 0, newlyEmbedded: 0 };
   }
 
+  // Only resolved included studies are positive labels. A paper entering the
+  // full-text queue has passed title/abstract screening, but it is not yet an
+  // included study and must not train the relevance model as one.
   const includedPapers = project.papers.filter(
-    (p) =>
-      p.finalStatus === "INCLUDED" ||
-      p.stage === "FULL_TEXT" ||
-      p.stage === "INCLUDED",
+    (p) => p.finalStatus === "INCLUDED" && p.stage === "INCLUDED",
   );
   const excludedPapers = project.papers.filter((p) => p.finalStatus === "EXCLUDED");
   const pendingPapers = project.papers.filter(

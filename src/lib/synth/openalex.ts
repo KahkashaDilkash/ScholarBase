@@ -206,7 +206,9 @@ export async function searchOpenAlexPapers(
     filterClauses.push(`to_publication_date:${filters.yearTo}-12-31`);
   }
   if (filters.openAccessOnly) {
-    filterClauses.push("is_oa:true");
+    // The UI label means an OA work that OpenAlex reports with retrievable
+    // full text, not merely an OA journal or an OA landing page.
+    filterClauses.push("is_oa:true", "has_fulltext:true");
   }
   if (filters.hasFulltext) {
     filterClauses.push("has_fulltext:true");

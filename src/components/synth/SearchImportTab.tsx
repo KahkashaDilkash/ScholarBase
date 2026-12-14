@@ -15,6 +15,7 @@ import {
 import { importPapersToProjectAction } from "@/app/actions/synth";
 import { ListFilterBar } from "@/components/ui/filters/ListFilterBar";
 import { useToast } from "@/components/ui/Toast";
+import { useFormDraft } from "@/hooks/useFormDraft";
 import { JOURNAL_FILTER_SPEC } from "@/lib/list-filters/journal";
 import type { FilterValues } from "@/lib/list-filters/types";
 import { compileAllDatabaseQueries } from "@/lib/synth/boolean";
@@ -36,17 +37,28 @@ import type {
 import { JournalTierBadges } from "./JournalTierBadges";
 import type { WorkspaceSearchLogDTO } from "./workspaceTypes";
 
+interface SearchDraft extends Record<string, unknown> {
+  blocks: ConceptBlock[];
+  rawQuery: string;
+  journalFilters: FilterValues;
+  yearFrom: string;
+  yearTo: string;
+  openAccessOnly: boolean;
+}
+
 export function SearchImportTab({
   projectId,
   framework,
   initialBlocks,
   searchLogs,
+  existingWorkKeys,
   onImported,
 }: {
   projectId: string;
   framework: string;
   initialBlocks: ConceptBlock[] | null;
   searchLogs: WorkspaceSearchLogDTO[];
+  existingWorkKeys: { openAlexIds: string[]; dois: string[] };
   onImported: () => Promise<void>;
 }) {
   const { toast } = useToast();
@@ -54,21 +66,28 @@ export function SearchImportTab({
     ? framework
     : "PICO") as SynthFramework;
 
-  const [blocks, setBlocks] = useState<ConceptBlock[]>(
-    initialBlocks && initialBlocks.length > 0
-      ? initialBlocks
-      : FRAMEWORK_ROLES[fw].map((role, idx) => ({
-          id: `blk-${idx}`,
-          role,
-          terms: [],
-        })),
+  const defaultBlocks = useMemo(
+    () =>
+      initialBlocks && initialBlocks.length > 0
+        ? initialBlocks
+        : FRAMEWORK_ROLES[fw].map((role, idx) => ({
+            id: `blk-${idx}`,
+            role,
+            terms: [],
+          })),
+    [fw, initialBlocks],
   );
+  const draftKey = `scholarsynth_search_draft_${projectId}`;
+  const [draft, updateDraft] = useFormDraft<SearchDraft>(draftKey, {
+    blocks: defaultBlocks,
+    rawQuery: "",
+    journalFilters: {},
+    yearFrom: "2018",
+    yearTo: "2026",
+    openAccessOnly: false,
+  });
+  const { blocks, rawQuery, journalFilters, yearFrom, yearTo, openAccessOnly } = draft;
   const [termDrafts, setTermDrafts] = useState<Record<string, string>>({});
-  const [rawQuery, setRawQuery] = useState("");
-  const [journalFilters, setJournalFilters] = useState<FilterValues>({});
-  const [yearFrom, setYearFrom] = useState("2018");
-  const [yearTo, setYearTo] = useState("2026");
-  const [openAccessOnly, setOpenAccessOnly] = useState(false);
 
   const [searching, setSearching] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -77,19 +96,37 @@ export function SearchImportTab({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [activeDbView, setActiveDbView] = useState<SearchDatabaseTarget>("OPENALEX");
 
+  const existingOpenAlexIds = useMemo(
+    () => new Set(existingWorkKeys.openAlexIds),
+    [existingWorkKeys.openAlexIds],
+  );
+  const existingDois = useMemo(
+    () => new Set(existingWorkKeys.dois.map((doi) => doi.toLowerCase())),
+    [existingWorkKeys.dois],
+  );
+  const newResultIds = useMemo(
+    () =>
+      results
+        .filter(
+          (result) =>
+            (!result.openAlexId || !existingOpenAlexIds.has(result.openAlexId)) &&
+            (!result.doi || !existingDois.has(result.doi.toLowerCase())),
+        )
+        .map((result) => result.tempId),
+    [results, existingDois, existingOpenAlexIds],
+  );
+
   const compiledAll = useMemo(() => compileAllDatabaseQueries(blocks), [blocks]);
   const effectiveQuery = rawQuery.trim() || compiledAll.OPENALEX;
 
   const addTerm = (blockId: string) => {
     const val = (termDrafts[blockId] ?? "").trim();
     if (!val) return;
-    setBlocks((prev) =>
-      prev.map((b) =>
+    updateDraft("blocks", blocks.map((b) =>
         b.id === blockId && !b.terms.includes(val)
           ? { ...b, terms: [...b.terms, val] }
           : b,
-      ),
-    );
+      ));
     setTermDrafts((prev) => ({ ...prev, [blockId]: "" }));
   };
 
@@ -127,7 +164,17 @@ export function SearchImportTab({
       const list = data.results ?? [];
       setResults(list);
       setTotalHits(data.totalOpenAlexHits ?? list.length);
-      setSelectedIds(new Set(list.map((r) => r.tempId)));
+      const newResults = list.filter(
+        (r) =>
+          (!r.openAlexId || !existingOpenAlexIds.has(r.openAlexId)) &&
+          (!r.doi || !existingDois.has(r.doi.toLowerCase())),
+      );
+      setSelectedIds(new Set(newResults.map((r) => r.tempId)));
+      if (list.length === 0) {
+        toast("No results found for these terms and filters.", "info");
+      } else if (newResults.length === 0) {
+        toast("All matching papers are already in this screening queue.", "info");
+      }
     } catch {
       toast("Network error running OpenAlex search.", "error");
     } finally {
@@ -331,8 +378,9 @@ export function SearchImportTab({
                     <button
                       type="button"
                       onClick={() =>
-                        setBlocks((prev) =>
-                          prev.map((b) =>
+                        updateDraft(
+                          "blocks",
+                          blocks.map((b) =>
                             b.id === block.id
                               ? { ...b, terms: b.terms.filter((x) => x !== t) }
                               : b,
@@ -386,7 +434,7 @@ export function SearchImportTab({
             <input
               type="text"
               value={rawQuery}
-              onChange={(e) => setRawQuery(e.target.value)}
+              onChange={(e) => updateDraft("rawQuery", e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !isComposing(e)) {
                   e.preventDefault();
@@ -419,9 +467,9 @@ export function SearchImportTab({
               spec={JOURNAL_FILTER_SPEC}
               values={journalFilters}
               onToggle={(key, value) =>
-                setJournalFilters((prev) => toggleSynthJournalFilter(prev, key, value))
+                updateDraft("journalFilters", toggleSynthJournalFilter(journalFilters, key, value))
               }
-              onClearAll={() => setJournalFilters({})}
+              onClearAll={() => updateDraft("journalFilters", {})}
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
@@ -430,7 +478,7 @@ export function SearchImportTab({
                 <input
                   type="number"
                   value={yearFrom}
-                  onChange={(e) => setYearFrom(e.target.value)}
+                  onChange={(e) => updateDraft("yearFrom", e.target.value)}
                   aria-label="From Year"
                   placeholder="From"
                   className="sb-input w-24! py-1.5! text-sm!"
@@ -439,7 +487,7 @@ export function SearchImportTab({
                 <input
                   type="number"
                   value={yearTo}
-                  onChange={(e) => setYearTo(e.target.value)}
+                  onChange={(e) => updateDraft("yearTo", e.target.value)}
                   aria-label="To Year"
                   placeholder="To"
                   className="sb-input w-24! py-1.5! text-sm!"
@@ -450,10 +498,10 @@ export function SearchImportTab({
                 <input
                   type="checkbox"
                   checked={openAccessOnly}
-                  onChange={(e) => setOpenAccessOnly(e.target.checked)}
+                  onChange={(e) => updateDraft("openAccessOnly", e.target.checked)}
                   className="h-4 w-4 rounded"
                 />
-                OA PDFs Only
+                OpenAlex OA with full text
               </label>
             </div>
           </div>
@@ -473,14 +521,16 @@ export function SearchImportTab({
                 type="button"
                 onClick={() =>
                   setSelectedIds(
-                    selectedIds.size === results.length
+                    newResultIds.length > 0 && selectedIds.size === newResultIds.length
                       ? new Set()
-                      : new Set(results.map((r) => r.tempId)),
+                      : new Set(newResultIds),
                   )
                 }
                 className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:text-sm"
               >
-                {selectedIds.size === results.length ? "Deselect All" : "Select All"}
+                {newResultIds.length > 0 && selectedIds.size === newResultIds.length
+                  ? "Deselect All"
+                  : "Select All"}
               </button>
               <button
                 type="button"
@@ -500,11 +550,15 @@ export function SearchImportTab({
 
           <div className="max-h-115 space-y-2.5 overflow-y-auto pr-1">
             {results.map((paper) => {
-              const checked = selectedIds.has(paper.tempId);
+              const alreadyImported =
+                (paper.openAlexId ? existingOpenAlexIds.has(paper.openAlexId) : false) ||
+                (paper.doi ? existingDois.has(paper.doi.toLowerCase()) : false);
+              const checked = alreadyImported || selectedIds.has(paper.tempId);
               return (
                 <div
                   key={paper.tempId}
                   onClick={() => {
+                    if (alreadyImported) return;
                     setSelectedIds((prev) => {
                       const next = new Set(prev);
                       if (next.has(paper.tempId)) next.delete(paper.tempId);
@@ -551,6 +605,11 @@ export function SearchImportTab({
                         {paper.citationCount}
                         {paper.oaPdfUrl ? " · Legal OA PDF" : ""}
                       </p>
+                      {alreadyImported && (
+                        <span className="inline-flex rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          Already in screening queue
+                        </span>
+                      )}
                       {paper.abstract && (
                         <p className="line-clamp-2 text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
                           {paper.abstract}

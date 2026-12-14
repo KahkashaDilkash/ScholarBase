@@ -5,7 +5,7 @@ import prisma from "@/lib/db";
 import { createSynthSlug } from "./access";
 import { EXTRACTION_PRESETS } from "./constants";
 import { extractGroundedMatrixCells, type ExtractionAiProvider } from "./extractor";
-import { extractOaPdfInMemory } from "./oa-resolver";
+import { extractOaPdfInMemory, isPermanentOaFailure } from "./oa-resolver";
 import { searchOpenAlexPapers } from "./openalex";
 import { hasRankedJournalQuality, mergeStructuredSummaries } from "./paper-seo";
 import type { ExtractedCellPayload, PaperCandidate } from "./types";
@@ -30,16 +30,6 @@ const LOCK_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_LIMIT = 2;
 const MAX_LIMIT = 10;
 const OPENALEX_POOL_SIZE = 50;
-/**
- * Floor for how many PDF candidates a run may attempt, even if it has not
- * filled `limit` yet. Each attempt is a download plus a CPU-bound PDF.js parse
- * inside the shared web process, so a long walk (this used to be 15) holds the
- * box for minutes and starves page requests. 4 keeps 2x headroom over the
- * default `limit` of 2. Above that, the caller's `limit` raises the attempt
- * allowance (up to MAX_LIMIT) so the cron parameter stays meaningful;
- * PDF_WALK_BUDGET_MS remains the hard wall-clock guard either way.
- */
-const MAX_PDF_FETCH_ATTEMPTS = 4;
 /**
  * Wall-clock ceiling for the PDF walk. It is now threaded into the fetch as a
  * hard deadline, so a single publisher link cannot overrun it.
@@ -68,6 +58,7 @@ export type SynthSeoEnrichResult =
 interface RetryEntry {
   candidate: PaperCandidate;
   attempts: number;
+  permanentUrls?: string[];
 }
 
 /** Every OA PDF location for a paper, best first and de-duplicated. */
@@ -86,7 +77,11 @@ function parseRetryEntry(raw: unknown): RetryEntry | null {
   try {
     const value: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
     if (!value || typeof value !== "object") return null;
-    const entry = value as { candidate?: PaperCandidate; attempts?: unknown };
+    const entry = value as {
+      candidate?: PaperCandidate;
+      attempts?: unknown;
+      permanentUrls?: unknown;
+    };
     if (!entry.candidate || typeof entry.candidate.title !== "string") {
       return null;
     }
@@ -94,7 +89,13 @@ function parseRetryEntry(raw: unknown): RetryEntry | null {
       typeof entry.attempts === "number" && Number.isFinite(entry.attempts)
         ? entry.attempts
         : 0;
-    return { candidate: entry.candidate, attempts };
+    return {
+      candidate: entry.candidate,
+      attempts,
+      permanentUrls: Array.isArray(entry.permanentUrls)
+        ? entry.permanentUrls.filter((url): url is string => typeof url === "string")
+        : undefined,
+    };
   } catch {
     return null;
   }
@@ -110,13 +111,14 @@ function parseRetryEntry(raw: unknown): RetryEntry | null {
 async function recordEnrichFailure(
   candidate: PaperCandidate,
   reason: string,
+  attemptsToAdd = 1,
 ): Promise<void> {
   if (!candidate.openAlexId) return;
 
   const lastEnrichError = reason.slice(0, ENRICH_ERROR_MAX_CHARS);
   const lastEnrichAt = new Date();
   const data = {
-    enrichAttempts: { increment: 1 },
+    enrichAttempts: { increment: attemptsToAdd },
     lastEnrichError,
     lastEnrichAt,
   };
@@ -157,7 +159,7 @@ async function recordEnrichFailure(
         citationCount: candidate.citationCount,
         referencedCount: candidate.referencedCount,
         referencedWorks: candidate.referencedWorks,
-        enrichAttempts: 1,
+        enrichAttempts: attemptsToAdd,
         lastEnrichError,
         lastEnrichAt,
       },
@@ -373,6 +375,7 @@ export async function runSynthSeoEnrichment(options?: {
     const queue: PaperCandidate[] = [];
     const seenKeys = new Set<string>();
     const attemptsById = new Map<string, number>();
+    const permanentUrlsById = new Map<string, Set<string>>();
     for (const candidate of unenriched) {
       const key = candidate.openAlexId ?? candidate.tempId;
       if (seenKeys.has(key)) continue;
@@ -382,6 +385,7 @@ export async function runSynthSeoEnrichment(options?: {
     for (const entry of retryEntries) {
       const key = entry.candidate.openAlexId ?? entry.candidate.tempId;
       attemptsById.set(key, entry.attempts);
+      permanentUrlsById.set(key, new Set(entry.permanentUrls ?? []));
       if (
         alreadyEnrichedSet.has(key) ||
         exhaustedSet.has(key) ||
@@ -408,7 +412,8 @@ export async function runSynthSeoEnrichment(options?: {
       };
     }
 
-    // Walk un-enriched candidates until `limit` readable OA PDFs are extracted
+    // Walk un-enriched candidates until `limit` candidate papers have been
+    // attempted or readable OA PDFs are extracted
     // in memory (so blocked 403/HTML links don't abort the run at 0). Each
     // candidate may expose several OA locations; try them in order before
     // declaring the paper lost. Bounded by both the attempt count and the
@@ -422,18 +427,25 @@ export async function runSynthSeoEnrichment(options?: {
     const walkStartedAt = Date.now();
     const walkDeadlineAt = walkStartedAt + PDF_WALK_BUDGET_MS;
     let budgetHit = false;
-    for (const candidate of queue.slice(
-      0,
-      Math.max(MAX_PDF_FETCH_ATTEMPTS, limit),
-    )) {
+    for (const candidate of queue.slice(0, limit)) {
       if (budgetHit) break;
       const pdfUrls = pdfUrlCandidates(candidate);
-      if (pdfUrls.length === 0) continue;
       const candidateKey = candidate.openAlexId ?? candidate.tempId;
+      const permanentUrls = permanentUrlsById.get(candidateKey) ?? new Set<string>();
+      const availableUrls = pdfUrls.filter((url) => !permanentUrls.has(url));
+      if (availableUrls.length === 0) {
+        if (pdfUrls.length > 0) {
+          pdfFailed++;
+          failedCandidates.push(candidate);
+          exhaustedKeys.add(candidateKey);
+          permanentUrlsById.set(candidateKey, permanentUrls);
+        }
+        continue;
+      }
       let extracted = false;
       let urlsTried = 0;
 
-      for (const pdfUrl of pdfUrls) {
+      for (const pdfUrl of availableUrls) {
         if (Date.now() > walkDeadlineAt) {
           console.warn(
             "[synth/seo-enrichment] PDF walk time budget reached; deferring the rest to the next run",
@@ -462,6 +474,7 @@ export async function runSynthSeoEnrichment(options?: {
           }
           const reason = err instanceof Error ? err.message : "unknown error";
           failureReasons.set(candidateKey, `${host}: ${reason}`);
+          if (isPermanentOaFailure(err)) permanentUrls.add(pdfUrl);
           console.warn("[synth/seo-enrichment] OA PDF skipped", { host, reason });
         }
       }
@@ -469,9 +482,13 @@ export async function runSynthSeoEnrichment(options?: {
       if (!extracted && urlsTried > 0) {
         pdfFailed++;
         failedCandidates.push(candidate);
-        // Only a paper whose every location was tried counts as a used retry;
-        // a run cut short by the time budget keeps its attempt for free.
-        if (urlsTried === pdfUrls.length) exhaustedKeys.add(candidateKey);
+        permanentUrlsById.set(candidateKey, permanentUrls);
+        // A permanent URL is never retried. A transient failure remains
+        // retryable, while exhausting all currently available URLs consumes
+        // one paper-level retry attempt.
+        if (urlsTried === availableUrls.length) {
+          exhaustedKeys.add(candidateKey);
+        }
       }
       if (readyPapers.length >= limit) break;
     }
@@ -483,11 +500,17 @@ export async function runSynthSeoEnrichment(options?: {
     );
     const requeue: RetryEntry[] = [];
     const requeuedKeys = new Set<string>();
+    const permanentlyExhausted = (key: string, candidate: PaperCandidate) => {
+      const urls = pdfUrlCandidates(candidate);
+      return urls.length > 0 &&
+        urls.every((url) => (permanentUrlsById.get(key) ?? new Set()).has(url));
+    };
     for (const entry of retryEntries) {
       const key = entry.candidate.openAlexId ?? entry.candidate.tempId;
       if (
         succeededKeys.has(key) ||
         exhaustedSet.has(key) ||
+        permanentlyExhausted(key, entry.candidate) ||
         requeuedKeys.has(key)
       ) {
         continue;
@@ -495,13 +518,18 @@ export async function runSynthSeoEnrichment(options?: {
       const attempts = exhaustedKeys.has(key) ? entry.attempts + 1 : entry.attempts;
       if (attempts > RETRY_MAX_ATTEMPTS) continue;
       requeuedKeys.add(key);
-      requeue.push({ candidate: entry.candidate, attempts });
+      requeue.push({
+        candidate: entry.candidate,
+        attempts,
+        permanentUrls: Array.from(permanentUrlsById.get(key) ?? []),
+      });
     }
     for (const candidate of failedCandidates) {
       const key = candidate.openAlexId ?? candidate.tempId;
       if (
         succeededKeys.has(key) ||
         exhaustedSet.has(key) ||
+        permanentlyExhausted(key, candidate) ||
         requeuedKeys.has(key)
       ) {
         continue;
@@ -511,7 +539,11 @@ export async function runSynthSeoEnrichment(options?: {
         : (attemptsById.get(key) ?? 0);
       if (attempts > RETRY_MAX_ATTEMPTS) continue;
       requeuedKeys.add(key);
-      requeue.push({ candidate, attempts });
+      requeue.push({
+        candidate,
+        attempts,
+        permanentUrls: Array.from(permanentUrlsById.get(key) ?? []),
+      });
     }
     if (requeue.length > 0) {
       await redis
@@ -533,6 +565,11 @@ export async function runSynthSeoEnrichment(options?: {
             candidate,
             failureReasons.get(candidate.openAlexId ?? candidate.tempId) ??
               "all_oa_pdfs_failed",
+            Array.from(
+              permanentUrlsById.get(candidate.openAlexId ?? candidate.tempId) ?? [],
+            ).length === pdfUrlCandidates(candidate).length
+              ? RETRY_MAX_ATTEMPTS
+              : 1,
           ),
         ),
       );
