@@ -71,6 +71,10 @@ model LiteratureWork {
   referencedWorks   String[]  @default([])
   isEnriched        Boolean   @default(false)
   isIndexable       Boolean   @default(false)
+  /** Failed enrichment attempts, so the crawl can skip dead OA locations. */
+  enrichAttempts    Int       @default(0)
+  lastEnrichError   String?
+  lastEnrichAt      DateTime?
   structuredSummary Json?
   enrichedAt        DateTime?
   createdAt         DateTime  @default(now())

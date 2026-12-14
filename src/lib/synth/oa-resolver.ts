@@ -5,7 +5,16 @@ import { validateExternalUrl } from "@/lib/external-url";
 import { chunkAcademicSections } from "./sections";
 
 const MAX_OA_PDF_BYTES = 15 * 1024 * 1024; // 15 MB strict memory cap
-const OA_FETCH_TIMEOUT_MS = 20_000;
+/**
+ * Dead publisher links are the dominant cost of the enrichment walk, and they
+ * fail in the connect/TTFB phase (403, HTML landing page, DNS black hole). The
+ * old single 20 s ceiling per redirect hop let one bad URL hold the shared web
+ * process for up to 80 s, so a run's 45 s PDF budget could be spent by a single
+ * link. 10 s is still generous for a 15 MB transfer and fails 2x sooner.
+ */
+const OA_REQUEST_TIMEOUT_MS = 10_000;
+/** Hard ceiling for one OA location, all redirect hops included. */
+const OA_TOTAL_TIMEOUT_MS = 25_000;
 const MAX_REDIRECT_HOPS = 3;
 
 export function isPrivateOrBlockedHost(hostOrIp: string): boolean {
@@ -98,26 +107,54 @@ export async function assertSafeOaUrlWithDns(rawUrl: string): Promise<URL> {
  * Fetch a legal Open Access PDF strictly in memory (up to 15 MB) with manual
  * SSRF-checked redirect hops, extract section-chunked text via `unpdf`, and
  * discard the binary buffer immediately.
+ *
+ * `deadlineAt` lets the caller share one wall-clock budget across several
+ * locations: without it a single slow link can outlive the caller's budget,
+ * because the budget was only checked between URLs.
  */
-export async function extractOaPdfInMemory(rawUrl: string): Promise<{
+export async function extractOaPdfInMemory(
+  rawUrl: string,
+  options?: { deadlineAt?: number },
+): Promise<{
   cleanedText: string;
   pageCount: number;
   wordCount: number;
   strippedReferences: boolean;
 }> {
+  const deadlineAt = Math.min(
+    options?.deadlineAt ?? Number.POSITIVE_INFINITY,
+    Date.now() + OA_TOTAL_TIMEOUT_MS,
+  );
   let currentUrl = await assertSafeOaUrlWithDns(rawUrl);
   let response: Response | null = null;
 
   for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
-    response = await fetch(currentUrl.toString(), {
-      method: "GET",
-      headers: {
-        Accept: "application/pdf,application/octet-stream;q=0.9,*/*;q=0.8",
-        "User-Agent": "ScholarBase-ScholarSynth/1.0 (+https://scholarbase.app)",
-      },
-      redirect: "manual",
-      signal: AbortSignal.timeout(OA_FETCH_TIMEOUT_MS),
-    });
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs <= 0) {
+      throw new Error("Open Access PDF fetch exceeded the time budget.");
+    }
+
+    try {
+      response = await fetch(currentUrl.toString(), {
+        method: "GET",
+        headers: {
+          Accept: "application/pdf,application/octet-stream;q=0.9,*/*;q=0.8",
+          "User-Agent": "ScholarBase-ScholarSynth/1.0 (+https://scholarbase.app)",
+        },
+        redirect: "manual",
+        signal: AbortSignal.timeout(
+          Math.min(OA_REQUEST_TIMEOUT_MS, remainingMs),
+        ),
+      });
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        (err.name === "TimeoutError" || err.name === "AbortError")
+      ) {
+        throw new Error("Open Access PDF fetch timed out.");
+      }
+      throw err;
+    }
 
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
@@ -147,9 +184,15 @@ export async function extractOaPdfInMemory(rawUrl: string): Promise<{
   }
 
   const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+  // Reject before reading the body: a landing page is worth 0 bytes of download.
   if (contentType.includes("text/html")) {
     throw new Error(
       "The publisher link returned an HTML landing page instead of a direct PDF. Drop your local PDF directly instead.",
+    );
+  }
+  if (contentType.startsWith("text/") || contentType.includes("json")) {
+    throw new Error(
+      "The publisher link returned a web page instead of a direct PDF. Drop your local PDF directly instead.",
     );
   }
 
@@ -161,17 +204,27 @@ export async function extractOaPdfInMemory(rawUrl: string): Promise<{
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      totalBytes += value.byteLength;
-      if (totalBytes > MAX_OA_PDF_BYTES) {
-        await reader.cancel().catch(() => {});
-        throw new Error("Open Access PDF exceeds the 15 MB memory safety limit.");
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_OA_PDF_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw new Error("Open Access PDF exceeds the 15 MB memory safety limit.");
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
     }
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.name === "TimeoutError" || err.name === "AbortError")
+    ) {
+      throw new Error("Open Access PDF download timed out.");
+    }
+    throw err;
   }
 
   const merged = new Uint8Array(totalBytes);

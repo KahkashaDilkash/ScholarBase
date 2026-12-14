@@ -14,28 +14,35 @@ const LOCK_KEY = "synth:seo-enrich:lock";
 const CURSOR_KEY = "synth:seo-enrich:cursor";
 /** Bounded retry queue for papers whose OA PDF links all failed. */
 const RETRY_KEY = "synth:seo-enrich:retry";
-const RETRY_BATCH = 5;
+/**
+ * Retries per run, and never more than the fresh candidates behind them: a
+ * retry has already failed on the same URLs, so it has a lower expected yield
+ * than a paper the cursor just surfaced.
+ */
+const RETRY_BATCH = 2;
 const RETRY_MAX_ATTEMPTS = 3;
 const RETRY_MAX_ENTRIES = 200;
 const RETRY_TTL_SECONDS = 60 * 60 * 24 * 30;
+/** How long a work whose OA locations all failed stays out of the crawl. */
+const RETRY_AFTER_FAILURE_MS = 30 * 24 * 60 * 60 * 1_000;
+const ENRICH_ERROR_MAX_CHARS = 200;
 const LOCK_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_LIMIT = 2;
 const MAX_LIMIT = 10;
 const OPENALEX_POOL_SIZE = 50;
 /**
  * Floor for how many PDF candidates a run may attempt, even if it has not
- * filled `limit` yet. Each attempt is a 20 s download plus a CPU-bound PDF.js
- * parse inside the shared web process, so a long walk (this used to be 15)
- * holds the box for minutes and starves page requests. 4 keeps 2x headroom
- * over the default `limit` of 2. Above that, the caller's `limit` raises the
- * attempt allowance (up to MAX_LIMIT) so the cron parameter stays meaningful;
+ * filled `limit` yet. Each attempt is a download plus a CPU-bound PDF.js parse
+ * inside the shared web process, so a long walk (this used to be 15) holds the
+ * box for minutes and starves page requests. 4 keeps 2x headroom over the
+ * default `limit` of 2. Above that, the caller's `limit` raises the attempt
+ * allowance (up to MAX_LIMIT) so the cron parameter stays meaningful;
  * PDF_WALK_BUDGET_MS remains the hard wall-clock guard either way.
  */
 const MAX_PDF_FETCH_ATTEMPTS = 4;
 /**
- * Wall-clock ceiling for the PDF walk, checked before each attempt. Publisher
- * links can each burn the full 20 s fetch timeout, so attempt count alone is
- * not a time bound.
+ * Wall-clock ceiling for the PDF walk. It is now threaded into the fetch as a
+ * hard deadline, so a single publisher link cannot overrun it.
  */
 const PDF_WALK_BUDGET_MS = 45_000;
 const MIN_ALL_TIME_CITATIONS = 10;
@@ -90,6 +97,78 @@ function parseRetryEntry(raw: unknown): RetryEntry | null {
     return { candidate: entry.candidate, attempts };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Persist a failed attempt so the rotating journal cursor stops re-walking the
+ * same dead links. The Redis retry queue is intentionally short-lived and
+ * bounded (200 entries, 30 days); a work whose locations all failed needs a
+ * durable record, otherwise every wrap of the cursor costs the same failures
+ * again and the crawl never gets past one quality pool per journal.
+ */
+async function recordEnrichFailure(
+  candidate: PaperCandidate,
+  reason: string,
+): Promise<void> {
+  if (!candidate.openAlexId) return;
+
+  const lastEnrichError = reason.slice(0, ENRICH_ERROR_MAX_CHARS);
+  const lastEnrichAt = new Date();
+  const data = {
+    enrichAttempts: { increment: 1 },
+    lastEnrichError,
+    lastEnrichAt,
+  };
+
+  try {
+    const updated = await prisma.literatureWork.updateMany({
+      where: { openAlexId: candidate.openAlexId },
+      data,
+    });
+    if (updated.count > 0) return;
+
+    // No row yet: create a stub so the ledger exists. `doi` is unique, so never
+    // claim one that another row already owns.
+    if (candidate.doi) {
+      const doiOwner = await prisma.literatureWork.findUnique({
+        where: { doi: candidate.doi },
+        select: { id: true },
+      });
+      if (doiOwner) {
+        await prisma.literatureWork.update({ where: { id: doiOwner.id }, data });
+        return;
+      }
+    }
+
+    await prisma.literatureWork.create({
+      data: {
+        openAlexId: candidate.openAlexId,
+        doi: candidate.doi,
+        title: candidate.title,
+        authorsJson: candidate.authors,
+        publicationYear: candidate.publicationYear,
+        abstract: candidate.abstract,
+        journalName: candidate.journalName,
+        journalIssn: candidate.journalIssn,
+        journalId: candidate.journalTier?.journalId ?? null,
+        oaPdfUrl: candidate.oaPdfUrl,
+        landingUrl: candidate.landingUrl,
+        citationCount: candidate.citationCount,
+        referencedCount: candidate.referencedCount,
+        referencedWorks: candidate.referencedWorks,
+        enrichAttempts: 1,
+        lastEnrichError,
+        lastEnrichAt,
+      },
+    });
+  } catch (err) {
+    // Never fail a run because bookkeeping failed (for example a concurrent
+    // insert winning the unique constraint).
+    console.warn("[synth/seo-enrichment] could not record enrich attempt", {
+      openAlexId: candidate.openAlexId,
+      reason: err instanceof Error ? err.message : "unknown error",
+    });
   }
 }
 
@@ -219,6 +298,10 @@ export async function runSynthSeoEnrichment(options?: {
       const search = await searchOpenAlexPapers("", {
         journalIds: topJournals.map((j) => j.id),
         openAccessOnly: true,
+        // An OA landing page without indexed full text is a guaranteed
+        // 403/HTML fetch failure, which is what most of the walk was spending
+        // its budget on.
+        hasFulltext: true,
         ...(mode === "recent_2020" ? { yearFrom: 2020 } : {}),
         perPage: OPENALEX_POOL_SIZE,
       });
@@ -247,31 +330,67 @@ export async function runSynthSeoEnrichment(options?: {
     const existing =
       poolIds.length > 0
         ? await prisma.literatureWork.findMany({
-            where: { openAlexId: { in: poolIds }, isEnriched: true },
-            select: { openAlexId: true },
+            where: { openAlexId: { in: poolIds } },
+            select: {
+              openAlexId: true,
+              isEnriched: true,
+              enrichAttempts: true,
+              lastEnrichAt: true,
+            },
           })
         : [];
-    const alreadyEnrichedSet = new Set(existing.map((e) => e.openAlexId));
+    const alreadyEnrichedSet = new Set(
+      existing
+        .filter((e) => e.isEnriched && e.openAlexId)
+        .map((e) => e.openAlexId as string),
+    );
+    // Forward-only crawl: a work whose every OA location already failed
+    // RETRY_MAX_ATTEMPTS times stays out until RETRY_AFTER_FAILURE_MS passes,
+    // so the cursor advances over new papers instead of re-proving dead links.
+    const exhaustedBefore = Date.now() - RETRY_AFTER_FAILURE_MS;
+    const exhaustedSet = new Set(
+      existing
+        .filter(
+          (e) =>
+            e.openAlexId &&
+            !e.isEnriched &&
+            e.enrichAttempts >= RETRY_MAX_ATTEMPTS &&
+            (e.lastEnrichAt?.getTime() ?? 0) > exhaustedBefore,
+        )
+        .map((e) => e.openAlexId as string),
+    );
     const unenriched = qualityPool.filter(
-      (c) => c.openAlexId && !alreadyEnrichedSet.has(c.openAlexId),
+      (c) =>
+        c.openAlexId &&
+        !alreadyEnrichedSet.has(c.openAlexId) &&
+        !exhaustedSet.has(c.openAlexId),
     );
 
-    // Retry-queue entries lead the walk: they already failed the direct links.
+    // Fresh candidates lead the walk; retries follow. A retry has already
+    // failed on these same URLs, so it has a lower expected yield than a paper
+    // the cursor just surfaced, and letting it lead spent the whole attempt
+    // budget on known-bad links.
     const queue: PaperCandidate[] = [];
     const seenKeys = new Set<string>();
     const attemptsById = new Map<string, number>();
-    for (const entry of retryEntries) {
-      const key = entry.candidate.openAlexId ?? entry.candidate.tempId;
-      attemptsById.set(key, entry.attempts);
-      if (alreadyEnrichedSet.has(key) || seenKeys.has(key)) continue;
-      seenKeys.add(key);
-      queue.push(entry.candidate);
-    }
     for (const candidate of unenriched) {
       const key = candidate.openAlexId ?? candidate.tempId;
       if (seenKeys.has(key)) continue;
       seenKeys.add(key);
       queue.push(candidate);
+    }
+    for (const entry of retryEntries) {
+      const key = entry.candidate.openAlexId ?? entry.candidate.tempId;
+      attemptsById.set(key, entry.attempts);
+      if (
+        alreadyEnrichedSet.has(key) ||
+        exhaustedSet.has(key) ||
+        seenKeys.has(key)
+      ) {
+        continue;
+      }
+      seenKeys.add(key);
+      queue.push(entry.candidate);
     }
 
     if (queue.length === 0) {
@@ -282,7 +401,10 @@ export async function runSynthSeoEnrichment(options?: {
         enrichedNoindex: 0,
         alreadyEnriched: alreadyEnrichedSet.size,
         mode,
-        skippedReason: "batch_already_enriched",
+        skippedReason:
+          unenriched.length === 0 && exhaustedSet.size > 0
+            ? "batch_exhausted"
+            : "batch_already_enriched",
       };
     }
 
@@ -294,9 +416,11 @@ export async function runSynthSeoEnrichment(options?: {
     // work in the shared web process.
     const readyPapers: Array<{ candidate: PaperCandidate; cleanedText: string }> = [];
     const failedCandidates: PaperCandidate[] = [];
+    const failureReasons = new Map<string, string>();
     const attemptedKeys = new Set<string>();
     const exhaustedKeys = new Set<string>();
     const walkStartedAt = Date.now();
+    const walkDeadlineAt = walkStartedAt + PDF_WALK_BUDGET_MS;
     let budgetHit = false;
     for (const candidate of queue.slice(
       0,
@@ -310,7 +434,7 @@ export async function runSynthSeoEnrichment(options?: {
       let urlsTried = 0;
 
       for (const pdfUrl of pdfUrls) {
-        if (Date.now() - walkStartedAt > PDF_WALK_BUDGET_MS) {
+        if (Date.now() > walkDeadlineAt) {
           console.warn(
             "[synth/seo-enrichment] PDF walk time budget reached; deferring the rest to the next run",
             { attempts: attemptedKeys.size, pdfFailed },
@@ -321,7 +445,9 @@ export async function runSynthSeoEnrichment(options?: {
         attemptedKeys.add(candidateKey);
         urlsTried++;
         try {
-          const textResult = await extractOaPdfInMemory(pdfUrl);
+          const textResult = await extractOaPdfInMemory(pdfUrl, {
+            deadlineAt: walkDeadlineAt,
+          });
           readyPapers.push({ candidate, cleanedText: textResult.cleanedText });
           extracted = true;
           break;
@@ -334,10 +460,9 @@ export async function runSynthSeoEnrichment(options?: {
           } catch {
             // keep "invalid"
           }
-          console.warn("[synth/seo-enrichment] OA PDF skipped", {
-            host,
-            reason: err instanceof Error ? err.message : "unknown error",
-          });
+          const reason = err instanceof Error ? err.message : "unknown error";
+          failureReasons.set(candidateKey, `${host}: ${reason}`);
+          console.warn("[synth/seo-enrichment] OA PDF skipped", { host, reason });
         }
       }
 
@@ -360,7 +485,13 @@ export async function runSynthSeoEnrichment(options?: {
     const requeuedKeys = new Set<string>();
     for (const entry of retryEntries) {
       const key = entry.candidate.openAlexId ?? entry.candidate.tempId;
-      if (succeededKeys.has(key) || requeuedKeys.has(key)) continue;
+      if (
+        succeededKeys.has(key) ||
+        exhaustedSet.has(key) ||
+        requeuedKeys.has(key)
+      ) {
+        continue;
+      }
       const attempts = exhaustedKeys.has(key) ? entry.attempts + 1 : entry.attempts;
       if (attempts > RETRY_MAX_ATTEMPTS) continue;
       requeuedKeys.add(key);
@@ -368,7 +499,13 @@ export async function runSynthSeoEnrichment(options?: {
     }
     for (const candidate of failedCandidates) {
       const key = candidate.openAlexId ?? candidate.tempId;
-      if (succeededKeys.has(key) || requeuedKeys.has(key)) continue;
+      if (
+        succeededKeys.has(key) ||
+        exhaustedSet.has(key) ||
+        requeuedKeys.has(key)
+      ) {
+        continue;
+      }
       const attempts = exhaustedKeys.has(key)
         ? (attemptsById.get(key) ?? 0) + 1
         : (attemptsById.get(key) ?? 0);
@@ -382,6 +519,23 @@ export async function runSynthSeoEnrichment(options?: {
         .catch(() => {});
       await redis.ltrim(RETRY_KEY, -RETRY_MAX_ENTRIES, -1).catch(() => {});
       await redis.expire(RETRY_KEY, RETRY_TTL_SECONDS).catch(() => {});
+    }
+
+    // Durable failure ledger. The Redis queue above is bounded and short-lived,
+    // so without this the cursor wrap re-walks the same dead links forever.
+    const exhaustedFailures = failedCandidates.filter((candidate) =>
+      exhaustedKeys.has(candidate.openAlexId ?? candidate.tempId),
+    );
+    if (exhaustedFailures.length > 0) {
+      await Promise.all(
+        exhaustedFailures.map((candidate) =>
+          recordEnrichFailure(
+            candidate,
+            failureReasons.get(candidate.openAlexId ?? candidate.tempId) ??
+              "all_oa_pdfs_failed",
+          ),
+        ),
+      );
     }
 
     if (readyPapers.length === 0) {
@@ -500,6 +654,8 @@ export async function runSynthSeoEnrichment(options?: {
           isIndexable: true,
           structuredSummary: mergedSummary,
           enrichedAt: new Date(),
+          enrichAttempts: 0,
+          lastEnrichError: null,
         },
         update: {
           isEnriched: true,
@@ -507,6 +663,8 @@ export async function runSynthSeoEnrichment(options?: {
           slug: existingWork?.slug ?? createSynthSlug(candidate.title),
           structuredSummary: mergedSummary,
           enrichedAt: new Date(),
+          enrichAttempts: 0,
+          lastEnrichError: null,
         },
       });
 

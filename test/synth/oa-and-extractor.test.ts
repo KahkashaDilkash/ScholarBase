@@ -89,6 +89,50 @@ describe("assertSafeOaUrl & DNS/Redirect SSRF Guard", () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it("honours the caller's walk deadline instead of starting a doomed fetch", async () => {
+    lookupMock.mockResolvedValue([{ address: "104.18.20.1", family: 4 }]);
+    const originalFetch = globalThis.fetch;
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    try {
+      await expect(
+        extractOaPdfInMemory("https://arxiv.org/pdf/2401.00001.pdf", {
+          deadlineAt: Date.now() - 1,
+        }),
+      ).rejects.toThrow(/time budget/i);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("rejects a web page content type before downloading the body", async () => {
+    lookupMock.mockResolvedValue([{ address: "104.18.20.1", family: 4 }]);
+    const originalFetch = globalThis.fetch;
+    const cancelSpy = vi.fn();
+    globalThis.fetch = vi.fn().mockImplementation(async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("<html>paywall</html>"));
+            controller.close();
+          },
+          cancel: cancelSpy,
+        }),
+        { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } },
+      ),
+    ) as unknown as typeof fetch;
+
+    try {
+      await expect(
+        extractOaPdfInMemory("https://arxiv.org/pdf/2401.00001.pdf"),
+      ).rejects.toThrow(/web page instead of a direct PDF/i);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });
 
 describe("BYOK resolution", () => {

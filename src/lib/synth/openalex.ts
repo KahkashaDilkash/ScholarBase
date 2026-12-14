@@ -208,6 +208,9 @@ export async function searchOpenAlexPapers(
   if (filters.openAccessOnly) {
     filterClauses.push("is_oa:true");
   }
+  if (filters.hasFulltext) {
+    filterClauses.push("has_fulltext:true");
+  }
   if (narrowSourceIds && narrowSourceIds.length > 0) {
     filterClauses.push(`primary_location.source.id:${narrowSourceIds.join("|")}`);
   }

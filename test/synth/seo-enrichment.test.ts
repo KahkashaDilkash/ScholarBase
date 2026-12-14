@@ -13,6 +13,9 @@ const journalFindManyMock = vi.fn();
 const workFindManyMock = vi.fn();
 const workFindUniqueMock = vi.fn();
 const workUpsertMock = vi.fn();
+const workUpdateManyMock = vi.fn();
+const workUpdateMock = vi.fn();
+const workCreateMock = vi.fn();
 
 const searchOpenAlexPapersMock = vi.fn();
 const extractOaPdfInMemoryMock = vi.fn();
@@ -41,6 +44,9 @@ vi.mock("@/lib/db", () => ({
       findMany: (...args: unknown[]) => workFindManyMock(...args),
       findUnique: (...args: unknown[]) => workFindUniqueMock(...args),
       upsert: (...args: unknown[]) => workUpsertMock(...args),
+      updateMany: (...args: unknown[]) => workUpdateManyMock(...args),
+      update: (...args: unknown[]) => workUpdateMock(...args),
+      create: (...args: unknown[]) => workCreateMock(...args),
     },
   },
 }));
@@ -134,6 +140,9 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
     workFindManyMock.mockResolvedValue([]);
     workFindUniqueMock.mockResolvedValue(null);
     workUpsertMock.mockResolvedValue({ id: "w-1" });
+    workUpdateManyMock.mockResolvedValue({ count: 0 });
+    workUpdateMock.mockResolvedValue({ id: "w-1" });
+    workCreateMock.mockResolvedValue({ id: "w-failed" });
   });
 
   afterEach(() => {
@@ -341,10 +350,12 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
     expect(extractOaPdfInMemoryMock).toHaveBeenNthCalledWith(
       1,
       "https://publisher.test/first.pdf",
+      expect.objectContaining({ deadlineAt: expect.any(Number) }),
     );
     expect(extractOaPdfInMemoryMock).toHaveBeenNthCalledWith(
       2,
       "https://repository.test/second.pdf",
+      expect.objectContaining({ deadlineAt: expect.any(Number) }),
     );
     expect(res).toMatchObject({ success: true, processed: 1, pdfFailed: 0 });
   });
@@ -379,6 +390,7 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
 
     expect(extractOaPdfInMemoryMock).toHaveBeenCalledWith(
       "https://retry.test/paper.pdf",
+      expect.objectContaining({ deadlineAt: expect.any(Number) }),
     );
     expect(res).toMatchObject({
       success: true,
@@ -410,6 +422,136 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
       "synth:seo-enrich:retry",
       expect.stringContaining('"attempts":1'),
     );
+  });
+
+  it("asks OpenAlex for indexed full text so the walk stops burning 403s", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [makeCandidate({ openAlexId: "W-FULLTEXT" })],
+      totalOpenAlexHits: 1,
+      filteredCount: 1,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock.mockResolvedValue({
+      cleanedText: "Paper body",
+      pageCount: 9,
+      wordCount: 3100,
+      strippedReferences: true,
+    });
+    extractGroundedMatrixCellsMock.mockResolvedValue(makeVerifiedCells(4));
+
+    await runSynthSeoEnrichment({ limit: 1 });
+
+    expect(searchOpenAlexPapersMock).toHaveBeenCalledWith(
+      "",
+      expect.objectContaining({ openAccessOnly: true, hasFulltext: true }),
+    );
+  });
+
+  it("walks fresh candidates before queued retries", async () => {
+    redisLrangeMock.mockResolvedValue([
+      JSON.stringify({
+        candidate: makeCandidate({
+          openAlexId: "W-OLD",
+          oaPdfUrl: "https://old.test/paper.pdf",
+        }),
+        attempts: 1,
+      }),
+    ]);
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [
+        makeCandidate({
+          openAlexId: "W-NEW",
+          oaPdfUrl: "https://new.test/paper.pdf",
+        }),
+      ],
+      totalOpenAlexHits: 1,
+      filteredCount: 1,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock.mockResolvedValue({
+      cleanedText: "Fresh paper body",
+      pageCount: 10,
+      wordCount: 3600,
+      strippedReferences: true,
+    });
+    extractGroundedMatrixCellsMock.mockResolvedValue(makeVerifiedCells(4));
+
+    const res = await runSynthSeoEnrichment({ limit: 1 });
+
+    expect(extractOaPdfInMemoryMock.mock.calls[0]?.[0]).toBe(
+      "https://new.test/paper.pdf",
+    );
+    expect(res).toMatchObject({ success: true, processed: 1 });
+  });
+
+  it("records a durable attempt when every OA location failed", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [makeCandidate({ openAlexId: "W-DEAD" })],
+      totalOpenAlexHits: 1,
+      filteredCount: 1,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock.mockRejectedValue(
+      new Error("Could not retrieve Open Access PDF (HTTP 403)."),
+    );
+
+    await runSynthSeoEnrichment({ limit: 1 });
+
+    expect(workUpdateManyMock).toHaveBeenCalledWith({
+      where: { openAlexId: "W-DEAD" },
+      data: expect.objectContaining({
+        enrichAttempts: { increment: 1 },
+        lastEnrichError: expect.stringContaining("403"),
+      }),
+    });
+    expect(workCreateMock).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        openAlexId: "W-DEAD",
+        enrichAttempts: 1,
+      }),
+    });
+  });
+
+  it("skips a work that already exhausted its enrichment attempts", async () => {
+    workFindManyMock.mockResolvedValue([
+      {
+        openAlexId: "W-DEAD",
+        isEnriched: false,
+        enrichAttempts: 3,
+        lastEnrichAt: new Date(),
+      },
+    ]);
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [makeCandidate({ openAlexId: "W-DEAD" })],
+      totalOpenAlexHits: 1,
+      filteredCount: 1,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+
+    const res = await runSynthSeoEnrichment({ limit: 1 });
+
+    expect(extractOaPdfInMemoryMock).not.toHaveBeenCalled();
+    expect(res).toMatchObject({
+      success: true,
+      processed: 0,
+      skippedReason: "batch_exhausted",
+    });
   });
 
   it("stops walking PDFs once the wall-clock budget is spent", async () => {    searchOpenAlexPapersMock.mockResolvedValue({

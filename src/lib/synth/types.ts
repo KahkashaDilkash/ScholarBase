@@ -43,6 +43,12 @@ export interface SynthSearchFilters {
   yearFrom?: number;
   yearTo?: number;
   openAccessOnly?: boolean;
+  /**
+   * Restrict to works OpenAlex has full text for. Used by the background
+   * enrichment walk — an OA landing page without full text is a guaranteed
+   * 403/HTML fetch failure.
+   */
+  hasFulltext?: boolean;
   journalIds?: string[];
   page?: number;
   perPage?: number;

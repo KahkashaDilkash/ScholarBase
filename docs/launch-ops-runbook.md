@@ -140,7 +140,15 @@ What the code now does about it:
   name of the job holding the queue; the next tick picks the work up again.
 - The enrichment PDF walk stops after max(4, `limit`) attempts **or** 45 s
   (`MAX_PDF_FETCH_ATTEMPTS`, `PDF_WALK_BUDGET_MS` in
-  `src/lib/synth/seo-enrichment.ts`).
+  `src/lib/synth/seo-enrichment.ts`). The 45 s budget is passed into each fetch
+  as a hard deadline and every redirect hop has its own 10 s request timeout
+  (`OA_REQUEST_TIMEOUT_MS`, `OA_TOTAL_TIMEOUT_MS` in
+  `src/lib/synth/oa-resolver.ts`), so one slow publisher link cannot overrun
+  the run.
+- A paper whose every OA location failed is recorded on `LiteratureWork`
+  (`enrichAttempts`, `lastEnrichError`, `lastEnrichAt`) and skipped for 30 days
+  after 3 failures, so the journal cursor advances instead of re-walking dead
+  links on every wrap.
 - `src/lib/db.ts` applies `DB_STATEMENT_TIMEOUT_MS` (default 30 s) to every
   pooled connection so a stuck statement fails instead of holding a request
   until Cloudflare kills it.
