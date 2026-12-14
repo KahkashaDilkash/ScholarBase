@@ -114,6 +114,8 @@ model ExamPaper {
   year            Int?
   session         String?
   shift           String?
+  /// Stable normalized identity for one subject/cycle/shift paper.
+  cycleKey        String? @unique
   examDate        DateTime?
   conductingBody  String?
   isMockOnly      Boolean       @default(false)
@@ -187,6 +189,8 @@ model ExamQuestion {
   explanation      String?              @db.Text
   explanationHtml  String?              @db.Text
   sourceNotes      String?
+  /// pgvector MiniLM embedding, written only by the background worker.
+  embedding        Unsupported("vector(384)")?
 
   // COMMUNITY & MODERATION
   authorId        String

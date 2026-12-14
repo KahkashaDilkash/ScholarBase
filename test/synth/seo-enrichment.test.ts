@@ -615,6 +615,6 @@ describe("clampSeoEnrichLimit", () => {
     expect(clampSeoEnrichLimit(0)).toBe(1);
     expect(clampSeoEnrichLimit(3.9)).toBe(3);
     expect(clampSeoEnrichLimit(10)).toBe(10);
-    expect(clampSeoEnrichLimit(50)).toBe(10);
+    expect(clampSeoEnrichLimit(50)).toBe(50);
   });
 });

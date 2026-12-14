@@ -20,6 +20,7 @@ trigram + `tsvector` indexes, and no search query reads an embedding.
 | Course            | `Course`           | `title`, `provider`, `instructor`, `format`, `level`, `description`                                                               |
 | Journal           | `Journal`          | `title`, `subjectArea`, `about`, DOAJ subjects/keywords, Scopus subject areas, JCR disciplines, SCImago categories/areas, `publisher` |
 | Exam              | `Exam`             | `title`, `description`, `category`, `conductingBody`, `session`                                                                   |
+| Exam question     | `ExamQuestion`     | `stem`, options, topic, explanation, syllabus subject/unit, shared stimulus                                                       |
 | Survey            | `ResearchSurvey`   | `title`, `description`                                                                                                            |
 | Call for papers   | `CallForPaper`     | `title`, `location`, `description`                                                                                                |
 | Admission         | `Admission`        | `university`, `department`, `level`, `description`                                                                                |

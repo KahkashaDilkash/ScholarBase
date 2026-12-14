@@ -17,10 +17,8 @@ import {
   LearningZoneTabs,
   type LearningZoneTab,
 } from "@/components/exam-prep/LearningZoneTabs";
-import {
-  ExamQuestionCard,
-  type ExamQuestionCardData,
-} from "@/components/exam-prep/ExamQuestionCard";
+import type { ExamQuestionCardData } from "@/components/exam-prep/ExamQuestionCard";
+import { ExamQuestionList } from "@/components/exam-prep/ExamQuestionList";
 import { MockLauncherClient } from "@/components/exam-prep/MockLauncherClient";
 import { LeaderboardsView } from "@/components/exam-prep/LeaderboardsView";
 
@@ -140,42 +138,7 @@ export default async function LearningZonePage({
           </AsyncListRegion>
         ) : (
           <div className="space-y-6">
-            {/* Subject & Unit Filter Bar */}
             <section className="space-y-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <form action="/learn" method="get" className="flex gap-2">
-                <input type="hidden" name="tab" value="questions" />
-                {params.subject ? (
-                  <input type="hidden" name="subject" value={params.subject} />
-                ) : null}
-                {params.unit ? (
-                  <input type="hidden" name="unit" value={params.unit} />
-                ) : null}
-                <input
-                  type="search"
-                  name="q"
-                  defaultValue={q}
-                  placeholder="Search UGC-NET questions, topics, or keywords..."
-                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-                />
-                <button
-                  type="submit"
-                  className="rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950"
-                >
-                  Search
-                </button>
-                {q ? (
-                  <Link
-                    href={`/learn?tab=questions${
-                      params.subject ? `&subject=${params.subject}` : ""
-                    }${params.unit ? `&unit=${params.unit}` : ""}`}
-                    className="inline-flex items-center rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                    aria-label="Clear search"
-                  >
-                    Clear
-                  </Link>
-                ) : null}
-              </form>
-
               <div className="flex flex-wrap gap-1.5">
                 <Link
                   href="/learn?tab=questions"
@@ -250,31 +213,16 @@ export default async function LearningZonePage({
                 return { questions, userId: user?.id };
               }}
             >
-              {({ questions, userId }) =>
-                questions.length === 0 ? (
-                  <div className="rounded-3xl border border-dashed border-slate-200 bg-white/80 p-10 text-center dark:border-slate-800 dark:bg-slate-900/60">
-                    <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-                      No practice questions match this filter yet.
-                    </p>
-                    <Link
-                      href="/learn/questions/add"
-                      className="mt-3 inline-block rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-950"
-                    >
-                      + Contribute the first question
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-5">
-                    {questions.map((question) => (
-                      <ExamQuestionCard
-                        key={question.id}
-                        question={question as unknown as ExamQuestionCardData}
-                        currentUserId={userId}
-                      />
-                    ))}
-                  </div>
-                )
-              }
+              {({ questions, userId }) => (
+                <ExamQuestionList
+                  questions={questions as unknown as ExamQuestionCardData[]}
+                  currentUserId={userId}
+                  initialQuery={q}
+                  subjectSlug={params.subject}
+                  unitSlug={params.unit}
+                  paperSlug={params.paper}
+                />
+              )}
             </AsyncListRegion>
           </div>
         )

@@ -67,7 +67,7 @@ describe("V2 Background SEO Enrichment Gates", () => {
   it("clamps cron batch size safely between 1 and 10", () => {
     expect(clampSeoEnrichLimit(undefined)).toBe(2);
     expect(clampSeoEnrichLimit(0)).toBe(1);
-    expect(clampSeoEnrichLimit(50)).toBe(10);
+    expect(clampSeoEnrichLimit(50)).toBe(50);
   });
 
   it("requires both a ranked journal tier and >= 3 verified quotes to promote isIndexable", () => {

@@ -4,7 +4,7 @@ import { cache } from "react";
 import { revalidateTag } from "next/cache";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/db";
-import { getActiveUser, getCurrentUser, isUserAdmin, requireCurrentUser } from "@/lib/auth";
+import { getActiveUser, isUserAdmin, requireCurrentUser } from "@/lib/auth";
 import { checkRateLimit, RATE_LIMIT_DEGRADED_ERROR, RATE_LIMIT_ERROR } from "@/lib/rate-limit";
 import { resolvePostDeletePermission } from "@/lib/deletion";
 import { hideContentActivity } from "@/lib/activity";
@@ -18,7 +18,10 @@ import {
   revalidateBookmarkersForDeletedContent,
   revalidateProfileContent,
 } from "@/lib/tri-split/modules/profile-tab";
-import { revalidateContent } from "@/lib/tri-split/modules/registry";
+import {
+  loadContentPage,
+  revalidateContent,
+} from "@/lib/tri-split/modules/registry";
 import {
   buildQuestionSlug,
   createExamQuestionSchema,
@@ -137,64 +140,14 @@ export async function getExamQuestions(params: {
   limit?: number;
   cursor?: string;
 }) {
-  const viewer = await getCurrentUser();
-  const viewerId = viewer?.id ?? null;
-  const take = Math.min(Math.max(params.limit ?? 12, 1), 50);
-  const query = params.q?.trim();
-
-  const where: Prisma.ExamQuestionWhereInput = {
-    isDeleted: false,
-    ...(params.subjectSlug ? { subject: { slug: params.subjectSlug } } : {}),
-    ...(params.unitSlug ? { unit: { slug: params.unitSlug } } : {}),
-    ...(params.paperSlug ? { paper: { slug: params.paperSlug } } : {}),
-    ...(params.examType ? { examType: params.examType as never } : {}),
-    ...(query && query.length >= 2
-      ? {
-          OR: [
-            { stem: { contains: query, mode: "insensitive" } },
-            { topic: { contains: query, mode: "insensitive" } },
-          ],
-        }
-      : {}),
-  };
-
-  const rows = await prisma.examQuestion.findMany({
-    where,
-    take,
-    ...(params.cursor ? { skip: 1, cursor: { id: params.cursor } } : {}),
-    orderBy: params.paperSlug
-      ? [{ questionNumber: "asc" }, { createdAt: "desc" }]
-      : [{ createdAt: "desc" }],
-    include: {
-      author: {
-        select: {
-          ...AUTHOR_SELECT,
-          ...(viewerId
-            ? {
-                followers: {
-                  where: { followerId: viewerId },
-                  select: { followerId: true },
-                },
-              }
-            : {}),
-        },
-      },
-      subject: { select: { id: true, name: true, slug: true, code: true, paperKind: true } },
-      unit: { select: { id: true, unitNumber: true, code: true, title: true, slug: true } },
-      paper: { select: { id: true, title: true, slug: true, year: true, session: true, shift: true } },
-      questionGroup: {
-        select: { id: true, title: true, stimulusText: true, imageUrl: true, imageAlt: true },
-      },
-      ...(viewerId
-        ? {
-            votes: { where: { userId: viewerId }, select: { voteType: true } },
-            bookmarks: { where: { userId: viewerId }, select: { id: true } },
-          }
-        : {}),
-    },
+  return loadContentPage("EXAM_QUESTION", {
+    query: params.q,
+    pageSize: params.limit,
+    cursor: params.cursor,
+    subjectSlug: params.subjectSlug,
+    unitSlug: params.unitSlug,
+    paperSlug: params.paperSlug,
   });
-
-  return rows;
 }
 
 export const getExamQuestionBySlugOrId = cache(

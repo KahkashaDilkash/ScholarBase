@@ -29,6 +29,7 @@ export type EmbeddingEntityType =
   | "COURSE"
   | "JOURNAL"
   | "EXAM"
+  | "EXAM_QUESTION"
   | "RESEARCH_SURVEY"
   | "CALL_FOR_PAPER"
   | "ADMISSION"
@@ -54,6 +55,7 @@ export const EMBEDDING_TABLES = {
   COURSE: "Course",
   JOURNAL: "Journal",
   EXAM: "Exam",
+  EXAM_QUESTION: "ExamQuestion",
   RESEARCH_SURVEY: "ResearchSurvey",
   CALL_FOR_PAPER: "CallForPaper",
   ADMISSION: "Admission",
@@ -99,6 +101,7 @@ export const EMBEDDING_TRIGGER_FIELDS = {
     "publisher",
   ],
   EXAM: ["title", "description", "category", "conductingBody", "session"],
+  EXAM_QUESTION: ["stem", "topic", "explanation", "options"],
   RESEARCH_SURVEY: ["title", "description"],
   CALL_FOR_PAPER: ["title", "category", "eventDate", "location", "description"],
   ADMISSION: ["university", "department", "level", "description"],
@@ -197,6 +200,16 @@ export type ExamTextSource = {
   category: string | null;
   conductingBody: string | null;
   session: string | null;
+};
+
+export type ExamQuestionTextSource = {
+  stem: string;
+  topic: string | null;
+  explanation: string | null;
+  options: unknown;
+  subject: string | null;
+  unit: string | null;
+  stimulus: string | null;
 };
 
 export type ResearchSurveyTextSource = {
@@ -339,6 +352,29 @@ export function buildJournalText(source: JournalTextSource): string {
 
 export function buildExamText(source: ExamTextSource): string {
   return joinFields(source, EMBEDDING_TRIGGER_FIELDS.EXAM);
+}
+
+export function buildExamQuestionText(source: ExamQuestionTextSource): string {
+  const options = Array.isArray(source.options)
+    ? source.options
+        .map((option) => {
+          if (!option || typeof option !== "object") return "";
+          const value = option as { label?: unknown; text?: unknown };
+          return `${clean(value.label)} ${clean(value.text)}`.trim();
+        })
+        .filter(Boolean)
+        .join("\n")
+    : "";
+
+  return joinValues([
+    source.stem,
+    options,
+    source.topic,
+    source.explanation,
+    source.subject,
+    source.unit,
+    source.stimulus,
+  ]);
 }
 
 export function buildResearchSurveyText(

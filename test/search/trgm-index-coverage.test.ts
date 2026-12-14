@@ -103,6 +103,20 @@ const MIGRATION = (
     ),
     "utf8",
   )
+  + readFileSync(
+    join(
+      process.cwd(),
+      "prisma/migrations/20261215100000_exam_question_search_embeddings/migration.sql",
+    ),
+    "utf8",
+  )
+  + readFileSync(
+    join(
+      process.cwd(),
+      "prisma/migrations/20261215110000_exam_question_embedding_trigger/migration.sql",
+    ),
+    "utf8",
+  )
 )
   // Results became ExamsAndResults, and then Exam. Normalise the legacy
   // index names so the assertions check the indexes that exist today.

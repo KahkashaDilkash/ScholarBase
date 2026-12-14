@@ -420,6 +420,30 @@ async function hydrateItems(
       break;
     }
 
+    case "EXAM_QUESTION": {
+      const rows = await prisma.examQuestion.findMany({
+        where,
+        select: {
+          id: true,
+          slug: true,
+          stem: true,
+          topic: true,
+          author: { select: { id: true, name: true, handle: true, avatarUrl: true } },
+          paper: { select: { title: true } },
+        },
+      });
+
+      for (const row of rows) {
+        setItem(items, row.id, `/learn/questions/${row.slug}`, excerpt(row.stem, 110), {
+          subtitle: row.topic ?? row.paper?.title ?? undefined,
+          avatarUrl: row.author?.avatarUrl ?? null,
+          authorName: row.author?.name ?? undefined,
+          authorHandle: row.author?.handle ?? undefined,
+        });
+      }
+      break;
+    }
+
     case "RESEARCH_SURVEY": {
       const rows = await prisma.researchSurvey.findMany({
         where,

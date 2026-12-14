@@ -10,7 +10,8 @@
  *
  * Usage:
  *   node scripts/exam-prep/import-pyq.mjs --seed-syllabus
- *   node scripts/exam-prep/import-pyq.mjs --file out/paper/extracted.json --author-id <userId> [--publish]
+ *   node scripts/exam-prep/import-pyq.mjs --file out/paper/extracted.json [--publish]
+ *   Add --allow-incomplete only when intentionally importing a partial QA draft.
  */
 
 import fs from "node:fs";
@@ -47,6 +48,28 @@ function isIndexableQuestion(q, unitId) {
     return false;
   }
   return Boolean(q.explanation && q.explanation.trim().length >= 80);
+}
+
+function validatePaperPayload(payload) {
+  const paper = payload.paper ?? {};
+  if (!paper.year || !paper.session || !paper.shift || !paper.cycleKey) {
+    throw new Error(
+      "Paper metadata must include year, session, shift, and cycleKey before import.",
+    );
+  }
+
+  const questions = Array.isArray(payload.questions) ? payload.questions : [];
+  const numbers = questions
+    .map((question) => question.questionNumber)
+    .filter((number) => Number.isInteger(number));
+  const duplicateNumbers = numbers.filter(
+    (number, index) => numbers.indexOf(number) !== index,
+  );
+  if (duplicateNumbers.length > 0) {
+    throw new Error(
+      `Duplicate question numbers detected: ${[...new Set(duplicateNumbers)].join(", ")}.`,
+    );
+  }
 }
 
 async function resolveVisualUrl(storage, baseDir, paperSlug, authorId, item) {
@@ -127,9 +150,43 @@ async function seedSyllabus(prisma) {
   }
 }
 
-async function importExtractedJson(prisma, filePath, authorId, publish, uploadAssets) {
+async function resolveAuthorId(prisma, explicitAuthorId) {
+  const configuredId = explicitAuthorId?.trim() || process.env.OPENALEX_IMPORT_AUTHOR_ID?.trim();
+  const configuredEmail = process.env.OPENALEX_IMPORT_AUTHOR_EMAIL?.trim().toLowerCase();
+  const user = configuredId
+    ? await prisma.user.findUnique({ where: { id: configuredId }, select: { id: true } })
+    : configuredEmail
+      ? await prisma.user.findUnique({
+          where: { email: configuredEmail },
+          select: { id: true },
+        })
+      : null;
+
+  if (!user) {
+    const source = configuredId
+      ? "OPENALEX_IMPORT_AUTHOR_ID"
+      : configuredEmail
+        ? `OPENALEX_IMPORT_AUTHOR_EMAIL (${configuredEmail})`
+        : "OPENALEX_IMPORT_AUTHOR_ID or OPENALEX_IMPORT_AUTHOR_EMAIL";
+    throw new Error(`No import author was found from ${source}.`);
+  }
+  return user.id;
+}
+
+async function importExtractedJson(prisma, filePath, authorId, publish, uploadAssets, allowIncomplete) {
   const baseDir = path.dirname(filePath);
   const payload = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  validatePaperPayload(payload);
+  const extraction = payload.extraction;
+  if (extraction && extraction.complete !== true && !allowIncomplete) {
+    const missing = Array.isArray(extraction.missingQuestionNumbers)
+      ? extraction.missingQuestionNumbers.join(", ")
+      : "unknown";
+    throw new Error(
+      `Refusing to import incomplete extraction: ${extraction.extracted ?? 0}/${extraction.expected ?? "?"} questions. ` +
+        `Missing question numbers: ${missing}. Review the PDF output or pass --allow-incomplete intentionally.`,
+    );
+  }
   const paperMeta = payload.paper;
   const subject = await prisma.examSubject.findUnique({
     where: { slug: paperMeta.subjectSlug },
@@ -148,6 +205,7 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
       year: paperMeta.year ?? null,
       session: paperMeta.session ?? null,
       shift: paperMeta.shift ?? null,
+      cycleKey: paperMeta.cycleKey ?? null,
       totalMarks: (payload.questions ?? []).length * 2,
       isPublished: publish,
     },
@@ -160,6 +218,7 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
       year: paperMeta.year ?? null,
       session: paperMeta.session ?? null,
       shift: paperMeta.shift ?? null,
+      cycleKey: paperMeta.cycleKey ?? null,
       durationMinutes: paperMeta.paperKind === "PAPER_1" ? 60 : 120,
       totalMarks: (payload.questions ?? []).length * 2,
       isPublished: publish,
@@ -221,6 +280,10 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
       where: { slug: q.slug },
       update: {
         stem: q.stem,
+        questionNumber: q.questionNumber ?? null,
+        externalQuestionId: q.externalQuestionId ?? null,
+        questionType: q.questionType ?? "SINGLE_CHOICE",
+        paperId: paper.id,
         imageUrl: qImageUrl,
         imageAlt: q.visual?.alt ?? null,
         questionGroupId,
@@ -268,13 +331,14 @@ async function main() {
   const seedFlag = args.includes("--seed-syllabus");
   const publishFlag = args.includes("--publish");
   const noUploadFlag = args.includes("--no-upload");
+  const allowIncompleteFlag = args.includes("--allow-incomplete");
   const fileIdx = args.indexOf("--file");
   const authorIdx = args.indexOf("--author-id");
   const filePath = fileIdx >= 0 ? args[fileIdx + 1] : null;
   const authorId = authorIdx >= 0 ? args[authorIdx + 1] : null;
 
   if (!seedFlag && !filePath) {
-    console.error("Specify --seed-syllabus and/or --file <extracted.json> --author-id <userId>");
+    console.error("Specify --seed-syllabus and/or --file <extracted.json>.");
     process.exit(1);
   }
 
@@ -284,10 +348,15 @@ async function main() {
       await seedSyllabus(prisma);
     }
     if (filePath) {
-      if (!authorId) {
-        throw new Error("--author-id is required when importing questions.");
-      }
-      await importExtractedJson(prisma, path.resolve(filePath), authorId, publishFlag, !noUploadFlag);
+      const resolvedAuthorId = await resolveAuthorId(prisma, authorId);
+      await importExtractedJson(
+        prisma,
+        path.resolve(filePath),
+        resolvedAuthorId,
+        publishFlag,
+        !noUploadFlag,
+        allowIncompleteFlag,
+      );
     }
   } finally {
     await prisma.$disconnect();

@@ -525,10 +525,21 @@ export const CONTENT_LIST_CONFIGS = {
       author: AUTHOR,
       subject: { select: { id: true, name: true, slug: true, code: true } },
       unit: { select: { id: true, unitNumber: true, code: true, title: true, slug: true } },
-      paper: { select: { id: true, title: true, slug: true, year: true, session: true, shift: true } },
+      paper: { select: { id: true, title: true, slug: true, year: true, session: true, shift: true, cycleKey: true } },
       questionGroup: { select: { id: true, title: true, stimulusText: true, imageUrl: true, imageAlt: true } },
     } as unknown as Record<string, unknown>,
-    searchFields: [{ field: "stem" }],
+    searchFields: [{ field: "stem" }, { field: "topic" }],
+    buildWhere: (args: Record<string, unknown>) => ({
+      ...(typeof args.subjectSlug === "string" && args.subjectSlug
+        ? { subject: { slug: args.subjectSlug } }
+        : {}),
+      ...(typeof args.unitSlug === "string" && args.unitSlug
+        ? { unit: { slug: args.unitSlug } }
+        : {}),
+      ...(typeof args.paperSlug === "string" && args.paperSlug
+        ? { paper: { slug: args.paperSlug } }
+        : {}),
+    }),
     dateKeys: DATES,
   },
 
@@ -828,6 +839,9 @@ export async function loadContentPage(
     sort?: string;
     /** Ordering variant, for keys that declare more than one loader. */
     variant?: number;
+    subjectSlug?: string;
+    unitSlug?: string;
+    paperSlug?: string;
   } = {},
 ): Promise<Record<string, unknown>[]> {
   const entry = CONTENT_LISTS[key] as Loader | Loader[];

@@ -5,7 +5,7 @@ Zero-budget UGC-NET / SET / BET PYQ PDF extractor.
 Two-stage free-tier pipeline:
 1. Render PDF pages to high-res PNGs via PyMuPDF (`fitz`) or `pdftoppm` fallback.
 2. Stage 1 (Vision): Run sliding-window extraction via Gemini Flash (`GEMINI_API_KEY`)
-   with per-window disk checkpoints (`windows/`), 429 exponential backoff, pacing,
+   with per-window disk checkpoints (`windows/`), numbered-key round robin, 429 exponential backoff, pacing,
    strict JSON output, closed-enum syllabus unit tagging, and bounding-box detection.
 3. Crop detected figures/graphs/charts using Pillow into compressed `.webp` files.
 4. Optionally parse and join an official Answer Key PDF (supporting both sequential
@@ -60,6 +60,60 @@ GEMINI_API_URL = (
     "{model}:generateContent"
 )
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+MAX_NUMBERED_KEYS = 10
+
+
+class ApiKeyPool:
+    """Small process-local round-robin pool matching the app's numbered key convention."""
+
+    def __init__(self, env_prefix: str) -> None:
+        self.provider = env_prefix.removesuffix("_API_KEY").lower()
+        self.keys = self._read_keys(env_prefix)
+        self._cursor = 0
+
+    @staticmethod
+    def _read_keys(env_prefix: str) -> list[str]:
+        values: list[str] = []
+        for suffix in [""] + [f"_{idx}" for idx in range(1, MAX_NUMBERED_KEYS + 1)]:
+            value = os.environ.get(f"{env_prefix}{suffix}", "").strip()
+            if value and value not in values:
+                values.append(value)
+        return values
+
+    def next(self) -> str:
+        if not self.keys:
+            raise RuntimeError(f"No {self.provider} API keys are configured.")
+        key = self.keys[self._cursor % len(self.keys)]
+        self._cursor += 1
+        return key
+
+    def __bool__(self) -> bool:
+        return bool(self.keys)
+
+
+def is_quota_error(error: Exception) -> bool:
+    response = getattr(error, "response", None)
+    if response is not None and getattr(response, "status_code", None) == 429:
+        return True
+    message = str(error).lower()
+    return any(token in message for token in ("429", "rate limit", "quota", "resource exhausted"))
+
+
+def call_with_key_rotation(pool: ApiKeyPool, operation: Any) -> dict[str, Any]:
+    """Run one provider request, moving to the next key only for quota exhaustion."""
+    last_error: Exception | None = None
+    for attempt in range(len(pool.keys)):
+        try:
+            return operation(pool.next())
+        except Exception as error:
+            last_error = error
+            if not is_quota_error(error) or attempt == len(pool.keys) - 1:
+                raise
+            print(
+                f"  [{pool.provider} quota exhausted; rotating key {attempt + 2}/{len(pool.keys)}]",
+                file=sys.stderr,
+            )
+    raise RuntimeError("AI key rotation failed.") from last_error
 
 
 def load_dotenv_defaults() -> None:
@@ -389,7 +443,7 @@ def crop_visual_webp(
 
 
 def parse_answer_key_with_gemini(
-    api_key: str,
+    api_keys: ApiKeyPool,
     model: str,
     key_pages: list[Path],
     windows_dir: Path,
@@ -418,7 +472,10 @@ Return ONLY valid JSON:
         if cache_path.exists() and not force:
             result = json.loads(cache_path.read_text(encoding="utf-8"))
         else:
-            result = call_gemini_json(api_key, model, prompt, [page_path])
+            result = call_with_key_rotation(
+                api_keys,
+                lambda key: call_gemini_json(key, model, prompt, [page_path]),
+            )
             cache_path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
             if delay_seconds > 0:
                 time.sleep(delay_seconds)
@@ -428,6 +485,17 @@ Return ONLY valid JSON:
             lookup = f"id:{ext_id}" if ext_id else f"num:{q_num}"
             merged[lookup] = entry
     return merged
+
+
+def normalize_question_number(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int) and value > 0:
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        number = int(value.strip())
+        return number if number > 0 else None
+    return None
 
 
 def merge_window_results(
@@ -446,8 +514,11 @@ def merge_window_results(
                 groups_by_key[key] = grp
 
         for q in window.get("questions", []):
+            normalized_number = normalize_question_number(q.get("questionNumber"))
+            if normalized_number is not None:
+                q["questionNumber"] = normalized_number
             ext_id = q.get("externalQuestionId")
-            q_num = q.get("questionNumber")
+            q_num = normalized_number
             key = f"id:{ext_id}" if ext_id else f"num:{q_num}"
             prev = questions_by_key.get(key)
             if not prev:
@@ -472,9 +543,9 @@ def generate_explanations(
     questions: list[dict[str, Any]],
     windows_dir: Path,
     explainer: str,
-    gemini_key: str | None,
+    gemini_keys: ApiKeyPool,
     gemini_model: str,
-    groq_key: str | None,
+    groq_keys: ApiKeyPool,
     groq_model: str,
     batch_size: int,
     delay_seconds: float,
@@ -482,11 +553,11 @@ def generate_explanations(
 ) -> None:
     provider = explainer
     if provider == "auto":
-        provider = "groq" if groq_key else "gemini"
+        provider = "groq" if groq_keys else "gemini"
 
-    if provider == "groq" and not groq_key:
+    if provider == "groq" and not groq_keys:
         raise RuntimeError("GROQ_API_KEY is required when --explainer=groq.")
-    if provider == "gemini" and not gemini_key:
+    if provider == "gemini" and not gemini_keys:
         raise RuntimeError("GEMINI_API_KEY is required when --explainer=gemini.")
 
     print(f"Stage 2: Generating explanations via {provider} (batch size {batch_size})...")
@@ -502,13 +573,22 @@ def generate_explanations(
             prompt = build_explanation_prompt(subject, chunk, groups)
             try:
                 if provider == "groq":
-                    res = call_groq_json(groq_key or "", groq_model, prompt)
+                    res = call_with_key_rotation(
+                        groq_keys,
+                        lambda key: call_groq_json(key, groq_model, prompt),
+                    )
                 else:
-                    res = call_gemini_json(gemini_key or "", gemini_model, prompt, None, temperature=0.2)
+                    res = call_with_key_rotation(
+                        gemini_keys,
+                        lambda key: call_gemini_json(key, gemini_model, prompt, None, temperature=0.2),
+                    )
             except Exception as err:
-                if explainer == "auto" and provider == "groq" and gemini_key:
+                if explainer == "auto" and provider == "groq" and gemini_keys:
                     print(f"  [Groq fallback -> Gemini] {err}", file=sys.stderr)
-                    res = call_gemini_json(gemini_key, gemini_model, prompt, None, temperature=0.2)
+                    res = call_with_key_rotation(
+                        gemini_keys,
+                        lambda key: call_gemini_json(key, gemini_model, prompt, None, temperature=0.2),
+                    )
                 else:
                     raise
             cache_path.write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -586,6 +666,22 @@ def write_review_html(
     return review_path
 
 
+def question_completeness(questions: list[dict[str, Any]], expected: int) -> dict[str, Any]:
+    numbered = {
+        normalize_question_number(q.get("questionNumber"))
+        for q in questions
+        if normalize_question_number(q.get("questionNumber")) is not None
+    }
+    missing = [number for number in range(1, expected + 1) if number not in numbered]
+    return {
+        "expected": expected,
+        "extracted": len(questions),
+        "numbered": len(numbered),
+        "missingQuestionNumbers": missing,
+        "complete": len(questions) >= expected and not missing,
+    }
+
+
 def main() -> int:
     load_dotenv_defaults()
     parser = argparse.ArgumentParser(description="Extract PYQ PDF into structured JSON + cropped WebP visuals.")
@@ -605,14 +701,20 @@ def main() -> int:
     parser.add_argument("--window-step", type=int, choices=[1, 2], default=1, help="1=overlapping 2-page windows, 2=non-overlapping")
     parser.add_argument("--delay", type=float, default=4.5, help="Seconds to pause between API calls")
     parser.add_argument("--max-pages", type=int, default=None, help="Limit pages for fast test runs")
+    parser.add_argument(
+        "--expected-questions",
+        type=int,
+        default=100,
+        help="Expected numbered questions; extraction continues through every PDF page (default: 100)",
+    )
     parser.add_argument("--with-explanations", action="store_true")
     parser.add_argument("--force", action="store_true", help="Ignore cached window JSON files")
     args = parser.parse_args()
 
-    gemini_key = os.environ.get("GEMINI_API_KEY")
-    groq_key = os.environ.get("GROQ_API_KEY")
-    if not gemini_key:
-        print("Error: GEMINI_API_KEY environment variable is not set.", file=sys.stderr)
+    gemini_keys = ApiKeyPool("GEMINI_API_KEY")
+    groq_keys = ApiKeyPool("GROQ_API_KEY")
+    if not gemini_keys:
+        print("Error: GEMINI_API_KEY (or GEMINI_API_KEY_1.._10) is not set.", file=sys.stderr)
         return 1
 
     subject = load_subject_taxonomy(args.subject)
@@ -638,7 +740,10 @@ def main() -> int:
         else:
             print(f"Extracting pages {page_nums}...")
             prompt = build_extraction_prompt(subject, page_nums)
-            window_data = call_gemini_json(gemini_key, args.model, prompt, batch)
+            window_data = call_with_key_rotation(
+                gemini_keys,
+                lambda key: call_gemini_json(key, args.model, prompt, batch),
+            )
             for item in window_data.get("groups", []) + window_data.get("questions", []):
                 vis = item.get("visual") or {}
                 if vis.get("hasVisual") and isinstance(vis.get("pageNumber"), int):
@@ -681,7 +786,7 @@ def main() -> int:
         print(f"Parsing answer key {args.answer_key_pdf}...")
         key_pages = render_pdf_pages(args.answer_key_pdf, args.out_dir / "key_pages", dpi=220)
         key_map = parse_answer_key_with_gemini(
-            gemini_key,
+            gemini_keys,
             args.model,
             key_pages,
             windows_dir,
@@ -701,6 +806,14 @@ def main() -> int:
 
     # Build canonical SEO slugs
     paper_slug = slugify(args.paper_title, max_len=48)
+    cycle_key = slugify(
+        "-".join(
+            value
+            for value in (args.subject, str(args.year or ""), args.session or "", args.shift or "")
+            if value
+        ),
+        max_len=96,
+    )
     for q in questions:
         q_num = q.get("questionNumber") or q.get("externalQuestionId") or "x"
         stem_slug = slugify(q.get("stem", ""), max_len=48)
@@ -714,9 +827,9 @@ def main() -> int:
             questions=questions,
             windows_dir=windows_dir,
             explainer=args.explainer,
-            gemini_key=gemini_key,
+            gemini_keys=gemini_keys,
             gemini_model=args.model,
-            groq_key=groq_key,
+            groq_keys=groq_keys,
             groq_model=args.groq_model,
             batch_size=args.explain_batch_size,
             delay_seconds=args.delay,
@@ -732,16 +845,26 @@ def main() -> int:
         "year": args.year,
         "session": args.session,
         "shift": args.shift,
+        "cycleKey": cycle_key,
     }
     output = {
         "paper": paper_meta,
         "groups": list(groups.values()),
         "questions": questions,
+        "extraction": question_completeness(questions, args.expected_questions),
     }
     json_path = args.out_dir / "extracted.json"
     json_path.write_text(json.dumps(output, indent=2, ensure_ascii=False), encoding="utf-8")
     review_path = write_review_html(args.out_dir, paper_meta, groups, questions)
 
+    completeness = output["extraction"]
+    if not completeness["complete"]:
+        missing = completeness["missingQuestionNumbers"]
+        suffix = f" Missing: {missing}" if missing else ""
+        print(
+            f"WARNING: extracted {len(questions)}/{args.expected_questions} numbered questions.{suffix}",
+            file=sys.stderr,
+        )
     print(f"Done! Extracted {len(questions)} questions ({len(groups)} groups).")
     print(f"JSON: {json_path}")
     print(f"QA Preview: {review_path}")

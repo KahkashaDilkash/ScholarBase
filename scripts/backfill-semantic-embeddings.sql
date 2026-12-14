@@ -297,6 +297,32 @@ WHERE exam."isDeleted" = false
   )) <> ''
 ON CONFLICT ("entityType", "entityId") DO NOTHING;
 
+\echo 'Enqueuing exam questions (ExamQuestion)'
+INSERT INTO "public"."EmbeddingJob" (
+    "id",
+    "entityType",
+    "entityId",
+    "createdAt",
+    "updatedAt"
+)
+SELECT
+    gen_random_uuid()::text,
+    'EXAM_QUESTION',
+    question."id",
+    now(),
+    now()
+FROM "public"."ExamQuestion" AS question
+WHERE question."isDeleted" = false
+  AND question."embedding" IS NULL
+  AND btrim(concat_ws(
+      ' ',
+      question."stem",
+      question."topic",
+      question."explanation",
+      question."options"::text
+  )) <> ''
+ON CONFLICT ("entityType", "entityId") DO NOTHING;
+
 \echo 'Enqueuing surveys (ResearchSurvey)'
 INSERT INTO "public"."EmbeddingJob" (
     "id",

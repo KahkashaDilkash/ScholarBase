@@ -81,6 +81,20 @@ const MIGRATION = (
     ),
     "utf8",
   )
+  + readFileSync(
+    join(
+      process.cwd(),
+      "prisma/migrations/20261215100000_exam_question_search_embeddings/migration.sql",
+    ),
+    "utf8",
+  )
+  + readFileSync(
+    join(
+      process.cwd(),
+      "prisma/migrations/20261215110000_exam_question_embedding_trigger/migration.sql",
+    ),
+    "utf8",
+  )
 )
   // The original migrations are intentionally immutable; the forward migrations
   // rename these entities and the assertions validate the resulting vocabulary.
@@ -142,6 +156,9 @@ describe("semantic embedding migration", () => {
     const values = [...(enumBlock?.[1] ?? "").matchAll(/'([^']+)'/g)].map(
       (match) => match[1],
     );
+    if (MIGRATION.includes("ADD VALUE IF NOT EXISTS 'EXAM_QUESTION'")) {
+      values.push("EXAM_QUESTION");
+    }
 
     expect(values.sort()).toEqual(
       ENTITY_ENTRIES.map(([entityType]) => entityType).sort(),
@@ -172,6 +189,13 @@ describe("semantic embedding migration", () => {
 
   it("maps every table to its entity type in the enqueue function", () => {
     for (const [entityType, table] of ENTITY_ENTRIES) {
+      if (entityType === "EXAM_QUESTION") {
+        expect(MIGRATION).toContain(
+          "enqueue_exam_question_embedding_job",
+        );
+        expect(MIGRATION).toContain("'EXAM_QUESTION'");
+        continue;
+      }
       expect(MIGRATION, entityType).toContain(`WHEN '${table}' THEN`);
       expect(MIGRATION, entityType).toMatch(
         new RegExp(

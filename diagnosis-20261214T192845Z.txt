@@ -1,0 +1,483 @@
+ScholarBase 524 origin diagnostic — READ-ONLY
+script revision: 2026-12-13.3
+generated: 2026-12-14T19:28:47Z
+log window: docker --since "30 minutes ago"
+
+
+===== HOST: identity and capacity =====
+  Linux 7.0.0-1013-oracle aarch64
+  2
+  3.82 3.38 3.23 4/1637 2290617
+   19:28:47 up 52 days,  6:43,  8 users,  load average: 3.82, 3.38, 3.23
+                 total        used        free      shared  buff/cache   available
+  Mem:           11925        6140         694         729        6043        5784
+  Swap:           4095        2257        1838
+  NAME      TYPE SIZE USED PRIO
+  /swapfile file   4G 2.2G   -1
+  Filesystem      Size  Used Avail Use% Mounted on
+  /dev/sda1        96G   45G   52G  47% /
+  kvm
+
+
+===== HOST: reboots and OOM kills (the two things that look identical from a browser) =====
+  reboot   system boot  7.0.0-1013-oracl Fri Oct 23 12:45   still running
+  reboot   system boot  7.0.0-1013-oracl Fri Oct 23 09:39 - 12:44  (03:05)
+  reboot   system boot  7.0.0-1013-oracl Thu Oct 22 19:28 - 09:33  (14:04)
+  reboot   system boot  7.0.0-1013-oracl Thu Oct 22 19:25 - 19:28  (00:02)
+  reboot   system boot  6.17.0-1020-orac Thu Oct 22 19:17 - 19:24  (00:07)
+  2026-10-23 12:45:21
+  (no output)
+  (no output)
+
+
+===== DOCKER: running containers (status + uptime; a short uptime means it restarted) =====
+  NAMES                                              STATUS                      IMAGE
+  92fpvjhtgkba3yqdjhupe1zz-20261214T185021           Up 37 minutes (healthy)     ghcr.io/aaquibdilkash/scholarbase:staging
+  k19yabpevnu7wnyiupridxmw-20261214T185017           Up 37 minutes (unhealthy)   ghcr.io/aaquibdilkash/scholarbase:production
+  coolify-sentinel                                   Up 11 days (healthy)        coollabsio/sentinel:1.1.10
+  coolify                                            Up 2 weeks (healthy)        coollabsio/coolify:4.7.10
+  coolify-db                                         Up 2 weeks (healthy)        postgres:15-alpine
+  coolify-redis                                      Up 2 weeks (healthy)        redis:7-alpine
+  supabase-storage-1gzzigqz5jnyp8nsmjxzcauc          Up 6 weeks (healthy)        supabase/storage-api:v1.44.2
+  supabase-meta-1gzzigqz5jnyp8nsmjxzcauc             Up 6 weeks (healthy)        supabase/postgres-meta:v0.95.2
+  supabase-studio-1gzzigqz5jnyp8nsmjxzcauc           Up 6 weeks (healthy)        supabase/studio:2026.03.16-sha-5528817
+  supabase-auth-1gzzigqz5jnyp8nsmjxzcauc             Up 6 weeks (healthy)        supabase/gotrue:v2.186.0
+  supabase-supavisor-1gzzigqz5jnyp8nsmjxzcauc        Up 6 weeks (healthy)        supabase/supavisor:2.7.4
+  realtime-dev-1gzzigqz5jnyp8nsmjxzcauc              Up 6 weeks (healthy)        supabase/realtime:v2.76.5
+  supabase-edge-functions-1gzzigqz5jnyp8nsmjxzcauc   Up 6 weeks (healthy)        supabase/edge-runtime:v1.71.2
+  supabase-rest-1gzzigqz5jnyp8nsmjxzcauc             Up 6 weeks                  postgrest/postgrest:v14.6
+  supabase-kong-1gzzigqz5jnyp8nsmjxzcauc             Up 6 weeks (healthy)        kong/kong:3.9.1
+  supabase-analytics-1gzzigqz5jnyp8nsmjxzcauc        Up 6 weeks (healthy)        supabase/logflare:1.31.2
+  supabase-db-1gzzigqz5jnyp8nsmjxzcauc               Up 6 weeks (healthy)        supabase/postgres:15.8.1.085
+  supabase-minio-1gzzigqz5jnyp8nsmjxzcauc            Up 6 weeks (healthy)        pgsty/silo:RELEASE.2026-10-15T00-00-00Z
+  supabase-vector-1gzzigqz5jnyp8nsmjxzcauc           Up 6 weeks (healthy)        timberio/vector:0.53.0-alpine
+  imgproxy-1gzzigqz5jnyp8nsmjxzcauc                  Up 6 weeks (healthy)        darthsim/imgproxy:v3.30.1
+  supabase-storage-wymwfhtdtx1numd0ulns7fx8          Up 6 weeks (healthy)        supabase/storage-api:v1.44.2
+  supabase-meta-wymwfhtdtx1numd0ulns7fx8             Up 6 weeks (healthy)        supabase/postgres-meta:v0.95.2
+  supabase-supavisor-wymwfhtdtx1numd0ulns7fx8        Up 6 weeks (healthy)        supabase/supavisor:2.7.4
+  supabase-auth-wymwfhtdtx1numd0ulns7fx8             Up 6 weeks (healthy)        supabase/gotrue:v2.186.0
+  supabase-studio-wymwfhtdtx1numd0ulns7fx8           Up 6 weeks (healthy)        supabase/studio:2026.03.16-sha-5528817
+  supabase-rest-wymwfhtdtx1numd0ulns7fx8             Up 6 weeks                  postgrest/postgrest:v14.6
+  supabase-kong-wymwfhtdtx1numd0ulns7fx8             Up 6 weeks (healthy)        kong/kong:3.9.1
+  realtime-dev-wymwfhtdtx1numd0ulns7fx8              Up 6 weeks (healthy)        supabase/realtime:v2.76.5
+  supabase-edge-functions-wymwfhtdtx1numd0ulns7fx8   Up 6 weeks (healthy)        supabase/edge-runtime:v1.71.2
+  supabase-analytics-wymwfhtdtx1numd0ulns7fx8        Up 6 weeks (healthy)        supabase/logflare:1.31.2
+  supabase-db-wymwfhtdtx1numd0ulns7fx8               Up 6 weeks (healthy)        supabase/postgres:15.8.1.085
+  supabase-minio-wymwfhtdtx1numd0ulns7fx8            Up 6 weeks (healthy)        pgsty/silo:RELEASE.2026-10-15T00-00-00Z
+  supabase-vector-wymwfhtdtx1numd0ulns7fx8           Up 6 weeks (healthy)        timberio/vector:0.53.0-alpine
+  imgproxy-wymwfhtdtx1numd0ulns7fx8                  Up 6 weeks (healthy)        darthsim/imgproxy:v3.30.1
+  coolify-proxy                                      Up 7 weeks (healthy)        traefik:v3.7
+  coolify-proxy-error-pages                          Up 7 weeks                  busybox:musl
+  coolify-proxy-logrotate                            Up 7 weeks                  alpine:3.24
+
+
+===== DOCKER: live CPU / memory per container (docker stats snapshot) =====
+  NAME                                               CPU %     MEM USAGE / LIMIT     MEM %
+  92fpvjhtgkba3yqdjhupe1zz-20261214T185021           0.00%     327.3MiB / 11.65GiB   2.74%
+  k19yabpevnu7wnyiupridxmw-20261214T185017           90.73%    762.2MiB / 11.65GiB   6.39%
+  coolify-sentinel                                   0.05%     25.14MiB / 11.65GiB   0.21%
+  coolify                                            0.46%     442MiB / 11.65GiB     3.71%
+  coolify-db                                         0.00%     73.2MiB / 11.65GiB    0.61%
+  coolify-redis                                      2.38%     13.86MiB / 11.65GiB   0.12%
+  supabase-storage-1gzzigqz5jnyp8nsmjxzcauc          0.00%     107.2MiB / 11.65GiB   0.90%
+  supabase-meta-1gzzigqz5jnyp8nsmjxzcauc             0.20%     66.07MiB / 11.65GiB   0.55%
+  supabase-studio-1gzzigqz5jnyp8nsmjxzcauc           0.01%     175.9MiB / 11.65GiB   1.47%
+  supabase-auth-1gzzigqz5jnyp8nsmjxzcauc             1.78%     15.79MiB / 11.65GiB   0.13%
+  supabase-supavisor-1gzzigqz5jnyp8nsmjxzcauc        0.28%     71.64MiB / 11.65GiB   0.60%
+  realtime-dev-1gzzigqz5jnyp8nsmjxzcauc              0.21%     75.51MiB / 11.65GiB   0.63%
+  supabase-edge-functions-1gzzigqz5jnyp8nsmjxzcauc   0.01%     1.68MiB / 11.65GiB    0.01%
+  supabase-rest-1gzzigqz5jnyp8nsmjxzcauc             0.04%     42.82MiB / 11.65GiB   0.36%
+  supabase-kong-1gzzigqz5jnyp8nsmjxzcauc             0.18%     211.8MiB / 11.65GiB   1.78%
+  supabase-analytics-1gzzigqz5jnyp8nsmjxzcauc        0.36%     231.5MiB / 11.65GiB   1.94%
+  supabase-db-1gzzigqz5jnyp8nsmjxzcauc               3.76%     417.9MiB / 11.65GiB   3.50%
+  supabase-minio-1gzzigqz5jnyp8nsmjxzcauc            0.00%     65.78MiB / 11.65GiB   0.55%
+  supabase-vector-1gzzigqz5jnyp8nsmjxzcauc           0.08%     13.59MiB / 11.65GiB   0.11%
+  imgproxy-1gzzigqz5jnyp8nsmjxzcauc                  0.00%     10.86MiB / 11.65GiB   0.09%
+  supabase-storage-wymwfhtdtx1numd0ulns7fx8          0.00%     102.8MiB / 11.65GiB   0.86%
+  supabase-meta-wymwfhtdtx1numd0ulns7fx8             0.21%     76.57MiB / 11.65GiB   0.64%
+  supabase-supavisor-wymwfhtdtx1numd0ulns7fx8        0.33%     85.75MiB / 11.65GiB   0.72%
+  supabase-auth-wymwfhtdtx1numd0ulns7fx8             0.01%     25.23MiB / 11.65GiB   0.21%
+  supabase-studio-wymwfhtdtx1numd0ulns7fx8           3.73%     190.7MiB / 11.65GiB   1.60%
+  supabase-rest-wymwfhtdtx1numd0ulns7fx8             0.06%     28.33MiB / 11.65GiB   0.24%
+  supabase-kong-wymwfhtdtx1numd0ulns7fx8             0.20%     216.1MiB / 11.65GiB   1.81%
+  realtime-dev-wymwfhtdtx1numd0ulns7fx8              0.26%     67.89MiB / 11.65GiB   0.57%
+  supabase-edge-functions-wymwfhtdtx1numd0ulns7fx8   0.00%     1.707MiB / 11.65GiB   0.01%
+  supabase-analytics-wymwfhtdtx1numd0ulns7fx8        0.39%     248.4MiB / 11.65GiB   2.08%
+  supabase-db-wymwfhtdtx1numd0ulns7fx8               0.83%     335.7MiB / 11.65GiB   2.81%
+  supabase-minio-wymwfhtdtx1numd0ulns7fx8            0.01%     81.15MiB / 11.65GiB   0.68%
+  supabase-vector-wymwfhtdtx1numd0ulns7fx8           1.66%     14.54MiB / 11.65GiB   0.12%
+  imgproxy-wymwfhtdtx1numd0ulns7fx8                  5.71%     11.68MiB / 11.65GiB   0.10%
+  coolify-proxy                                      2.09%     66.3MiB / 11.65GiB    0.56%
+  coolify-proxy-error-pages                          0.04%     544KiB / 11.65GiB     0.00%
+  coolify-proxy-logrotate                            0.00%     616KiB / 11.65GiB     0.01%
+
+
+===== DOCKER: restart counts, health status, start times =====
+  92fpvjhtgkba3yqdjhupe1zz-20261214T185021      restarts=0   health=healthy      started=2026-12-14T18:51:19.848212475Z
+  k19yabpevnu7wnyiupridxmw-20261214T185017      restarts=0   health=unhealthy    started=2026-12-14T18:51:05.945936741Z
+  coolify-sentinel                              restarts=0   health=healthy      started=2026-12-03T14:03:28.979126622Z
+  coolify                                       restarts=0   health=healthy      started=2026-11-29T00:43:37.64863178Z
+  coolify-db                                    restarts=0   health=healthy      started=2026-11-29T00:43:31.632993639Z
+  coolify-redis                                 restarts=0   health=healthy      started=2026-11-29T00:43:31.800388495Z
+  supabase-storage-1gzzigqz5jnyp8nsmjxzcauc     restarts=0   health=healthy      started=2026-11-02T10:09:04.685386106Z
+  supabase-meta-1gzzigqz5jnyp8nsmjxzcauc        restarts=0   health=healthy      started=2026-11-02T10:09:01.654778746Z
+  supabase-studio-1gzzigqz5jnyp8nsmjxzcauc      restarts=0   health=healthy      started=2026-11-02T10:08:55.083199871Z
+  supabase-auth-1gzzigqz5jnyp8nsmjxzcauc        restarts=0   health=healthy      started=2026-11-02T10:08:56.778672078Z
+  supabase-supavisor-1gzzigqz5jnyp8nsmjxzcauc   restarts=0   health=healthy      started=2026-11-02T10:08:54.534532301Z
+  realtime-dev-1gzzigqz5jnyp8nsmjxzcauc         restarts=0   health=healthy      started=2026-11-02T10:08:59.590268272Z
+  supabase-edge-functions-1gzzigqz5jnyp8nsmjxzcauc restarts=0   health=healthy      started=2026-11-02T10:08:54.759787272Z
+  supabase-rest-1gzzigqz5jnyp8nsmjxzcauc        restarts=0   health=none         started=2026-11-02T10:08:55.870341903Z
+  supabase-kong-1gzzigqz5jnyp8nsmjxzcauc        restarts=0   health=healthy      started=2026-11-02T10:08:58.571358305Z
+  supabase-analytics-1gzzigqz5jnyp8nsmjxzcauc   restarts=0   health=healthy      started=2026-11-02T10:08:43.664229822Z
+  supabase-db-1gzzigqz5jnyp8nsmjxzcauc          restarts=0   health=healthy      started=2026-11-02T10:08:37.77268591Z
+  supabase-minio-1gzzigqz5jnyp8nsmjxzcauc       restarts=0   health=healthy      started=2026-11-02T10:08:30.538623457Z
+  supabase-vector-1gzzigqz5jnyp8nsmjxzcauc      restarts=0   health=healthy      started=2026-11-02T10:08:31.324596164Z
+  imgproxy-1gzzigqz5jnyp8nsmjxzcauc             restarts=0   health=healthy      started=2026-11-02T10:08:30.838170255Z
+  supabase-storage-wymwfhtdtx1numd0ulns7fx8     restarts=0   health=healthy      started=2026-11-01T12:56:35.666008661Z
+  supabase-meta-wymwfhtdtx1numd0ulns7fx8        restarts=0   health=healthy      started=2026-11-01T12:56:29.699108229Z
+  supabase-supavisor-wymwfhtdtx1numd0ulns7fx8   restarts=0   health=healthy      started=2026-11-01T12:56:30.649442114Z
+  supabase-auth-wymwfhtdtx1numd0ulns7fx8        restarts=0   health=healthy      started=2026-11-01T12:56:34.802238592Z
+  supabase-studio-wymwfhtdtx1numd0ulns7fx8      restarts=0   health=healthy      started=2026-11-01T12:56:29.445554942Z
+  supabase-rest-wymwfhtdtx1numd0ulns7fx8        restarts=0   health=none         started=2026-11-01T12:56:32.520670328Z
+  supabase-kong-wymwfhtdtx1numd0ulns7fx8        restarts=0   health=healthy      started=2026-11-01T12:56:31.615133461Z
+  realtime-dev-wymwfhtdtx1numd0ulns7fx8         restarts=0   health=healthy      started=2026-11-01T12:56:30.173514067Z
+  supabase-edge-functions-wymwfhtdtx1numd0ulns7fx8 restarts=0   health=healthy      started=2026-11-01T12:56:33.447387175Z
+  supabase-analytics-wymwfhtdtx1numd0ulns7fx8   restarts=0   health=healthy      started=2026-11-01T12:56:18.58622919Z
+  supabase-db-wymwfhtdtx1numd0ulns7fx8          restarts=0   health=healthy      started=2026-11-01T12:56:12.499565082Z
+  supabase-minio-wymwfhtdtx1numd0ulns7fx8       restarts=0   health=healthy      started=2026-11-01T12:56:06.115211792Z
+  supabase-vector-wymwfhtdtx1numd0ulns7fx8      restarts=0   health=healthy      started=2026-11-01T12:56:06.5341373Z
+  imgproxy-wymwfhtdtx1numd0ulns7fx8             restarts=0   health=healthy      started=2026-11-01T12:56:05.83694414Z
+  coolify-proxy                                 restarts=0   health=healthy      started=2026-10-24T13:17:54.462276517Z
+  coolify-proxy-error-pages                     restarts=0   health=none         started=2026-10-24T08:49:00.656963158Z
+  coolify-proxy-logrotate                       restarts=0   health=none         started=2026-10-24T08:48:50.558307364Z
+
+
+===== DOCKER: app container resource limits (0/0 = unlimited, the usual 2-OCPU starvation setup) =====
+  app container: k19yabpevnu7wnyiupridxmw-20261214T185017
+  cpus=0 mem_limit=0 cpu_shares=1024
+
+
+===== APP: is the Node process answering right now? (5 probes, 5s cap each) =====
+  A stalled event loop shows up here as non-200 or >2s total, not as an error log.
+  /synth/papers is probed too: it is the page that was timing out.
+curl: (28) Operation timed out after 5001 milliseconds with 0 bytes received
+  / #1: http=000 total=5.001045s connect=0.000148s
+  / #1: no timing (container blocked past 5s, or the request was cut)
+  / #2: http=000 total=5.000170s connect=0.000181s
+curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
+  / #2: no timing (container blocked past 5s, or the request was cut)
+curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
+  /synth/papers #1: http=000 total=5.000679s connect=0.000137s
+  /synth/papers #1: no timing (container blocked past 5s, or the request was cut)
+curl: (28) Operation timed out after 5002 milliseconds with 0 bytes received
+  /synth/papers #2: http=000 total=5.003774s connect=0.000177s
+  /synth/papers #2: no timing (container blocked past 5s, or the request was cut)
+  --- /api/health (only responds once that route exists) ---
+  /api/health: http=000 total=5.000417s
+curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
+
+
+===== APP: log line volume per minute in the window (a silent gap = frozen event loop) =====
+        1 invalid
+
+
+===== APP: recent errors / stalls / cron runs (tail 150) =====
+
+
+===== PROXY: container (Traefik — imgproxy is an image service, not the reverse proxy) =====
+  proxy container: coolify-proxy
+
+
+===== PROXY: 499/502/503/504 and gateway errors in the window =====
+  (no 499/5xx lines). Two possibilities, and they matter:
+    - nothing was rejected at the proxy, or
+    - Traefik access logging is off, so there is nothing to see.
+  Check whether request lines appear at all:
+    sudo docker logs --tail 20 'coolify-proxy'
+
+
+===== POSTGRES: containers =====
+
+  ---- db container: supabase-db-1gzzigqz5jnyp8nsmjxzcauc
+  role: postgres
+-- is this the DB the app uses? (app IP(s): 10.0.2.40 )
+  connections_from_app
+  0
+  (1 row)
+-- version and hard limits
+  version
+  PostgreSQL 15.8 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 13.2.0, 64-bit
+  (1 row)
+  statement_timeout
+  0
+  (1 row)
+  idle_in_transaction_session_timeout
+  0
+  (1 row)
+  max_connections
+  100
+  (1 row)
+  shared_buffers
+  128MB
+  (1 row)
+  work_mem
+  4MB
+  (1 row)
+  log_min_duration_statement
+  -1
+  (1 row)
+
+-- connections by state (a pile of 'idle in transaction' blocks the pool)
+  state|count
+  idle|41
+  active|1
+  (2 rows)
+
+-- longest-running client backends right now
+  pid|usename|state|wait_event_type|wait_event|secs|query
+  83|authenticator|idle|Client|ClientRead|3662431|LISTEN "pgrst"
+  167|supabase_admin|idle|Client|ClientRead|3662401|LISTEN "supavisor_local_2_7"
+  225|supabase_admin|idle|Client|ClientRead|3662390|LISTEN "4GQDL6Q7DB6LDKLPL3METX5RSTWJCVUXECDPQFHKUF7R3TBTUXKA____"
+  2215287|supabase_admin|idle|Client|ClientRead|662|COMMIT
+  2216641|authenticator|idle|Client|ClientRead|559|COMMIT
+  72|supabase_admin|idle|Client|ClientRead|369|INSERT INTO "_analytics"."log_events_61dc6f5a_eaa1_441d_87de_fc32a6035d98" ("id","timestamp","body","event_message") VALUES ($1,$2,$3,$4),($
+  71|supabase_admin|idle|Client|ClientRead|233|INSERT INTO "_analytics"."log_events_44f7d59e_a625_4867_893b_2753effd32a1" ("id","timestamp","body","event_message") VALUES ($1,$2,$3,$4)
+  166|supabase_admin|idle|Client|ClientRead|181|SELECT 1
+  73|supabase_admin|idle|Client|ClientRead|163|INSERT INTO "_analytics"."log_events_44f7d59e_a625_4867_893b_2753effd32a1" ("id","timestamp","body","event_message") VALUES ($1,$2,$3,$4),($
+  214|supabase_admin|idle|Client|ClientRead|119|SELECT t0."id", t0."name", t0."external_id", t0."jwt_secret", t0."jwt_jwks", t0."postgres_cdc_default", t0."max_concurrent_users", t0."max_e
+  213|supabase_admin|idle|Client|ClientRead|119|SELECT e0."id", e0."type", e0."settings", e0."tenant_external_id", e0."inserted_at", e0."updated_at", e0."tenant_external_id" FROM "extensio
+  175|supabase_admin|idle|Client|ClientRead|115|SELECT 1
+  170|supabase_admin|idle|Client|ClientRead|100|SELECT 1
+  168|supabase_admin|idle|Client|ClientRead|90|SELECT 1
+  172|supabase_admin|idle|Client|ClientRead|85|SELECT 1
+  (15 rows)
+
+-- table sizes and estimated live rows (is LiteratureWork a five-million-row table?)
+  relname|est_rows|total
+  Journal|245|4472 kB
+  User|11|560 kB
+  Notification|185|408 kB
+  LiteratureWork|-1|376 kB
+  EmbeddingJob|0|128 kB
+  Message|55|128 kB
+  (6 rows)
+
+-- indexes on LiteratureWork (the /synth/papers query needs isIndexable + enrichedAt + slug)
+  indexname|indexdef
+  LiteratureWork_pkey|CREATE UNIQUE INDEX "LiteratureWork_pkey" ON public."LiteratureWork" USING btree (id)
+  LiteratureWork_openAlexId_key|CREATE UNIQUE INDEX "LiteratureWork_openAlexId_key" ON public."LiteratureWork" USING btree ("openAlexId")
+  LiteratureWork_doi_key|CREATE UNIQUE INDEX "LiteratureWork_doi_key" ON public."LiteratureWork" USING btree (doi)
+  LiteratureWork_slug_key|CREATE UNIQUE INDEX "LiteratureWork_slug_key" ON public."LiteratureWork" USING btree (slug)
+  LiteratureWork_isIndexable_enrichedAt_idx|CREATE INDEX "LiteratureWork_isIndexable_enrichedAt_idx" ON public."LiteratureWork" USING btree ("isIndexable", "enrichedAt" DESC)
+  LiteratureWork_journalId_idx|CREATE INDEX "LiteratureWork_journalId_idx" ON public."LiteratureWork" USING btree ("journalId")
+  LiteratureWork_publicationYear_idx|CREATE INDEX "LiteratureWork_publicationYear_idx" ON public."LiteratureWork" USING btree ("publicationYear" DESC)
+  (7 rows)
+
+-- seq scans vs index scans (a high seq_scan on a big table is a missing index)
+  relname|seq_scan|idx_scan|n_live_tup
+  User|56701|6208|11
+  ConversationParticipant|14963|1571|27
+  EmbeddingJob|12333|5526|0
+  Message|11080|4832|55
+  SocialPost|6748|1228|16
+  Journal|4128|19285|245
+  Supervisor|3978|563|4
+  Notification|3673|6839|191
+  Follows|3596|15780|6
+  ResearchSurvey|3141|796|8
+  CallForPaper|2501|494|10
+  Conversation|2494|5692|11
+  (12 rows)
+
+-- pg_stat_statements present?
+  extname
+  pg_stat_statements
+  (1 row)
+-- top 12 statements by total time (only if the extension above exists)
+  calls|total_ms|mean_ms|rows|query
+  465|55368.6|119.07|555210|SELECT name FROM pg_timezone_names
+  892084|51724.4|0.06|8028756|SELECT s0."id", s0."name", s0."service_name", s0."token", s0."public_token", s0."favorite", s0."bigquery_table
+  465|48453.9|104.20|71003|WITH -- Recursively get the base types of domains base_types AS ( WITH RECURSIVE recurse AS ( SELECT oid, typb
+  1363414|37392.7|0.03|0|SELECT b0."id", b0."name", b0."description", b0."token", b0."type", b0."config_encrypted", b0."metadata", b0."
+  892066|33323.0|0.04|1784132|SELECT e0."id", e0."token", e0."name", e0."query", e0."description", e0."language", e0."source_mapping", e0."s
+  109236|24292.1|0.22|109236|SELECT * FROM pgbouncer.get_auth($1)
+  2261063|20136.1|0.01|0|WITH rows AS ( SELECT ctid FROM net._http_response WHERE created < now() - $1 ORDER BY created LIMIT $2 ) DELE
+  892138|19701.1|0.02|892138|SELECT u0."id", u0."email", u0."provider", u0."token", u0."api_key", u0."old_api_key", u0."email_preferred", u
+  905016|19367.6|0.02|905016|SELECT s0."id", s0."all_logs_logged", s0."node", s0."inserted_at", s0."updated_at" FROM "system_metrics" AS s0
+  892084|18345.7|0.02|892084|SELECT p0."id", p0."name", p0."stripe_id", p0."price", p0."period", p0."limit_sources", p0."limit_rate_limit",
+  465|16772.1|36.07|7586|WITH -- Recursively get the base types of domains base_types AS ( WITH RECURSIVE recurse AS ( SELECT oid, typb
+  58|16282.0|280.72|9783|with table_privileges as ( -- Despite the name `table_privileges`, this includes other kinds of relations: -- 
+  (12 rows)
+
+-- postgres log in the window (slow statements, errors) — empty means not logged
+  (nothing. Check log_min_duration_statement above: -1 means slow
+   statements are never logged, so absence here proves nothing.)
+
+  ---- db container: supabase-db-wymwfhtdtx1numd0ulns7fx8
+  role: postgres
+-- is this the DB the app uses? (app IP(s): 10.0.2.40 )
+  connections_from_app
+  0
+  (1 row)
+-- version and hard limits
+  version
+  PostgreSQL 15.8 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 13.2.0, 64-bit
+  (1 row)
+  statement_timeout
+  0
+  (1 row)
+  idle_in_transaction_session_timeout
+  0
+  (1 row)
+  max_connections
+  100
+  (1 row)
+  shared_buffers
+  128MB
+  (1 row)
+  work_mem
+  4MB
+  (1 row)
+  log_min_duration_statement
+  -1
+  (1 row)
+
+-- connections by state (a pile of 'idle in transaction' blocks the pool)
+  state|count
+  idle|58
+  active|1
+  (2 rows)
+
+-- longest-running client backends right now
+  pid|usename|state|wait_event_type|wait_event|secs|query
+  89|authenticator|idle|Client|ClientRead|3738776|LISTEN "pgrst"
+  207|supabase_admin|idle|Client|ClientRead|3738746|LISTEN "supavisor_local_2_7"
+  253|supabase_admin|idle|Client|ClientRead|3738742|LISTEN "4GQDL6Q7DB6LDKLPL3METX5RSTWJCVUXECDPQFHKUF7R3TBTUXKA____"
+  214|supabase_admin|idle|Client|ClientRead|970|SELECT 1
+  2222397|authenticator|idle|Client|ClientRead|498|COMMIT
+  216|supabase_admin|idle|Client|ClientRead|479|SELECT 1
+  72|supabase_admin|idle|Client|ClientRead|375|INSERT INTO "_analytics"."log_events_2975a2f7_ebcd_4d56_adf2_92a96f0dd3c6" ("id","timestamp","body","event_message") VALUES ($1,$2,$3,$4),($
+  73|supabase_admin|idle|Client|ClientRead|365|INSERT INTO "_analytics"."log_events_f6eaa018_067c_4ae8_8f5b_ad2eedcbaf06" ("id","timestamp","body","event_message") VALUES ($1,$2,$3,$4),($
+  219|supabase_admin|idle|Client|ClientRead|352|SELECT 1
+  223|supabase_admin|idle|Client|ClientRead|342|SELECT 1
+  212|supabase_admin|idle|Client|ClientRead|337|SELECT 1
+  2215362|postgres|idle|Client|ClientRead|324|SELECT "public"."LiteratureWork"."id", "public"."LiteratureWork"."openAlexId", "public"."LiteratureWork"."isEnriched", "public"."LiteratureW
+  227|supabase_admin|idle|Client|ClientRead|287|SELECT 1
+  210|supabase_admin|idle|Client|ClientRead|256|SELECT 1
+  221|supabase_admin|idle|Client|ClientRead|246|SELECT 1
+  (15 rows)
+
+-- table sizes and estimated live rows (is LiteratureWork a five-million-row table?)
+  relname|est_rows|total
+  Journal|185030|1825 MB
+  EmbeddingJob|1|35 MB
+  LiteratureWork|2019|9144 kB
+  Notification|403|704 kB
+  User|9|560 kB
+  Message|-1|48 kB
+  (6 rows)
+
+-- indexes on LiteratureWork (the /synth/papers query needs isIndexable + enrichedAt + slug)
+  indexname|indexdef
+  LiteratureWork_pkey|CREATE UNIQUE INDEX "LiteratureWork_pkey" ON public."LiteratureWork" USING btree (id)
+  LiteratureWork_openAlexId_key|CREATE UNIQUE INDEX "LiteratureWork_openAlexId_key" ON public."LiteratureWork" USING btree ("openAlexId")
+  LiteratureWork_doi_key|CREATE UNIQUE INDEX "LiteratureWork_doi_key" ON public."LiteratureWork" USING btree (doi)
+  LiteratureWork_slug_key|CREATE UNIQUE INDEX "LiteratureWork_slug_key" ON public."LiteratureWork" USING btree (slug)
+  LiteratureWork_isIndexable_enrichedAt_idx|CREATE INDEX "LiteratureWork_isIndexable_enrichedAt_idx" ON public."LiteratureWork" USING btree ("isIndexable", "enrichedAt" DESC)
+  LiteratureWork_journalId_idx|CREATE INDEX "LiteratureWork_journalId_idx" ON public."LiteratureWork" USING btree ("journalId")
+  LiteratureWork_publicationYear_idx|CREATE INDEX "LiteratureWork_publicationYear_idx" ON public."LiteratureWork" USING btree ("publicationYear" DESC)
+  (7 rows)
+
+-- seq scans vs index scans (a high seq_scan on a big table is a missing index)
+  relname|seq_scan|idx_scan|n_live_tup
+  User|455815|527152|10
+  Journal|29755|5360818|185030
+  EmbeddingJob|12967|917139|2
+  Exam|9276|646|19
+  AcademicPosition|6852|78610|236
+  Admission|6719|48193|177
+  CallForPaper|5938|35892|109
+  ResearchGrant|4855|5023|32
+  Article|4678|2004|18
+  ResearchTool|4305|4254|38
+  SocialPost|4062|1643|8
+  Course|4039|4676|40
+  (12 rows)
+
+-- pg_stat_statements present?
+  extname
+  pg_stat_statements
+  (1 row)
+-- top 12 statements by total time (only if the extension above exists)
+  calls|total_ms|mean_ms|rows|query
+  54|3001467.4|55582.73|54|SELECT update_trending_scores()
+  298033|2757284.1|9.25|298033|UPDATE "Journal" SET "embedding" = $1::vector WHERE "id" = $2 AND "isDeleted" = $3
+  366675|2445116.3|6.67|366675|UPDATE "public"."Journal" SET "title" = $1, "issn" = $2, "publisher" = $3, "website" = $4, "subjectArea" = $5,
+  263467|1468064.3|5.57|1580802|SELECT candidate."id", ( $5 - ( candidate."embedding" <=> ( SELECT "embedding" FROM "Journal" WHERE "id" = $1 
+  2063|968085.4|469.26|2063|SELECT "public"."Journal"."id", "public"."Journal"."title", "public"."Journal"."issn", "public"."Journal"."pub
+  3716|875762.0|235.67|3716|SELECT "public"."Journal"."id", "public"."Journal"."issn", "public"."Journal"."authorId", "public"."Journal"."
+  159567|837367.6|5.25|159567|UPDATE "public"."Journal" SET "sourceDataCheckedAt" = $1, "updatedAt" = $2 WHERE ("public"."Journal"."id" = $3
+  747|689938.1|923.61|34557713|SELECT "public"."Journal"."id", "public"."Journal"."createdAt", "public"."Journal"."editedAt" FROM "public"."J
+  1749|651087.7|372.26|17490|SELECT "public"."Journal"."id" FROM "public"."Journal" WHERE ("public"."Journal"."isDeleted" = $1 AND "public"
+  923|616386.5|667.81|923|UPDATE "public"."Journal" SET "aboutAttempts" = $1, "aboutRetryAt" = $2, "updatedAt" = $3 WHERE ("public"."Jou
+  3716|574368.8|154.57|180833|SELECT "public"."Journal"."id", "public"."Journal"."issn", "public"."Journal"."authorId", "public"."Journal"."
+  185166|545779.9|2.95|2|SELECT "public"."Journal"."id" FROM "public"."Journal" WHERE ("public"."Journal"."issn" = $1 AND ("public"."Jo
+  (12 rows)
+
+-- postgres log in the window (slow statements, errors) — empty means not logged
+  (nothing. Check log_min_duration_statement above: -1 means slow
+   statements are never logged, so absence here proves nothing.)
+
+
+===== HOW TO READ THIS REPORT =====
+
+0. DOCKER: how many containers, and of what
+   - Count the Supabase stacks. Two complete stacks (storage/auth/db/kong/
+     realtime/analytics/... per stack) plus two app containers on one box is
+     the single biggest explanation for a 2-vCPU host that 524s: postgres,
+     gotrue, kong and logflare compete with the web process for the same cores.
+   - Two supabase-db containers: the one whose "shares a docker network with
+     the app" line says yes is the one the site actually queries.
+
+1. APP probes (section "is the Node process answering right now?")
+   - non-200 or total > 2s        -> the Node process is starved. The 524 is
+                                     in-process CPU/GC, not the network.
+   - all 200 in < 300 ms          -> the process is healthy now. Compare with
+                                     the log-volume-per-minute table: a gap of
+                                     whole minutes during the 524 window means
+                                     the same thing, historically.
+   - "this container started after --since" -> the app was redeployed and the
+     old container (with the incident's logs) is gone. The PROXY section still
+     covers the window, because the proxy container outlives redeploys.
+
+2. HOST: free -m / loadavg / dmesg OOM lines
+   - loadavg above nproc          -> CPU saturation (crons + Postgres on one box)
+   - "killed process ... node"    -> the container was OOM-killed; Coolify then
+                                     restarted it, which the browser shows as a
+                                     524/502, and RestartCount > 0 confirms it.
+   - swap in use on an ARM box    -> the whole VM is thrashing, everything stalls.
+
+3. DOCKER stats / restart counts
+   - a short uptime or RestartCount > 0 on the app -> it restarted during the
+     incident. That is a memory or crash problem, not a slow query.
+   - "Up N minutes" with restarts=0 is a redeploy, not a crash. The difference
+     matters: a crash is a bug, a redeploy just erased the evidence.
+
+4. POSTGRES: longest-running backends + seq scans
+   - a query with large `secs` during the window -> the DB was the stall.
+   - high seq_scan on LiteratureWork with a big n_live_tup -> `/synth/papers`
+     is doing a table scan; the fix is an index, not a timeout bump.
+
+5. PROXY: 504 lines
+   - 504 with no app error -> the proxy could not get a connection; look at
+     connection limits and at whether the app was blocked at that second.
+   - no lines at all -> check that Traefik access logging is on before
+     concluding "the proxy saw nothing".
+
+To catch the next one live, leave this running during the incident (it only
+attaches listeners, it does not modify anything):
+
+   sudo docker events --filter type=container \
+     --filter event=oom --filter event=die --filter event=restart \
+     --format '{{.Time}} {{.Actor.Attributes.name}} {{.Action}}'
+

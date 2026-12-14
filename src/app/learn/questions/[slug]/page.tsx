@@ -22,6 +22,8 @@ import { RemovedContentNotice } from "@/components/moderation/RemovedContentNoti
 import { getModeratorDeletedContent } from "@/lib/deleted-content";
 import { isUserAdmin } from "@/lib/auth";
 import { QuestionPracticeClient } from "@/components/exam-prep/QuestionPracticeClient";
+import RelatedContent from "@/components/content/RelatedContent";
+import { getRelatedContent } from "@/lib/semantic/related";
 
 export async function generateMetadata({
   params,
@@ -103,6 +105,7 @@ export default async function ExamQuestionDetailPage({
   const isOwner = Boolean(user && user.id === question.author?.id);
   // Only pay for the admin lookup when the viewer is not the author.
   const isAdmin = user && !isOwner ? await isUserAdmin(user.id) : false;
+  const relatedQuestions = await getRelatedContent("EXAM_QUESTION", question.id);
   const examLabel = EXAM_TYPE_LABELS[question.examType];
   const answerSummary =
     question.explanation ??
@@ -237,6 +240,13 @@ export default async function ExamQuestionDetailPage({
           module="examQuestion"
           currentUserId={user?.id || null}
           postAuthorId={question.author?.id}
+        />
+      }
+      relatedContent={
+        <RelatedContent
+          key="similar-exam-questions"
+          title="Similar questions"
+          items={relatedQuestions}
         />
       }
     >

@@ -65,6 +65,8 @@ export type ContentListArgs = {
   dateKeys?: readonly string[];
   /** Extra cache-key discriminators beyond the tag. */
   keyParts?: readonly string[];
+  /** Module-specific, server-built scope predicates. Request values remain data. */
+  buildWhere?: (args: Record<string, unknown>) => Record<string, unknown>;
   /**
    * Materialized counters read live in the overlay on every page load, with the
    * cached batch as fallback. Defaults to {@link CONTENT_COUNTER_KEYS}.
@@ -169,6 +171,7 @@ type BaseListArgs = {
   dateKeys?: readonly string[];
   keyParts?: readonly string[];
   counterKeys?: readonly string[];
+  buildWhere?: (args: Record<string, unknown>) => Record<string, unknown>;
   stitchOverrides?: Partial<
     StitchOptions<Record<string, unknown>, Record<string, unknown>>
   >;
@@ -202,6 +205,7 @@ function buildList(args: BaseListArgs): TriSplitLoader<Record<string, unknown>> 
         searchWhere(searchFields, callArgs, mode),
         buildFilterWhere(args.filterSpec ?? [], callArgs.filters),
         sortWhere(args.sortWhere, callArgs),
+        args.buildWhere?.(callArgs) ?? {},
       ),
     // Only a named non-default ordering resolves here; the factory then uses
     // its fixed default for the cached path.
@@ -243,6 +247,7 @@ export function createContentList(
     keyParts: args.keyParts,
     counterKeys: args.counterKeys,
     stitchOverrides: args.stitchOverrides,
+    buildWhere: args.buildWhere,
     overlay: {
       row: tableName(config.model),
       vote: tableName(config.voteModel),

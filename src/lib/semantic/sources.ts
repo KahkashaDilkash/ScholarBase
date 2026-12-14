@@ -24,6 +24,7 @@ import {
   buildResearchSurveyText,
   buildResearchToolText,
   buildExamText,
+  buildExamQuestionText,
   buildScholarText,
   buildSocialPostText,
   buildSupervisorText,
@@ -228,6 +229,34 @@ export async function loadEmbeddingSources(
         },
       });
       return collect(rows, buildExamText);
+    }
+
+    case "EXAM_QUESTION": {
+      const rows = await prisma.examQuestion.findMany({
+        where,
+        select: {
+          id: true,
+          isDeleted: true,
+          stem: true,
+          topic: true,
+          explanation: true,
+          options: true,
+          subject: { select: { name: true } },
+          unit: { select: { title: true } },
+          questionGroup: { select: { stimulusText: true } },
+        },
+      });
+      return collect(rows, (row) =>
+        buildExamQuestionText({
+          stem: row.stem,
+          topic: row.topic,
+          explanation: row.explanation,
+          options: row.options,
+          subject: row.subject?.name ?? null,
+          unit: row.unit?.title ?? null,
+          stimulus: row.questionGroup?.stimulusText ?? null,
+        }),
+      );
     }
 
     case "RESEARCH_SURVEY": {

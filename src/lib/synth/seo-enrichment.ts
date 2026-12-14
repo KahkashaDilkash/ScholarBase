@@ -28,7 +28,7 @@ const RETRY_AFTER_FAILURE_MS = 30 * 24 * 60 * 60 * 1_000;
 const ENRICH_ERROR_MAX_CHARS = 200;
 const LOCK_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_LIMIT = 2;
-const MAX_LIMIT = 10;
+const MAX_LIMIT = 100;
 const OPENALEX_POOL_SIZE = 50;
 /**
  * Wall-clock ceiling for the PDF walk. It is now threaded into the fetch as a
