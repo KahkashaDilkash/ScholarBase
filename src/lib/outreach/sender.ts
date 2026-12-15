@@ -1,7 +1,7 @@
-import { randomBytes } from "node:crypto";
 import { Redis } from "@upstash/redis";
 
 import prisma from "@/lib/db";
+import { acquireLease, LEASE_TTL_MS, type Lease } from "@/lib/lease";
 import { sendScholarOutreachEmail } from "@/lib/email";
 import {
   SCHOLAR_OUTREACH_VARIANTS,
@@ -149,7 +149,6 @@ export async function claimOutreachSendSlot(
 // ---------------------------------------------------------------------------
 
 const LOCK_KEY = "cron:outreach:lock";
-const LOCK_TTL_MS = 120_000;
 const MAX_CANDIDATES = 50;
 const COUNTER_TTL_SECONDS = 2 * 24 * 60 * 60;
 const DOMAIN_TTL_SECONDS = 24 * 60 * 60;
@@ -195,6 +194,7 @@ export interface OutreachRedis {
   ): Promise<"OK" | null>;
   incr(key: string): Promise<number>;
   expire(key: string, seconds: number): Promise<number>;
+  pexpire(key: string, milliseconds: number): Promise<number>;
   del(key: string): Promise<number>;
 }
 
@@ -305,18 +305,6 @@ function shuffle<T>(items: T[], random: () => number): T[] {
   return copy;
 }
 
-async function releaseLock(redis: OutreachRedis, token: string): Promise<void> {
-  try {
-    const current = await redis.get(LOCK_KEY);
-    if (current === token) {
-      await redis.del(LOCK_KEY);
-    }
-  } catch (error) {
-    // The lock expires on its own; a failed release must not fail the run.
-    console.warn("[outreach] could not release cron lock:", error);
-  }
-}
-
 /**
  * Reserve one slot for a recipient domain for the current day. This is what
  * stops a batch of addresses from the same university looking like a blast.
@@ -404,7 +392,7 @@ export async function runOutreachCron(
 
   let sent = 0;
   let dailySent = 0;
-  let lockToken: string | null = null;
+  let lease: Lease | null = null;
   let pending = 0;
 
   try {
@@ -420,13 +408,9 @@ export async function runOutreachCron(
     }
 
     if (!dryRun) {
-      lockToken = randomBytes(16).toString("hex");
-      const acquired = await redis.set(LOCK_KEY, lockToken, {
-        nx: true,
-        px: LOCK_TTL_MS,
-      });
+      lease = await acquireLease(redis, LOCK_KEY, LEASE_TTL_MS);
 
-      if (acquired !== "OK") {
+      if (!lease) {
         return { ...base, success: true, sent: 0, dailySent, reason: "locked" };
       }
     }
@@ -600,8 +584,6 @@ export async function runOutreachCron(
       error: "Outreach run failed.",
     };
   } finally {
-    if (lockToken) {
-      await releaseLock(redis, lockToken);
-    }
+    await lease?.release();
   }
 }

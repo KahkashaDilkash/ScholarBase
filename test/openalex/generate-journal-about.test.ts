@@ -602,8 +602,12 @@ describe("Journal About retry handling", () => {
     get: vi.fn(async () => null),
     set: vi.fn(async () => "OK"),
     del: vi.fn(async () => 1),
+    pexpire: vi.fn(async () => 1),
   };
-  const redis = redisStub as unknown as Pick<Redis, "get" | "set" | "del">;
+  const redis = redisStub as unknown as Pick<
+    Redis,
+    "get" | "set" | "del" | "pexpire"
+  >;
   function seedJournal(overrides: Record<string, unknown> = {}) {
     fakeDb.seed("journal", {
       id: "journal-1",

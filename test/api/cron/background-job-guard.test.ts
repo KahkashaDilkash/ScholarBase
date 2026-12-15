@@ -48,11 +48,14 @@ describe("heavy-job guard on the background cron routes", () => {
     const enrichRes = await enrichGet(new NextRequest(ENRICH_URL));
     const embedRes = await embedGet(new NextRequest(EMBED_URL));
 
-    expect(enrichRes.status).toBe(409);
-    expect(embedRes.status).toBe(409);
+    // 202, not 409: a deferred tick is the designed behaviour, and Coolify
+    // paints every non-2xx run as "Failed".
+    expect(enrichRes.status).toBe(202);
+    expect(embedRes.status).toBe(202);
     expect(await enrichRes.json()).toMatchObject({
-      success: false,
-      error: expect.stringContaining("import-openalex-journals"),
+      success: true,
+      skipped: "busy",
+      running: "import-openalex-journals",
     });
     expect(mocks.runSynthSeoEnrichment).not.toHaveBeenCalled();
     expect(mocks.runEmbeddingWorker).not.toHaveBeenCalled();

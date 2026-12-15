@@ -1,10 +1,14 @@
-import { randomBytes } from "node:crypto";
-
 import { Redis } from "@upstash/redis";
 
 import { callWithAiKeyRotation, pickAiApiKey } from "@/lib/ai-keys";
 import { MAX_JOURNAL_DESCRIPTION } from "@/lib/constants";
 import prisma from "@/lib/db";
+import {
+  acquireLease,
+  LEASE_TTL_MS,
+  type Lease,
+  type LeaseRedis,
+} from "@/lib/lease";
 import { getRichTextLength } from "@/lib/html";
 import { sanitizeRichHtml } from "@/lib/sanitize";
 import { revalidateContent } from "@/lib/tri-split/modules/registry";
@@ -12,7 +16,6 @@ import { revalidateContent } from "@/lib/tri-split/modules/registry";
 const GROQ_MODEL = "openai/gpt-oss-20b";
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 const LOCK_KEY = "openalex:journals:about-lock";
-const LOCK_TTL_MS = 10 * 60 * 1_000;
 const DEFAULT_LIMIT = 1;
 const MAX_LIMIT = 1;
 const GROQ_REQUEST_TIMEOUT_MS = 60_000;
@@ -103,7 +106,8 @@ export class JournalAboutProviderError extends Error {
   }
 }
 
-type RedisLike = Pick<Redis, "get" | "set" | "del">;
+type RedisLike = Pick<Redis, "get" | "set" | "del"> &
+  Pick<LeaseRedis, "pexpire">;
 
 export function clampJournalAboutLimit(value: number | undefined): number {
   if (!value || !Number.isFinite(value)) return DEFAULT_LIMIT;
@@ -513,14 +517,6 @@ export async function fetchJournalAboutWithFallback(
   };
 }
 
-async function releaseLock(redis: RedisLike, token: string): Promise<void> {
-  try {
-    if ((await redis.get(LOCK_KEY)) === token) await redis.del(LOCK_KEY);
-  } catch (error) {
-    console.warn("[journal-about] failed to release lock", error);
-  }
-}
-
 /**
  * Record a rejected attempt and move the journal out of the pending window.
  * The row stays eligible (`aboutFetchedAt` stays null); only `aboutRetryAt`
@@ -561,17 +557,13 @@ export async function runJournalAboutGeneration(options?: {
     return { success: false, reason: "redis_unavailable" };
   }
 
-  const token = randomBytes(16).toString("hex");
-  let acquired: string | null;
+  let lease: Lease | null;
   try {
-    acquired = await redis.set(LOCK_KEY, token, {
-      nx: true,
-      px: LOCK_TTL_MS,
-    });
+    lease = await acquireLease(redis, LOCK_KEY, LEASE_TTL_MS);
   } catch {
     return { success: false, reason: "redis_unavailable" };
   }
-  if (acquired !== "OK") return { success: false, reason: "locked" };
+  if (!lease) return { success: false, reason: "locked" };
 
   const startedAt = performance.now();
   let stage = "selecting journals";
@@ -734,6 +726,6 @@ export async function runJournalAboutGeneration(options?: {
     });
     throw error;
   } finally {
-    await releaseLock(redis, token);
+    await lease.release();
   }
 }

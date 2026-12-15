@@ -8,6 +8,7 @@ const redisLrangeMock = vi.fn();
 const redisLtrimMock = vi.fn();
 const redisRpushMock = vi.fn();
 const redisExpireMock = vi.fn();
+const redisIncrMock = vi.fn();
 
 const journalFindManyMock = vi.fn();
 const workFindManyMock = vi.fn();
@@ -31,6 +32,7 @@ vi.mock("@upstash/redis", () => ({
       ltrim: (...args: unknown[]) => redisLtrimMock(...args),
       rpush: (...args: unknown[]) => redisRpushMock(...args),
       expire: (...args: unknown[]) => redisExpireMock(...args),
+      incr: (...args: unknown[]) => redisIncrMock(...args),
     }),
   },
 }));
@@ -69,6 +71,7 @@ vi.mock("@/lib/synth/extractor", () => ({
 
 import {
   clampSeoEnrichLimit,
+  classifyAiError,
   isHighSearchQualityCandidate,
   runSynthSeoEnrichment,
 } from "@/lib/synth/seo-enrichment";
@@ -138,6 +141,7 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
     redisLtrimMock.mockResolvedValue("OK");
     redisRpushMock.mockResolvedValue(1);
     redisExpireMock.mockResolvedValue(1);
+    redisIncrMock.mockResolvedValue(1);
 
     journalFindManyMock.mockResolvedValue([{ id: "j-1" }, { id: "j-2" }]);
     workFindManyMock.mockResolvedValue([]);
@@ -605,6 +609,125 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
       nowSpy.mockRestore();
       warnSpy.mockRestore();
     }
+  });
+
+  it("stops walking a host after three refusals and defers the paper", async () => {
+    // Host memory lives in Redis: back the mock with a Map so incr/get agree.
+    const store = new Map<string, number>();
+    redisGetMock.mockImplementation(async (key: string) => store.get(key) ?? null);
+    redisIncrMock.mockImplementation(async (key: string) => {
+      const next = (store.get(key) ?? 0) + 1;
+      store.set(key, next);
+      return next;
+    });
+    redisDelMock.mockImplementation(async (key: string) =>
+      store.delete(key) ? 1 : 0,
+    );
+
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [1, 2, 3, 4].map((n) =>
+        makeCandidate({
+          openAlexId: `W-HOSTILE-${n}`,
+          oaPdfUrl: `https://hostile.test/${n}.pdf`,
+        }),
+      ),
+      totalOpenAlexHits: 4,
+      filteredCount: 4,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock.mockRejectedValue(
+      new Error("Could not retrieve Open Access PDF (HTTP 403)."),
+    );
+
+    const res = await runSynthSeoEnrichment({ limit: 4 });
+
+    // Three attempts teach us the host refuses us; the fourth is skipped
+    // instead of spending another timeout.
+    expect(extractOaPdfInMemoryMock).toHaveBeenCalledTimes(3);
+    expect(redisIncrMock).toHaveBeenCalledWith("synth:pdf-host:hostile.test");
+    expect(redisExpireMock).toHaveBeenCalledWith(
+      "synth:pdf-host:hostile.test",
+      6 * 60 * 60,
+    );
+    expect(res).toMatchObject({
+      success: true,
+      pdfFailed: 3,
+      skippedReason: "all_oa_pdfs_failed",
+    });
+  });
+
+  it("forgets a host's refusals as soon as it serves a PDF", async () => {
+    const store = new Map<string, number>([["synth:pdf-host:ok.test", 2]]);
+    redisGetMock.mockImplementation(async (key: string) => store.get(key) ?? null);
+    redisDelMock.mockImplementation(async (key: string) =>
+      store.delete(key) ? 1 : 0,
+    );
+
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [makeCandidate({ openAlexId: "W-OK", oaPdfUrl: "https://ok.test/1.pdf" })],
+      totalOpenAlexHits: 1,
+      filteredCount: 1,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock.mockResolvedValue({
+      cleanedText: "Full paper text",
+      pageCount: 8,
+      wordCount: 2000,
+      strippedReferences: true,
+    });
+    extractGroundedMatrixCellsMock.mockResolvedValue(makeVerifiedCells(4));
+
+    await runSynthSeoEnrichment({ limit: 1 });
+
+    expect(redisDelMock).toHaveBeenCalledWith("synth:pdf-host:ok.test");
+    expect(store.has("synth:pdf-host:ok.test")).toBe(false);
+  });
+
+  it("records why extraction failed instead of swallowing the error", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [makeCandidate({ openAlexId: "W-AI", oaPdfUrl: "https://ok.test/1.pdf" })],
+      totalOpenAlexHits: 1,
+      filteredCount: 1,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock.mockResolvedValue({
+      cleanedText: "Full paper text",
+      pageCount: 8,
+      wordCount: 2000,
+      strippedReferences: true,
+    });
+    extractGroundedMatrixCellsMock.mockRejectedValue(
+      new Error("Gemini rate limit reached (429). Wait a few seconds or supply a BYOK key."),
+    );
+
+    const res = await runSynthSeoEnrichment({ limit: 1 });
+
+    // The distinction that matters: the provider refused us, it did not answer
+    // with nothing usable.
+    expect(res).toMatchObject({
+      success: true,
+      aiFailed: 1,
+      aiFailedReasons: { rate_limited: 1 },
+      providersUsed: { gemini: 0, groq: 0 },
+    });
+    expect(classifyAiError(new Error("Gemini returned an empty extraction payload."))).toBe(
+      "empty_payload",
+    );
+    expect(classifyAiError(new Error("AI model returned invalid JSON."))).toBe(
+      "invalid_json",
+    );
   });
 });
 

@@ -24,12 +24,16 @@ export async function GET(request: NextRequest) {
   // alongside another heavy job. The schedule retries on the next tick.
   const release = tryAcquireHeavyJob("enrich-synth-papers");
   if (!release) {
+    // Not a failure: another heavy job is already using the process, and the
+    // next tick picks up the same cursor. 202 keeps the Coolify dashboard green
+    // instead of reporting every skipped minute as an error.
     return NextResponse.json(
       {
-        success: false,
-        error: `Another background job is running (${currentHeavyJob() ?? "unknown"})`,
+        success: true,
+        skipped: "busy",
+        running: currentHeavyJob() ?? "unknown",
       },
-      { status: 409 },
+      { status: 202 },
     );
   }
 
@@ -47,8 +51,17 @@ export async function GET(request: NextRequest) {
     });
 
     if (!result.success) {
-      const status = result.reason === "locked" ? 409 : 503;
-      return NextResponse.json({ success: false, error: result.reason }, { status });
+      // A held lease means an earlier run is still working through the queue.
+      if (result.reason === "locked") {
+        return NextResponse.json(
+          { success: true, skipped: "locked" },
+          { status: 202 },
+        );
+      }
+      return NextResponse.json(
+        { success: false, error: result.reason },
+        { status: 503 },
+      );
     }
 
     return NextResponse.json(result);

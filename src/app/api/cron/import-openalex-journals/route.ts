@@ -29,7 +29,14 @@ export async function GET(request: NextRequest) {
       limit: parseLimit(request.nextUrl.searchParams.get("limit")),
     });
 
-    if (!result.success && result.reason === "redis_unavailable") {
+    if (!result.success) {
+      if (result.reason === "locked") {
+        // The previous tick is still importing; skipping is the design.
+        return NextResponse.json(
+          { success: true, skipped: "locked" },
+          { status: 202 },
+        );
+      }
       return NextResponse.json(
         { success: false, error: "Importer lock unavailable" },
         { status: 503 },

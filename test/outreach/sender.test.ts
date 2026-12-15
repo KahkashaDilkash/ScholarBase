@@ -71,6 +71,10 @@ class FakeRedis implements OutreachRedis {
     return 1;
   }
 
+  async pexpire(_key: string, _milliseconds: number): Promise<number> {
+    return 1;
+  }
+
   async del(key: string): Promise<number> {
     return this.store.delete(key) ? 1 : 0;
   }

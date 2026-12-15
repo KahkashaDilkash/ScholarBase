@@ -129,6 +129,7 @@ describe("OpenAlex journal import helpers", () => {
       get,
       set,
       del: async (key: string) => Number(values.delete(key)),
+      pexpire: async () => 1,
     };
 
     const result = await runOpenAlexJournalImport({
@@ -224,6 +225,7 @@ describe("OpenAlex journal import helpers", () => {
         return "OK";
       },
       del: async (key: string) => Number(values.delete(key)),
+      pexpire: async () => 1,
     };
 
     const result = await runOpenAlexJournalImport({

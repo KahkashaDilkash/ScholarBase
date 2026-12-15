@@ -1,7 +1,7 @@
-import { randomBytes } from "node:crypto";
 import { Redis } from "@upstash/redis";
 import { aiApiKeys, pickAiApiKey } from "@/lib/ai-keys";
 import prisma from "@/lib/db";
+import { acquireLease, LEASE_TTL_MS } from "@/lib/lease";
 import { createSynthSlug } from "./access";
 import { EXTRACTION_PRESETS } from "./constants";
 import { extractGroundedMatrixCells, type ExtractionAiProvider } from "./extractor";
@@ -26,7 +26,6 @@ const RETRY_TTL_SECONDS = 60 * 60 * 24 * 30;
 /** How long a work whose OA locations all failed stays out of the crawl. */
 const RETRY_AFTER_FAILURE_MS = 30 * 24 * 60 * 60 * 1_000;
 const ENRICH_ERROR_MAX_CHARS = 200;
-const LOCK_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_LIMIT = 2;
 const MAX_LIMIT = 100;
 const OPENALEX_POOL_SIZE = 50;
@@ -35,6 +34,19 @@ const OPENALEX_POOL_SIZE = 50;
  * hard deadline, so a single publisher link cannot overrun it.
  */
 const PDF_WALK_BUDGET_MS = 45_000;
+/**
+ * A publisher host that just refused several requests will refuse the next one
+ * too. Measured over 6 h in production: eight hosts produced ~1,600 of ~1,900
+ * failed PDF attempts (ScienceDirect 403, PMC HTML landing page, Wiley 403,
+ * Taylor & Francis 403). The refusal is a property of the host, not of the
+ * paper, so it is remembered per host instead of being rediscovered for every
+ * paper in the walk.
+ */
+const HOST_FAILURE_KEY_PREFIX = "synth:pdf-host:";
+/** Consecutive refusals before a host is skipped. */
+const HOST_BLOCK_THRESHOLD = 3;
+/** How long a host stays skipped: long enough to cover a crawl cycle. */
+const HOST_BLOCK_TTL_SECONDS = 6 * 60 * 60;
 const MIN_ALL_TIME_CITATIONS = 10;
 const MIN_RECENT_CITATIONS = 5;
 
@@ -47,6 +59,12 @@ export type SynthSeoEnrichResult =
       pdfFailed?: number;
       pdfRetried?: number;
       aiFailed?: number;
+      /**
+       * Why each failed paper failed, one entry per paper, so the sum matches
+       * `aiFailed`. Without it the only evidence was `providersUsed: 0/0`,
+       * which cannot tell an exhausted quota from an empty model response.
+       */
+      aiFailedReasons?: Partial<Record<AiFailureReason, number>>;
       skippedUnverified?: number;
       alreadyEnriched?: number;
       mode?: "all_time" | "recent_2020";
@@ -59,6 +77,76 @@ interface RetryEntry {
   candidate: PaperCandidate;
   attempts: number;
   permanentUrls?: string[];
+}
+
+/**
+ * Which of the two very different failures hit a paper: the provider refused
+ * the request (quota/rate limit/restriction) or it answered with nothing
+ * usable (empty payload, unparsable JSON).
+ */
+export type AiFailureReason =
+  | "rate_limited"
+  | "empty_payload"
+  | "invalid_json"
+  | "timeout"
+  | "http_error"
+  | "other";
+
+export function classifyAiError(error: unknown): AiFailureReason {
+  const message = (
+    error instanceof Error ? error.message : String(error)
+  ).toLowerCase();
+  if (message.includes("429") || message.includes("rate limit") || message.includes("quota")) {
+    return "rate_limited";
+  }
+  if (message.includes("empty extraction payload")) return "empty_payload";
+  if (message.includes("invalid json")) return "invalid_json";
+  if (/timeout|timed out|aborted|terminated/.test(message)) return "timeout";
+  if (/request failed|http \d{3}/.test(message)) return "http_error";
+  return "other";
+}
+
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).host;
+  } catch {
+    return null;
+  }
+}
+
+/** Hosts whose recent refusals make another attempt a waste of the budget. */
+async function blockedHosts(redis: Redis, urls: string[]): Promise<Set<string>> {
+  const hosts = Array.from(
+    new Set(urls.map(hostOf).filter((host): host is string => host !== null)),
+  );
+  const blocked = new Set<string>();
+  await Promise.all(
+    hosts.map(async (host) => {
+      const failures = Number(
+        await redis.get<number>(`${HOST_FAILURE_KEY_PREFIX}${host}`).catch(() => 0),
+      );
+      if (Number.isFinite(failures) && failures >= HOST_BLOCK_THRESHOLD) {
+        blocked.add(host);
+      }
+    }),
+  );
+  return blocked;
+}
+
+/** One more refusal. The TTL is set with the first one so it never grows. */
+async function noteHostFailure(redis: Redis, host: string): Promise<void> {
+  const key = `${HOST_FAILURE_KEY_PREFIX}${host}`;
+  try {
+    const failures = await redis.incr(key);
+    if (failures === 1) await redis.expire(key, HOST_BLOCK_TTL_SECONDS);
+  } catch {
+    // Host memory is an optimisation: losing it only costs a retried fetch.
+  }
+}
+
+/** A working host forgets its past refusals immediately. */
+async function noteHostSuccess(redis: Redis, host: string): Promise<void> {
+  await redis.del(`${HOST_FAILURE_KEY_PREFIX}${host}`).catch(() => {});
 }
 
 /** Every OA PDF location for a paper, best first and de-duplicated. */
@@ -237,12 +325,8 @@ export async function runSynthSeoEnrichment(options?: {
   if (hasGeminiKey) activeProviders.push("gemini");
   if (hasGroqKey) activeProviders.push("groq");
 
-  const token = randomBytes(16).toString("hex");
-  const acquired = await redis.set(LOCK_KEY, token, {
-    nx: true,
-    px: LOCK_TTL_MS,
-  });
-  if (acquired !== "OK") {
+  const lease = await acquireLease(redis, LOCK_KEY, LEASE_TTL_MS);
+  if (!lease) {
     return { success: false, reason: "locked" };
   }
 
@@ -251,6 +335,7 @@ export async function runSynthSeoEnrichment(options?: {
   let promotedIndexable = 0;
   let pdfFailed = 0;
   let aiFailed = 0;
+  const aiFailedReasons: Partial<Record<AiFailureReason, number>> = {};
   let skippedUnverified = 0;
   const providersUsed: Record<ExtractionAiProvider, number> = { gemini: 0, groq: 0 };
 
@@ -442,10 +527,24 @@ export async function runSynthSeoEnrichment(options?: {
         }
         continue;
       }
+      // Skip hosts that just refused us: the attempt would spend a timeout and
+      // could not succeed. The paper is deferred, not exhausted, so it comes
+      // back when the block lapses.
+      const blocked = await blockedHosts(redis, availableUrls);
+      const fetchableUrls = availableUrls.filter((url) => {
+        const host = hostOf(url);
+        return host === null || !blocked.has(host);
+      });
+      if (fetchableUrls.length === 0) {
+        failedCandidates.push(candidate);
+        permanentUrlsById.set(candidateKey, permanentUrls);
+        continue;
+      }
+
       let extracted = false;
       let urlsTried = 0;
 
-      for (const pdfUrl of availableUrls) {
+      for (const pdfUrl of fetchableUrls) {
         if (Date.now() > walkDeadlineAt) {
           console.warn(
             "[synth/seo-enrichment] PDF walk time budget reached; deferring the rest to the next run",
@@ -454,6 +553,7 @@ export async function runSynthSeoEnrichment(options?: {
           budgetHit = true;
           break;
         }
+        const host = hostOf(pdfUrl) ?? "invalid";
         attemptedKeys.add(candidateKey);
         urlsTried++;
         try {
@@ -462,18 +562,14 @@ export async function runSynthSeoEnrichment(options?: {
           });
           readyPapers.push({ candidate, cleanedText: textResult.cleanedText });
           extracted = true;
+          await noteHostSuccess(redis, host);
           break;
         } catch (err) {
           // Most `oaPdfUrl`s are publisher links, not direct PDFs: keep the
           // reason so a run that fails 9/10 can be diagnosed, not guessed at.
-          let host = "invalid";
-          try {
-            host = new URL(pdfUrl).host;
-          } catch {
-            // keep "invalid"
-          }
           const reason = err instanceof Error ? err.message : "unknown error";
           failureReasons.set(candidateKey, `${host}: ${reason}`);
+          await noteHostFailure(redis, host);
           if (isPermanentOaFailure(err)) permanentUrls.add(pdfUrl);
           console.warn("[synth/seo-enrichment] OA PDF skipped", { host, reason });
         }
@@ -485,7 +581,9 @@ export async function runSynthSeoEnrichment(options?: {
         permanentUrlsById.set(candidateKey, permanentUrls);
         // A permanent URL is never retried. A transient failure remains
         // retryable, while exhausting all currently available URLs consumes
-        // one paper-level retry attempt.
+        // one paper-level retry attempt. Counted against `availableUrls`, not
+        // the fetchable subset, so a host-blocked location keeps the paper
+        // alive until the block lapses.
         if (urlsTried === availableUrls.length) {
           exhaustedKeys.add(candidateKey);
         }
@@ -604,6 +702,7 @@ export async function runSynthSeoEnrichment(options?: {
         const ordered =
           fallback && fallback !== primary ? [primary, fallback] : [primary];
 
+        let lastError: unknown;
         for (const provider of ordered) {
           // Pick inside the attempt (synchronously, before awaiting) so the
           // round-robin cursor advances for each concurrent paper and the
@@ -620,13 +719,16 @@ export async function runSynthSeoEnrichment(options?: {
               provider,
             });
             return { candidate, cells, provider };
-          } catch {
+          } catch (error) {
             // Quota handling lives in callWithAiKeyRotation (per-key, 60 s).
             // Try the other provider for this paper, then move on.
+            lastError = error;
           }
         }
 
         aiFailed++;
+        const reason = classifyAiError(lastError);
+        aiFailedReasons[reason] = (aiFailedReasons[reason] ?? 0) + 1;
         return null;
       }),
     );
@@ -716,6 +818,7 @@ export async function runSynthSeoEnrichment(options?: {
       enrichedNoindex: 0,
       pdfFailed,
       aiFailed,
+      ...(Object.keys(aiFailedReasons).length > 0 ? { aiFailedReasons } : {}),
       skippedUnverified,
       ...(retryEntries.length > 0 ? { pdfRetried: retryEntries.length } : {}),
       alreadyEnriched: alreadyEnrichedSet.size,
@@ -723,9 +826,6 @@ export async function runSynthSeoEnrichment(options?: {
       providersUsed,
     };
   } finally {
-    const current = await redis.get<string>(LOCK_KEY).catch(() => null);
-    if (current === token) {
-      await redis.del(LOCK_KEY).catch(() => {});
-    }
+    await lease.release();
   }
 }

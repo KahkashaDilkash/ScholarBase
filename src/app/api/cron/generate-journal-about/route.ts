@@ -28,9 +28,17 @@ export async function GET(request: NextRequest) {
       limit: parseLimit(request.nextUrl.searchParams.get("limit")),
     });
     if (!result.success) {
+      // A held lease means a previous run is still generating. Skipping is the
+      // designed behaviour, so it must not read as a failure in Coolify.
+      if (result.reason === "locked") {
+        return NextResponse.json(
+          { success: true, skipped: "locked" },
+          { status: 202 },
+        );
+      }
       return NextResponse.json(
         { success: false, error: result.reason },
-        { status: result.reason === "locked" ? 409 : 503 },
+        { status: 503 },
       );
     }
 

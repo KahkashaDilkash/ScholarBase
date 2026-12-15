@@ -1,11 +1,18 @@
-import { randomBytes } from "node:crypto";
-
 import { Redis } from "@upstash/redis";
 import type { Prisma } from "@prisma/client";
 
 import prisma from "@/lib/db";
 import { normalizeIssn } from "@/lib/journal-identifiers";
-import { journalSourceFieldPatch } from "@/lib/openalex/journal-enrichment";
+import {
+  acquireLease,
+  LEASE_TTL_MS,
+  type Lease,
+  type LeaseRedis,
+} from "@/lib/lease";
+import {
+  journalSourceFieldPatch,
+  SOURCE_RECHECK_AFTER_MS,
+} from "@/lib/openalex/journal-enrichment";
 import {
   findJournalSourceData,
   getJournalSourceIndex,
@@ -19,7 +26,6 @@ export { normalizeIssn } from "@/lib/journal-identifiers";
 const CURSOR_KEY = "openalex:journals:cursor";
 const DONE_AT_KEY = "openalex:journals:done-at";
 const LOCK_KEY = "openalex:journals:lock";
-const LOCK_TTL_MS = 5 * 60 * 1_000;
 const RESCAN_INTERVAL_MS = 24 * 60 * 60 * 1_000;
 const SOURCE_BACKFILL_LIMIT = 100;
 const OPENALEX_REQUEST_TIMEOUT_MS = 30_000;
@@ -73,6 +79,7 @@ const SOURCE_DATA_SELECT = {
   abdcCheckedAt: true,
   abdcSourceUrl: true,
   abdcYear: true,
+
   abdcJournalStartYear: true,
   abdcFieldOfResearch: true,
   sjrScore: true,
@@ -85,6 +92,7 @@ const SOURCE_DATA_SELECT = {
   scimagoCategories: true,
   scimagoAreas: true,
   wosIndexStatus: true,
+  wosCheckedAt: true,
   wosDataVersion: true,
   wosCategories: true,
   wosIndexes: true,
@@ -136,7 +144,8 @@ export type JournalImportResult = {
   complete: boolean;
 };
 
-type RedisLike = Pick<Redis, "get" | "set" | "del">;
+type RedisLike = Pick<Redis, "get" | "set" | "del"> &
+  Pick<LeaseRedis, "pexpire">;
 
 export function clampImportLimit(value: number | undefined): number {
   if (!value || !Number.isFinite(value)) return DEFAULT_LIMIT;
@@ -284,12 +293,19 @@ async function enrichExistingJournals(sourceIndex: JournalSourceIndex): Promise<
     take: SOURCE_BACKFILL_LIMIT,
   });
   const pendingLimit = SOURCE_BACKFILL_LIMIT - repairCandidates.length;
+  const recheckBefore = new Date(Date.now() - SOURCE_RECHECK_AFTER_MS);
   const pendingJournals =
     pendingLimit > 0
       ? await prisma.journal.findMany({
           where: {
             ...baseWhere,
-            sourceDataCheckedAt: null,
+            // Never checked, or checked long enough ago that the rankings may
+            // have moved. Without the second branch a journal is checked once
+            // and never again, so a wrong value is permanent.
+            OR: [
+              { sourceDataCheckedAt: null },
+              { sourceDataCheckedAt: { lt: recheckBefore } },
+            ],
             ...(repairCandidates.length > 0
               ? { id: { notIn: repairCandidates.map((journal) => journal.id) } }
               : {}),
@@ -300,7 +316,11 @@ async function enrichExistingJournals(sourceIndex: JournalSourceIndex): Promise<
             authorId: true,
             ...SOURCE_DATA_SELECT,
           },
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          // Stalest first: nulls are the never-checked rows.
+          orderBy: [
+            { sourceDataCheckedAt: { sort: "asc", nulls: "first" } },
+            { id: "asc" },
+          ],
           take: pendingLimit,
         })
       : [];
@@ -334,17 +354,6 @@ async function enrichExistingJournals(sourceIndex: JournalSourceIndex): Promise<
     count,
     authorIds: [...authorIds],
   };
-}
-
-async function releaseLock(
-  redis: RedisLike,
-  token: string,
-): Promise<void> {
-  try {
-    if ((await redis.get(LOCK_KEY)) === token) await redis.del(LOCK_KEY);
-  } catch (error) {
-    console.warn("[openalex-import] failed to release lock", error);
-  }
 }
 
 async function fetchPage(cursor: string, limit: number): Promise<OpenAlexPage> {
@@ -402,18 +411,14 @@ export async function runOpenAlexJournalImport(options?: {
     return { success: false, reason: "redis_unavailable" };
   }
 
-  const token = randomBytes(16).toString("hex");
-  let acquired: string | null;
+  let lease: Lease | null;
   try {
-    acquired = await redis.set(LOCK_KEY, token, {
-      nx: true,
-      px: LOCK_TTL_MS,
-    });
+    lease = await acquireLease(redis, LOCK_KEY, LEASE_TTL_MS);
   } catch {
     return { success: false, reason: "redis_unavailable" };
   }
 
-  if (acquired !== "OK") return { success: false, reason: "locked" };
+  if (!lease) return { success: false, reason: "locked" };
 
   const startedAt = performance.now();
   let stage = "reading cursor";
@@ -561,6 +566,6 @@ export async function runOpenAlexJournalImport(options?: {
     });
     throw error;
   } finally {
-    await releaseLock(redis, token);
+    await lease.release();
   }
 }

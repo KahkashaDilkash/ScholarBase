@@ -31,12 +31,14 @@ export async function GET(request: NextRequest) {
   // Cloudflare 524s, so a busy guard defers this run to the next tick.
   const release = tryAcquireHeavyJob("embed-content");
   if (!release) {
+    // Deferred, not failed: another heavy job owns the process this tick.
     return NextResponse.json(
       {
-        success: false,
-        error: `Another background job is running (${currentHeavyJob() ?? "unknown"})`,
+        success: true,
+        skipped: "busy",
+        running: currentHeavyJob() ?? "unknown",
       },
-      { status: 409 },
+      { status: 202 },
     );
   }
 

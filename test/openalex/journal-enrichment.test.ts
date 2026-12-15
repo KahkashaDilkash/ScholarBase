@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { journalSourceFieldPatch } from "@/lib/openalex/journal-enrichment";
+import {
+  journalSourceFieldPatch,
+  SOURCE_RECHECK_AFTER_MS,
+} from "@/lib/openalex/journal-enrichment";
 import {
   findJournalSourceData,
   getJournalSourceIndex,
@@ -237,59 +240,88 @@ describe("journal source enrichment", () => {
       wosCheckedAt: expect.any(Date),
     });
 
+    const freshStamp = new Date();
+    const freshExisting = {
+      openAlexDoajListed: true,
+      aboutSourceUrl: "https://curated.example/scope",
+      subjectArea: "Curated area",
+      scopusIndexStatus: "VERIFIED",
+      scopusCheckedAt: freshStamp,
+      scopusDataVersion: "Oct 2026",
+      abdcIndexStatus: "VERIFIED",
+      abdcCheckedAt: freshStamp,
+      abdcYear: 2025,
+      sjrScore: 8.1,
+      sjrQuartile: "Q2",
+      sjrYear: 2025,
+      sjrSourceUrl: null,
+      doajLicense: "CC BY-NC",
+      doajHasApc: true,
+      printIssn: "2049-3632",
+      electronicIssn: "2049-3633",
+      jcrImpactFactor: 9.2,
+      jcrYear: 2026,
+      jcrQuartile: "Q3",
+      jcrDisciplines: ["Curated discipline"],
+      jcrCategoryQuartiles: ["Curated discipline|Q3"],
+      jcrTotalCitations: 1,
+      jcrSourceUrl: "https://curated.example/jcr",
+      scopusCoverage: "1990-2020",
+      scopusSubjectCodes: ["9999"],
+      abdcFieldOfResearch: "1501",
+      scimagoHIndex: 120,
+      scimagoOpenAccess: false,
+      scimagoCategories: ["Curated category"],
+      wosIndexStatus: "VERIFIED",
+      wosCheckedAt: freshStamp,
+      wosDataVersion: "2024-03",
+    };
+
+    // Fresh stamps and no newer source snapshot: the ranking block is left
+    // untouched. That is what keeps a pass over 185k journals from rewriting
+    // every row it just verified.
+    const rankingKeys = [
+      "jcrImpactFactor",
+      "jcrYear",
+      "jcrQuartile",
+      "jcrDisciplines",
+      "jcrCategoryQuartiles",
+      "jcrTotalCitations",
+      "scopusIndexStatus",
+      "scopusCheckedAt",
+      "scopusCoverage",
+      "scopusSubjectCodes",
+      "abdcRanking",
+      "abdcCheckedAt",
+      "wosIndexStatus",
+      "wosCheckedAt",
+      "sjrScore",
+      "sjrQuartile",
+    ];
+    const untouched = journalSourceFieldPatch(sourceData, freshExisting);
+    expect(Object.keys(untouched).filter((key) => rankingKeys.includes(key))).toEqual(
+      [],
+    );
+    expect(untouched).not.toHaveProperty("aboutSourceUrl");
+    expect(untouched).not.toHaveProperty("subjectArea");
+    expect(untouched).not.toHaveProperty("printIssn");
+
+    // The same row a quarter later is re-verified against the source: a stale
+    // stamp is the only thing that re-opens an already-populated field.
+    const staleStamp = new Date(Date.now() - SOURCE_RECHECK_AFTER_MS - 1);
     expect(
       journalSourceFieldPatch(sourceData, {
-        openAlexDoajListed: true,
-        aboutSourceUrl: "https://curated.example/scope",
-        subjectArea: "Curated area",
-        scopusIndexStatus: "VERIFIED",
-        abdcIndexStatus: "VERIFIED",
-        sjrScore: 8.1,
-        sjrQuartile: "Q2",
-        sjrSourceUrl: null,
-        doajLicense: "CC BY-NC",
-        doajHasApc: true,
-        printIssn: "2049-3632",
-        electronicIssn: "2049-3633",
-        jcrImpactFactor: 9.2,
-        jcrYear: 2025,
-        jcrQuartile: "Q3",
-        jcrDisciplines: ["Curated discipline"],
-        jcrCategoryQuartiles: ["Curated discipline|Q3"],
-        jcrTotalCitations: 1,
-        jcrSourceUrl: "https://curated.example/jcr",
-        scopusCoverage: "1990-2020",
-        scopusSubjectCodes: ["9999"],
-        abdcFieldOfResearch: "1501",
-        scimagoHIndex: 120,
-        scimagoOpenAccess: false,
-        scimagoCategories: ["Curated category"],
-        wosIndexStatus: "VERIFIED",
-        wosDataVersion: "2024-03",
+        ...freshExisting,
+        scopusCheckedAt: staleStamp,
+        abdcCheckedAt: staleStamp,
+        wosCheckedAt: staleStamp,
       }),
-    ).not.toMatchObject({
-      aboutSourceUrl: "https://journal.example/aims",
-      subjectArea: "Health Sciences",
+    ).toMatchObject({
       scopusIndexStatus: "VERIFIED",
-      abdcRanking: "A_STAR",
-      sjrScore: 2.4,
-      sjrQuartile: "Q1",
-      doajLicense: "CC BY",
-      doajHasApc: false,
-      printIssn: "2049-3630",
-      electronicIssn: "2049-3631",
-      jcrImpactFactor: 4.1,
-      jcrYear: 2026,
-      jcrQuartile: "Q1",
-      jcrDisciplines: ["VIROLOGY"],
-      jcrCategoryQuartiles: ["VIROLOGY|Q1"],
-      jcrTotalCitations: 77299,
       scopusCoverage: "2011-2026",
       scopusSubjectCodes: ["2301", "1101"],
-      abdcFieldOfResearch: "1503",
-      scimagoHIndex: 75,
-      scimagoOpenAccess: true,
-      scimagoCategories: ["Virology", "Infectious Diseases"],
+      abdcRanking: "A_STAR",
+      wosIndexStatus: "VERIFIED",
       wosIndex: "SSCI",
       wosCategories: ["Multidisciplinary Sciences"],
     });
@@ -310,6 +342,57 @@ describe("journal source enrichment", () => {
       sjrScore: 2.4,
       sjrYear: 2025,
     });
+  });
+
+  it("replaces a stored ranking when the source published a newer snapshot", () => {
+    // A journal that moved Q3 -> Q1 between JCR editions kept Q3 forever while
+    // the patch was fill-empty only, because the column was no longer null.
+    const existing = {
+      openAlexDoajListed: true,
+      aboutSourceUrl: null,
+      subjectArea: null,
+      scopusIndexStatus: "VERIFIED",
+      abdcIndexStatus: "VERIFIED",
+      sjrScore: 1,
+      sjrQuartile: "Q3",
+      sjrSourceUrl: null,
+      jcrImpactFactor: 3.1,
+      jcrYear: 2025,
+      jcrQuartile: "Q3",
+      wosIndexStatus: "VERIFIED",
+      wosDataVersion: "2023-01",
+      wosIndexes: ["ESCI"],
+    };
+
+    expect(
+      journalSourceFieldPatch(
+        { impactFactor: 5.5, jcrYear: 2026, jcrQuartile: "Q1" },
+        existing,
+        new Date(),
+      ),
+    ).toMatchObject({
+      jcrImpactFactor: 5.5,
+      jcrYear: 2026,
+      jcrQuartile: "Q1",
+    });
+
+    expect(
+      journalSourceFieldPatch(
+        { wosIndexes: ["SCIE", "SSCI"], wosDataVersion: "2024-03" },
+        existing,
+        new Date(),
+      ),
+    ).toMatchObject({ wosIndex: "SCIE", wosDataVersion: "2024-03" });
+
+    // The bundled snapshot can lag a row a newer file already updated: a
+    // re-check refreshes, it never downgrades.
+    expect(
+      journalSourceFieldPatch(
+        { impactFactor: 4, jcrYear: 2025, jcrQuartile: "Q3" },
+        { ...existing, jcrYear: 2027, jcrImpactFactor: 8 },
+        new Date(),
+      ),
+    ).not.toHaveProperty("jcrYear");
   });
 
   it("marks Web of Science membership and refreshes a newer snapshot", () => {
@@ -352,8 +435,17 @@ describe("journal source enrichment", () => {
       journalSourceFieldPatch(sourceData, {
         ...existing,
         wosIndexStatus: "VERIFIED",
+        wosCheckedAt: new Date(),
         wosDataVersion: "2024-03",
       }),
     ).not.toHaveProperty("wosIndexStatus");
+    expect(
+      journalSourceFieldPatch(sourceData, {
+        ...existing,
+        wosIndexStatus: "VERIFIED",
+        wosCheckedAt: new Date(Date.now() - SOURCE_RECHECK_AFTER_MS - 1),
+        wosDataVersion: "2024-03",
+      }),
+    ).toMatchObject({ wosIndexStatus: "VERIFIED", wosCheckedAt: expect.any(Date) });
   });
 });

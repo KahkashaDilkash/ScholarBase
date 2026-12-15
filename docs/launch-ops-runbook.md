@@ -136,8 +136,20 @@ host that also runs the self-hosted Supabase stack.
 What the code now does about it:
 
 - `src/lib/background-jobs.ts` allows only one CPU-heavy job at a time
-  (`enrich-synth-papers`, `embed-content`). A second run gets `409` with the
-  name of the job holding the queue; the next tick picks the work up again.
+  (`enrich-synth-papers`, `embed-content`). A second run gets `202` with
+  `{"success":true,"skipped":"busy"}` and the name of the job holding the queue;
+  the next tick picks the work up again.
+- The four Redis-guarded jobs (`synth-paper-enrichment`,
+  `journal-about-importer`, `openalex-journal-import`, `send-outreach`) take a
+  lease from `src/lib/lease.ts`. A held lease answers `202`
+  `{"success":true,"skipped":"locked"}`, so a skipped tick is not painted as a
+  failed run in Coolify.
+- The lease renews every third of its TTL and lapses two minutes after its
+  holder stops renewing. That matters because a deploy **SIGKILLs** the old
+  container (`die exit=137`): a `finally` never runs, so a single-shot
+  `SET NX PX 600000` used to block every tick for ten minutes after one deploy.
+  Observed 2026-12-15: five consecutive `409 locked` runs between 04:38 and
+  04:42, all caused by the 04:36 deploy killing the run that held the key.
 - The enrichment PDF walk stops after exactly the clamped `limit` candidate
   papers **or** 45 s
   (`PDF_WALK_BUDGET_MS` in
@@ -150,6 +162,19 @@ What the code now does about it:
   (`enrichAttempts`, `lastEnrichError`, `lastEnrichAt`) and skipped for 30 days
   after 3 failures, so the journal cursor advances instead of re-walking dead
   links on every wrap.
+- A publisher host that refused 3 requests in a row is skipped for 6 h
+  (`synth:pdf-host:<host>` in Redis, cleared on the first success). The refusal
+  is a property of the host, not the paper: over 6 h on 2026-12-15, eight hosts
+  produced ~1,600 of ~1,900 failed PDF attempts (ScienceDirect 403, PMC HTML
+  landing page, Wiley 403, Taylor & Francis 403). Skipped papers are deferred,
+  not exhausted, so they return when the block lapses. Inspect with
+  `redis-cli --scan --pattern 'synth:pdf-host:*'`, or read the `host:` field of
+  the `[synth/seo-enrichment] OA PDF skipped` log lines.
+- The run summary also reports `aiFailedReasons` (`rate_limited`,
+  `empty_payload`, `invalid_json`, `timeout`, `http_error`, `other`), one entry
+  per failed paper so it sums to `aiFailed`. A run of `providersUsed: {gemini:0,
+  groq:0}` with `rate_limited` is quota; with `empty_payload` it is the model
+  answering nothing usable.
 - `src/lib/db.ts` applies `DB_STATEMENT_TIMEOUT_MS` (default 30 s) to every
   pooled connection so a stuck statement fails instead of holding a request
   until Cloudflare kills it.
@@ -256,6 +281,22 @@ Supabase control plane and both app containers, and watch `free -m` swap after
 the restart. The real fix for the 185k-row table is batched writes (one
 `UPDATE … FROM (VALUES …)` instead of 366k round-trips), not a bigger cache.
 
+### 6c. Why a scheduled task shows "Failed" in Coolify
+
+Coolify marks a run failed whenever the task's `curl --fail` sees a non-2xx
+status, so the HTTP code is the first thing to read. Observed on 2026-12-15:
+
+| what Coolify shows | cause | action |
+| --- | --- | --- |
+| `409 {"success":false,"error":"locked"}` | another run held the job's Redis lock. Was almost always a **deploy**: the old container is SIGKILLed (`die exit=137`), `finally` never releases the key, and it stayed for the rest of a 10-minute TTL | fixed: `src/lib/lease.ts` renews while alive and lapses in 2 min; a skip now returns `202` |
+| `202 {"success":true,"skipped":"locked"}` | the previous tick is still working through the same queue | normal, no action |
+| `502 {"error":"Groq request failed"}` | `generate-journal-about` could not reach either AI provider. The app log names the reason: `Gemini returned HTTP 429 … quota` and `Groq returned HTTP 400: Organization has been restricted` | fix the keys/quota; the job cannot generate until then |
+| `curl: (28) Failed to connect … port 3000` | no production container existed | the 2026-12-14/15 outage; see §7 |
+| `curl: (22) … error: 500` | a genuine bug, look for the `[cron/…]` line in `docker logs` | fix |
+
+The dashboard is a health signal only if every "Failed" means something. That
+is why a skipped or deferred tick answers `202`, not `409`.
+
 ## 7. Automatic recovery (production watchdog)
 
 On 2026-12-14/15 production served Traefik's 503 error page for 21, 70 and 142
@@ -296,3 +337,28 @@ Two details worth remembering:
 - It cannot see the host die, or Cloudflare/DNS fail, because it runs on that
   host. Pair it with an external uptime monitor on
   `https://scholarbase.app/api/health`.
+
+### Reading `/var/log/docker-events.log`
+
+`docker-events.service` records `create`, `start`, `stop`, `die` (with the exit
+code) and `destroy` for every container. The two signatures are distinct:
+
+```
+# a deploy — new container up first, then the old one is retired
+1797309434 k19yabpe…-20261215T043637 create
+1797309434 k19yabpe…-20261215T043637 start
+1797309482 k19yabpe…-20261215T025914 stop
+1797309482 k19yabpe…-20261215T025914 die exit=137
+1797309483 k19yabpe…-20261215T025914 destroy
+
+# an outage — something removes the only container, nothing replaces it
+<time>     k19yabpe…-<older>     stop
+<time>     k19yabpe…-<older>     die exit=0        # or 137 / 143
+<time>     k19yabpe…-<older>     destroy
+```
+
+In the first case a `create` precedes the `stop`; in the second there is no
+`create` until the watchdog or a human redeploys, typically minutes later. The
+2026-12-14/15 outages were the second shape. The exit code separates the rest:
+`137` is SIGKILL, `143` is SIGTERM (an orderly `docker stop`), `0` is the
+process choosing to exit.

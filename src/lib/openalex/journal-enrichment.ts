@@ -16,9 +16,14 @@ export type ExistingJournalSourceFields = {
   aboutSourceUrl: string | null;
   subjectArea: string | null;
   scopusIndexStatus: string;
+  scopusCheckedAt?: Date | null;
+  scopusDataVersion?: string | null;
   abdcIndexStatus: string;
+  abdcCheckedAt?: Date | null;
+  abdcYear?: number | null;
   sjrScore: number | null;
   sjrQuartile: string;
+  sjrYear?: number | null;
   sjrSourceUrl: string | null;
   doajDataVersion?: string | null;
   doajJournalUrl?: string | null;
@@ -55,6 +60,7 @@ export type ExistingJournalSourceFields = {
   scimagoCategories?: string[];
   scimagoAreas?: string[];
   wosIndexStatus?: string;
+  wosCheckedAt?: Date | null;
   wosDataVersion?: string | null;
   wosCategories?: string[];
   wosIndexes?: string[];
@@ -132,6 +138,42 @@ type JournalSourcePatch = Pick<
 
 const WOS_INDEX_PRECEDENCE = ["SCIE", "SSCI", "AHCI", "ESCI"] as const;
 
+/**
+ * How long a "we looked" stamp stays fresh.
+ *
+ * The patch used to be fill-empty only, which meant a value was written once
+ * and never revisited: a journal whose quartile changed, or whose Scopus
+ * coverage was discontinued, kept the old value forever because the column was
+ * no longer null. Each ranking source publishes on an annual-ish cadence (JCR
+ * and SJR yearly, Scopus and WoS a few times a year, ABDC every few years), so
+ * a quarter is long enough to catch a real change and short enough that a wrong
+ * stored value is not permanent.
+ */
+export const SOURCE_RECHECK_AFTER_MS = 90 * 24 * 60 * 60 * 1_000;
+
+/** No stamp at all, or one older than the recheck window. */
+function isStale(checkedAt: Date | null | undefined, now: Date): boolean {
+  return (
+    !checkedAt || now.getTime() - checkedAt.getTime() >= SOURCE_RECHECK_AFTER_MS
+  );
+}
+
+/** The source published a version this row has not seen yet. */
+function versionChanged(
+  incoming: string | undefined,
+  stored: string | null | undefined,
+): boolean {
+  return Boolean(incoming) && incoming !== stored;
+}
+
+/** The source published a newer year: refreshes, never downgrades. */
+function yearAdvanced(
+  incoming: number | undefined,
+  stored: number | null | undefined,
+): boolean {
+  return incoming !== undefined && stored != null && incoming > stored;
+}
+
 function primaryWosIndex(
   indexes: NonNullable<JournalSourceData["wosIndexes"]>,
 ): NonNullable<JournalSourcePatch["wosIndex"]> {
@@ -147,6 +189,30 @@ export function journalSourceFieldPatch(
 ): JournalSourcePatch {
   const patch: JournalSourcePatch = {};
 
+  // `scopusRefresh` / `abdcRefresh` / `wosRefresh` are the three conditions under
+  // which a stored value may be replaced rather than only filled: the row has
+  // no check stamp yet, the stamp aged past the window, or the source shipped a
+  // newer version. A value with a fresh stamp and an unchanged version is left
+  // alone, so a full pass over 185k journals does not rewrite what it already
+  // verified.
+  const scopusRefresh =
+    !existing ||
+    existing.scopusIndexStatus === "UNKNOWN" ||
+    isStale(existing.scopusCheckedAt, checkedAt) ||
+    versionChanged(sourceData.scopusDataVersion, existing.scopusDataVersion);
+  const abdcRefresh =
+    !existing ||
+    existing.abdcIndexStatus === "UNKNOWN" ||
+    isStale(existing.abdcCheckedAt, checkedAt) ||
+    yearAdvanced(sourceData.abdcYear, existing.abdcYear);
+  const wosRefresh =
+    !existing ||
+    existing.wosIndexStatus !== "VERIFIED" ||
+    isStale(existing.wosCheckedAt, checkedAt) ||
+    versionChanged(sourceData.wosDataVersion, existing.wosDataVersion);
+  const jcrRefresh = yearAdvanced(sourceData.jcrYear, existing?.jcrYear);
+  const sjrRefresh = yearAdvanced(sourceData.sjrYear, existing?.sjrYear);
+
   if (sourceData.doajListed && existing?.openAlexDoajListed !== true) {
     patch.openAlexDoajListed = true;
   }
@@ -158,31 +224,37 @@ export function journalSourceFieldPatch(
   }
   if (
     sourceData.impactFactor !== undefined &&
-    existing?.jcrImpactFactor == null
+    (existing?.jcrImpactFactor == null || jcrRefresh)
   ) {
     patch.jcrImpactFactor = sourceData.impactFactor;
   }
-  if (sourceData.jcrYear !== undefined && existing?.jcrYear == null) {
+  if (
+    sourceData.jcrYear !== undefined &&
+    (existing?.jcrYear == null || jcrRefresh)
+  ) {
     patch.jcrYear = sourceData.jcrYear;
   }
   if (
     sourceData.jcrQuartile &&
-    (existing?.jcrQuartile === "NONE" || !existing)
+    (existing?.jcrQuartile === "NONE" || !existing || jcrRefresh)
   ) {
     patch.jcrQuartile = sourceData.jcrQuartile;
   }
-  if (sourceData.jcrDisciplines?.length && !existing?.jcrDisciplines?.length) {
+  if (
+    sourceData.jcrDisciplines?.length &&
+    (!existing?.jcrDisciplines?.length || jcrRefresh)
+  ) {
     patch.jcrDisciplines = sourceData.jcrDisciplines;
   }
   if (
     sourceData.jcrCategoryQuartiles?.length &&
-    !existing?.jcrCategoryQuartiles?.length
+    (!existing?.jcrCategoryQuartiles?.length || jcrRefresh)
   ) {
     patch.jcrCategoryQuartiles = sourceData.jcrCategoryQuartiles;
   }
   if (
     sourceData.jcrTotalCitations !== undefined &&
-    existing?.jcrTotalCitations == null
+    (existing?.jcrTotalCitations == null || jcrRefresh)
   ) {
     patch.jcrTotalCitations = sourceData.jcrTotalCitations;
   }
@@ -285,18 +357,13 @@ export function journalSourceFieldPatch(
   ) {
     patch.doajPreservationServices = sourceData.doajPreservationServices;
   }
-  if (sourceData.scopusStatus && existing?.scopusIndexStatus === "UNKNOWN") {
-    patch.scopusIndexStatus = sourceData.scopusStatus;
-    patch.scopusCheckedAt = checkedAt;
-    patch.scopusSourceUrl = sourceData.scopusSourceUrl;
-    patch.scopusDataVersion = sourceData.scopusDataVersion;
-  } else if (sourceData.scopusStatus && !existing) {
+  if (sourceData.scopusStatus && scopusRefresh) {
     patch.scopusIndexStatus = sourceData.scopusStatus;
     patch.scopusCheckedAt = checkedAt;
     patch.scopusSourceUrl = sourceData.scopusSourceUrl;
     patch.scopusDataVersion = sourceData.scopusDataVersion;
   }
-  if (sourceData.scopusCoverage && !existing?.scopusCoverage) {
+  if (sourceData.scopusCoverage && (!existing?.scopusCoverage || scopusRefresh)) {
     patch.scopusCoverage = sourceData.scopusCoverage;
   }
   if (
@@ -305,7 +372,7 @@ export function journalSourceFieldPatch(
   ) {
     patch.scopusDiscontinuedTitles = sourceData.scopusDiscontinuedTitles;
   }
-  if (sourceData.scopusLanguages && !existing?.scopusLanguages) {
+  if (sourceData.scopusLanguages && (!existing?.scopusLanguages || scopusRefresh)) {
     patch.scopusLanguages = sourceData.scopusLanguages;
   }
   if (
@@ -316,23 +383,17 @@ export function journalSourceFieldPatch(
   }
   if (
     sourceData.scopusSubjectCodes?.length &&
-    !existing?.scopusSubjectCodes?.length
+    (!existing?.scopusSubjectCodes?.length || scopusRefresh)
   ) {
     patch.scopusSubjectCodes = sourceData.scopusSubjectCodes;
   }
   if (
     sourceData.scopusSubjectAreas?.length &&
-    !existing?.scopusSubjectAreas?.length
+    (!existing?.scopusSubjectAreas?.length || scopusRefresh)
   ) {
     patch.scopusSubjectAreas = sourceData.scopusSubjectAreas;
   }
-  if (sourceData.abdcRanking && existing?.abdcIndexStatus === "UNKNOWN") {
-    patch.abdcRanking = sourceData.abdcRanking;
-    patch.abdcIndexStatus = "VERIFIED";
-    patch.abdcCheckedAt = checkedAt;
-    patch.abdcSourceUrl = "https://abdc.edu.au/abdc-journal-quality-list/";
-    patch.abdcYear = sourceData.abdcYear;
-  } else if (sourceData.abdcRanking && !existing) {
+  if (sourceData.abdcRanking && abdcRefresh) {
     patch.abdcRanking = sourceData.abdcRanking;
     patch.abdcIndexStatus = "VERIFIED";
     patch.abdcCheckedAt = checkedAt;
@@ -341,38 +402,38 @@ export function journalSourceFieldPatch(
   }
   if (
     sourceData.abdcJournalStartYear !== undefined &&
-    existing?.abdcJournalStartYear == null
+    (existing?.abdcJournalStartYear == null || abdcRefresh)
   ) {
     patch.abdcJournalStartYear = sourceData.abdcJournalStartYear;
   }
   if (
     sourceData.abdcFieldOfResearch &&
-    !existing?.abdcFieldOfResearch
+    (!existing?.abdcFieldOfResearch || abdcRefresh)
   ) {
     patch.abdcFieldOfResearch = sourceData.abdcFieldOfResearch;
   }
-  if (sourceData.sjrScore !== undefined && existing?.sjrScore == null) {
-    patch.sjrScore = sourceData.sjrScore;
-    patch.sjrYear = sourceData.sjrYear;
-    patch.sjrSourceUrl = sourceData.sjrSourceUrl;
-  } else if (
-    sourceData.sjrScore !== undefined &&
-    existing?.sjrScore !== null &&
-    existing?.sjrScore !== undefined &&
+  // A stored SJR above 100 cannot be a real SJR: the metric is a per-document
+  // average citation count. That is a known bad import, not a curated value, so
+  // it is repaired regardless of the year.
+  const sjrNeedsRepair =
+    existing != null &&
+    existing.sjrScore != null &&
     existing.sjrScore > 100 &&
-    existing.sjrSourceUrl?.startsWith("https://www.scimagojr.com/")
+    Boolean(existing.sjrSourceUrl?.startsWith("https://www.scimagojr.com/"));
+  if (
+    sourceData.sjrScore !== undefined &&
+    (existing?.sjrScore == null || sjrRefresh || sjrNeedsRepair)
   ) {
-    patch.sjrScore = sourceData.sjrScore;
-    patch.sjrYear = sourceData.sjrYear;
-    patch.sjrSourceUrl = sourceData.sjrSourceUrl;
-  } else if (sourceData.sjrScore !== undefined && !existing) {
     patch.sjrScore = sourceData.sjrScore;
     patch.sjrYear = sourceData.sjrYear;
     patch.sjrSourceUrl = sourceData.sjrSourceUrl;
   }
   if (
     sourceData.sjrQuartile &&
-    (existing?.sjrQuartile === "NONE" || !existing)
+    (existing?.sjrQuartile === "NONE" ||
+      !existing ||
+      sjrRefresh ||
+      sjrNeedsRepair)
   ) {
     patch.sjrQuartile = sourceData.sjrQuartile;
     patch.sjrYear = sourceData.sjrYear;
@@ -412,11 +473,7 @@ export function journalSourceFieldPatch(
     ? sourceData.wosIndexes
     : undefined;
   if (wosCategories || wosIndexes) {
-    const alreadyVerified = existing?.wosIndexStatus === "VERIFIED";
-    const versionChanged =
-      Boolean(sourceData.wosDataVersion) &&
-      sourceData.wosDataVersion !== existing?.wosDataVersion;
-    if (!alreadyVerified || versionChanged) {
+    if (wosRefresh) {
       patch.wosIndexStatus = "VERIFIED";
       patch.wosCheckedAt = checkedAt;
       patch.wosSourceUrl = "https://mjl.clarivate.com/";
