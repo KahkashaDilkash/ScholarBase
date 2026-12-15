@@ -17,7 +17,10 @@ import {
   type LearningZoneTab,
 } from "@/components/exam-prep/LearningZoneTabs";
 import type { ExamQuestionCardData } from "@/components/exam-prep/ExamQuestionCard";
-import { ExamQuestionList } from "@/components/exam-prep/ExamQuestionList";
+import {
+  EXAM_QUESTIONS_PAGE_SIZE,
+  ExamQuestionList,
+} from "@/components/exam-prep/ExamQuestionList";
 import { MockLauncherClient } from "@/components/exam-prep/MockLauncherClient";
 import { LeaderboardsView } from "@/components/exam-prep/LeaderboardsView";
 import { buildExamQuestionFilterSpec } from "@/lib/exam-prep/filters";
@@ -171,7 +174,7 @@ export default async function LearningZonePage({
                   subjectSlug,
                   unitSlug,
                   paperSlug,
-                  limit: 15,
+                  limit: EXAM_QUESTIONS_PAGE_SIZE,
                 });
                 return { questions, userId: user?.id };
               }}

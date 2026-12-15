@@ -12,6 +12,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { RichContent } from "@/components/content/RichContent";
+import { MathText } from "@/components/content/MathText";
 import { submitQuestionCorrection } from "@/app/actions/exam-prep";
 import { useToast } from "@/components/ui/Toast";
 import { useUser } from "@/hooks/useUser";
@@ -184,7 +185,10 @@ export function QuestionPracticeClient({ question }: QuestionPracticeClientProps
                 className="max-h-96 w-auto rounded-xl border border-slate-200 bg-white object-contain dark:border-slate-700"
               />
             ) : null}
-            <RichContent content={question.questionGroup.stimulusText} />
+            <RichContent
+              content={question.questionGroup.stimulusText}
+              preserveLineBreaks
+            />
           </div>
         </details>
       ) : null}
@@ -192,6 +196,7 @@ export function QuestionPracticeClient({ question }: QuestionPracticeClientProps
       <div className="space-y-4">
         <RichContent
           content={question.stem}
+          preserveLineBreaks
           className="text-base font-medium leading-relaxed text-slate-950 dark:text-slate-50 sm:text-lg"
         />
 
@@ -229,14 +234,15 @@ export function QuestionPracticeClient({ question }: QuestionPracticeClientProps
                 key={opt.id}
                 type="button"
                 onClick={() => toggleOption(opt.id)}
-                className={`flex min-h-12 items-start gap-3 rounded-xl border p-3.5 text-left text-sm transition-colors ${cardStyle}`}
+                className={`flex min-h-12 items-start gap-3 rounded-xl border p-3.5 text-left text-sm transition-colors sm:text-base ${cardStyle}`}
               >
-                <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/30 text-xs font-bold">
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/30 text-xs font-bold sm:h-7 sm:w-7">
                   {opt.label}
                 </span>
-                <span className="min-w-0 flex-1 wrap-anywhere leading-relaxed">
-                  {opt.text}
-                </span>
+                <MathText
+                  text={opt.text}
+                  className="min-w-0 flex-1 wrap-anywhere leading-6 sm:leading-7"
+                />
                 {checked && isCorrect ? (
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                 ) : null}
@@ -293,6 +299,7 @@ export function QuestionPracticeClient({ question }: QuestionPracticeClientProps
           {question.explanation ? (
             <RichContent
               content={question.explanation}
+              preserveLineBreaks
               className="text-sm leading-relaxed text-slate-800 dark:text-slate-200"
             />
           ) : (

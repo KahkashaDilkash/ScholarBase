@@ -32,6 +32,8 @@
     "status:prisma": "bash scripts/status-prisma.sh",
     "deploy:git:staging": "bash scripts/deploy-staging-branch.sh",
     "deploy:git:production": "bash scripts/deploy-production-branch.sh",
+    "seed:pyq:syllabus": "node scripts/exam-prep/import-pyq.mjs --seed-syllabus",
+    "deploy:pyq:staging": "bash scripts/exam-prep/deploy-pyq.sh --staging",
     "postinstall": "prisma generate"
   },
   "dependencies": {
@@ -54,6 +56,7 @@
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.38.2",
     "exceljs": "^4.4.0",
+    "katex": "^0.19.1",
     "lucide-react": "^1.28.0",
     "mammoth": "^1.13.0",
     "next": "16.3.7",
@@ -63,6 +66,9 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-markdown": "^10.1.0",
+    "rehype-katex": "^7.0.1",
+    "remark-breaks": "^4.0.0",
+    "remark-math": "^6.0.0",
     "resend": "^6.18.1",
     "sanitize-html": "^2.17.5",
     "unpdf": "^1.8.1",

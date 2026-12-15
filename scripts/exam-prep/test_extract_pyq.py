@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""Unit tests for extract_pyq.py rate-limit handling and answer-key parsing.
+
+Run with the project venv (has requests/Pillow/PyMuPDF):
+  .venv/bin/python -m unittest scripts/exam-prep/test_extract_pyq.py
+No network or API keys are used.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import extract_pyq as ex
+
+GEMINI_DAY_429_BODY = (
+    '{"error": {"code": 429, "message": "Quota exceeded", "status": '
+    '"RESOURCE_EXHAUSTED", "details": ['
+    '{"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": ['
+    '{"quotaMetric": "generativelanguage.googleapis.com/'
+    'generate_content_free_tier_requests_per_day_per_model_per_project", '
+    '"quotaDimensions": {"model": "gemini-3.5-flash"}}]}, '
+    '{"@type": "type.googleapis.com/google.rpc.RetryInfo", '
+    '"retryDelay": "37s"}]}}'
+)
+
+GROQ_MINUTE_429_BODY = (
+    '{"error": {"message": "Rate limit reached for model ... on tokens per '
+    'minute (TPM): Limit 8000, Used 7990, Requested 200. Please try again in '
+    '3s.", "type": "tokens"}}'
+)
+
+
+def _pool_with_keys(**env: str) -> ex.ApiKeyPool:
+    with mock.patch.dict(os.environ, env, clear=False):
+        return ex.ApiKeyPool("GEMINI_API_KEY")
+
+
+class QuotaClassificationTest(unittest.TestCase):
+    def test_gemini_daily_quota_classified_as_day(self) -> None:
+        self.assertEqual(ex.classify_quota_scope(GEMINI_DAY_429_BODY), "day")
+
+    def test_groq_minute_quota_classified_as_minute(self) -> None:
+        self.assertEqual(ex.classify_quota_scope(GROQ_MINUTE_429_BODY), "minute")
+
+    def test_retry_after_from_gemini_retry_delay(self) -> None:
+        self.assertEqual(ex.parse_retry_after_s({}, GEMINI_DAY_429_BODY), 37.0)
+
+    def test_retry_after_from_groq_body_message(self) -> None:
+        self.assertEqual(ex.parse_retry_after_s({}, GROQ_MINUTE_429_BODY), 3.0)
+
+    def test_retry_after_header_wins(self) -> None:
+        self.assertEqual(
+            ex.parse_retry_after_s({"Retry-After": "9"}, GROQ_MINUTE_429_BODY), 9.0
+        )
+
+
+class PostWithRetry429Test(unittest.TestCase):
+    def test_429_raises_immediately_without_same_key_retries(self) -> None:
+        """Regression: old code retried a 429 six times on the same key
+        (6+12+24+48+60s of sleeps) before key rotation ever saw the error."""
+        fake_response = mock.Mock(status_code=429, text=GEMINI_DAY_429_BODY, headers={})
+        with (
+            mock.patch.object(ex.requests, "post", return_value=fake_response) as post,
+            mock.patch.object(ex.time, "sleep", lambda _s: None),
+        ):
+            with self.assertRaises(ex.ProviderQuotaError) as ctx:
+                ex.post_with_retry(
+                    "https://example.invalid/x",
+                    json_payload={},
+                    provider="gemini",
+                )
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(ctx.exception.scope, "day")
+        self.assertEqual(ctx.exception.retry_after_s, 37.0)
+
+
+class EmptyCompletionTest(unittest.TestCase):
+    def test_gemini_missing_parts_raises_empty_completion(self) -> None:
+        fake_response = mock.Mock(
+            status_code=200,
+            headers={},
+        )
+        fake_response.json.return_value = {
+            "candidates": [{"content": {}}],
+            "promptFeedback": {"blockReason": "SAFETY"},
+        }
+        with mock.patch.object(ex.requests, "post", return_value=fake_response):
+            with self.assertRaises(ex.EmptyCompletionError):
+                ex.call_gemini_json("k", "gemini-3.5-flash-lite", "prompt")
+
+    def test_empty_completion_rotates_to_next_key(self) -> None:
+        pool = _pool_with_keys(GEMINI_API_KEY="k0", GEMINI_API_KEY_1="k1")
+
+        def op(key: str) -> dict:
+            if key == "k0":
+                raise ex.EmptyCompletionError("empty")
+            return {"ok": key}
+
+        with mock.patch.object(ex.time, "sleep", lambda _s: None):
+            self.assertEqual(ex.call_with_key_rotation(pool, op), {"ok": "k1"})
+
+
+class KeyRotationTest(unittest.TestCase):
+    def test_daily_quota_rotates_to_next_key(self) -> None:
+        pool = _pool_with_keys(GEMINI_API_KEY="k0", GEMINI_API_KEY_1="k1")
+
+        def op(key: str) -> dict:
+            if key == "k0":
+                raise ex.ProviderQuotaError("gemini", "day", scope="day")
+            return {"ok": key}
+
+        with mock.patch.object(ex.time, "sleep", lambda _s: None):
+            result = ex.call_with_key_rotation(pool, op)
+        self.assertEqual(result, {"ok": "k1"})
+        self.assertEqual(pool.calls["k0"], 1)
+
+    def test_all_keys_day_exhausted_fails_fast(self) -> None:
+        pool = _pool_with_keys(GEMINI_API_KEY="k0", GEMINI_API_KEY_1="k1")
+
+        def op(_key: str) -> dict:
+            raise ex.ProviderQuotaError("gemini", "day", scope="day")
+
+        with mock.patch.object(ex.time, "sleep", lambda _s: None):
+            with self.assertRaises(ex.AllKeysExhaustedError):
+                ex.call_with_key_rotation(pool, op)
+        # One attempt per key, no same-key retry storm.
+        self.assertEqual(pool.calls, {"k0": 1, "k1": 1})
+
+    def test_minute_cooldown_waits_then_retries(self) -> None:
+        pool = _pool_with_keys(GEMINI_API_KEY="only")
+        attempts = {"n": 0}
+
+        def op(key: str) -> dict:
+            attempts["n"] += 1
+            if attempts["n"] == 1:
+                raise ex.ProviderQuotaError(
+                    "gemini", "minute", scope="minute", retry_after_s=0.2
+                )
+            return {"ok": key}
+
+        result = ex.call_with_key_rotation(pool, op)
+        self.assertEqual(result, {"ok": "only"})
+        self.assertEqual(attempts["n"], 2)
+
+    def test_timeout_rotates_to_next_key(self) -> None:
+        pool = _pool_with_keys(GEMINI_API_KEY="k0", GEMINI_API_KEY_1="k1")
+
+        def op(key: str) -> dict:
+            if key == "k0":
+                raise ex.requests.exceptions.ReadTimeout("hang")
+            return {"ok": key}
+
+        with mock.patch.object(ex.time, "sleep", lambda _s: None):
+            result = ex.call_with_key_rotation(pool, op)
+        self.assertEqual(result, {"ok": "k1"})
+
+    def test_non_quota_error_propagates_without_rotation(self) -> None:
+        pool = _pool_with_keys(GEMINI_API_KEY="k0", GEMINI_API_KEY_1="k1")
+
+        def op(_key: str) -> dict:
+            raise ValueError("boom")
+
+        with self.assertRaises(ValueError):
+            ex.call_with_key_rotation(pool, op)
+        self.assertEqual(pool.calls["k1"], 0)
+
+
+class AnswerKeyTextParseTest(unittest.TestCase):
+    def test_sequential_key_with_dropped_and_multiple(self) -> None:
+        text = "\n".join(
+            [
+                "Question", "Answer",
+                "1", "(3)",
+                "2", "(1,3)",
+                "3", "No valid option",
+                "4", "No unique complete option",
+                "5", "(2)",
+                "6", "(4)",
+            ]
+        )
+        entries = ex.parse_answer_key_text(text, expected_questions=6)
+        self.assertIsNotNone(entries)
+        assert entries is not None
+        by_num = {e["questionNumber"]: e for e in entries}
+        self.assertEqual(by_num[1]["correctLabels"], ["3"])
+        self.assertEqual(by_num[2]["correctLabels"], ["1", "3"])
+        self.assertEqual(by_num[2]["answerStatus"], "MULTIPLE")
+        self.assertEqual(by_num[3], {
+            "questionNumber": 3,
+            "externalQuestionId": None,
+            "correctLabels": [],
+            "answerStatus": "DROPPED",
+        })
+        self.assertEqual(by_num[4]["answerStatus"], "DROPPED")
+        self.assertEqual(by_num[6]["correctLabels"], ["4"])
+
+    def test_nta_id_key(self) -> None:
+        text = "\n".join(
+            [
+                "34212315762", "2",
+                "34212315763", "D",
+                "34212315764", "(1)",
+            ]
+        )
+        entries = ex.parse_answer_key_text(text, expected_questions=3)
+        self.assertIsNotNone(entries)
+        assert entries is not None
+        self.assertEqual(entries[0]["externalQuestionId"], "34212315762")
+        self.assertIsNone(entries[0]["questionNumber"])
+        self.assertEqual(entries[1]["answerStatus"], "DROPPED")
+        self.assertEqual(entries[2]["correctLabels"], ["1"])
+
+    def test_letter_option_key_with_drop(self) -> None:
+        text = "\n".join(
+            [
+                "1", "D",
+                "2", "B",
+                "3", "DROP",
+                "4", "A",
+                "5", "Dropped",
+                "6", "No complete option",
+            ]
+        )
+        entries = ex.parse_answer_key_text(text, expected_questions=6)
+        self.assertIsNotNone(entries)
+        assert entries is not None
+        by_num = {e["questionNumber"]: e for e in entries}
+        self.assertEqual(by_num[1]["correctLabels"], ["4"])  # letter D = option 4 here
+        self.assertEqual(by_num[2]["correctLabels"], ["2"])
+        self.assertEqual(by_num[3]["answerStatus"], "DROPPED")
+        self.assertEqual(by_num[4]["correctLabels"], ["1"])
+        self.assertEqual(by_num[5]["answerStatus"], "DROPPED")
+        self.assertEqual(by_num[6]["answerStatus"], "DROPPED")
+
+    def test_count_mismatch_returns_none_for_vision_fallback(self) -> None:
+        text = "1\n(3)\n2\n(2)\n"
+        self.assertIsNone(ex.parse_answer_key_text(text, expected_questions=50))
+
+    def test_garbage_returns_none(self) -> None:
+        self.assertIsNone(ex.parse_answer_key_text("no key table here\n", None))
+
+
+class MergeGroupsTest(unittest.TestCase):
+    def test_identical_stimulus_groups_canonicalized_and_orphans_dropped(self) -> None:
+        windows = [
+            {
+                "groups": [
+                    {"groupKey": "group_46_48", "stimulusText": "PASSAGE"},
+                    {"groupKey": "group_orphan", "stimulusText": "UNUSED"},
+                ],
+                "questions": [
+                    {"questionNumber": 46, "groupKey": "group_46_48", "stem": "a" * 30, "options": [1, 2]},
+                ],
+            },
+            {
+                "groups": [
+                    {"groupKey": "group_46_50", "stimulusText": "PASSAGE"},
+                ],
+                "questions": [
+                    {"questionNumber": 50, "groupKey": "group_46_50", "stem": "b" * 30, "options": [1, 2]},
+                    {"questionNumber": 49, "groupKey": "group_46_50", "stem": "c" * 30, "options": [1, 2]},
+                ],
+            },
+        ]
+        groups, questions = ex.merge_window_results(windows)
+        # group_46_50 wins (2 references vs 1); orphan group dropped.
+        self.assertEqual(list(groups.keys()), ["group_46_50"])
+        by_num = {q["questionNumber"]: q for q in questions}
+        self.assertEqual(by_num[46]["groupKey"], "group_46_50")
+        self.assertEqual(by_num[50]["groupKey"], "group_46_50")
+
+
+class ExplanationItemsTest(unittest.TestCase):
+    def test_dict_shape(self) -> None:
+        res = {"explanations": [{"key": "a", "explanation": "x"}]}
+        self.assertEqual(ex.explanation_items(res), [{"key": "a", "explanation": "x"}])
+
+    def test_bare_list_shape_from_groq(self) -> None:
+        res = [{"key": "a", "explanation": "x"}, "junk", 42]
+        self.assertEqual(ex.explanation_items(res), [{"key": "a", "explanation": "x"}])
+
+    def test_other_shapes_yield_empty(self) -> None:
+        self.assertEqual(ex.explanation_items("nope"), [])
+        self.assertEqual(ex.explanation_items(None), [])
+        self.assertEqual(ex.explanation_items({"other": []}), [])
+
+
+class CallPlanTest(unittest.TestCase):
+    def test_plan_counts_only_uncached_calls(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            windows = Path(tmp)
+            (windows / "win_001_002.json").write_text("{}", encoding="utf-8")
+            (windows / ex.explain_cache_path(windows, 5, 1).name).write_text(
+                "{}", encoding="utf-8"
+            )
+            plan = ex.build_call_plan(
+                page_count=5,
+                window_step=1,
+                windows_dir=windows,
+                force=False,
+                answer_key_page_count=1,
+                answer_key_text_ok=True,
+                expected_questions=50,
+                with_explanations=True,
+                explain_batch_size=5,
+                explainer="auto",
+                gemini_key_count=11,
+                groq_key_count=11,
+                gemini_rpd_per_key=20,
+                groq_rpd_per_key=100,
+            )
+        self.assertEqual(plan["vision_windows_total"], 4)
+        self.assertEqual(plan["vision_new_calls"], 3)
+        self.assertEqual(plan["answer_key_new_calls"], 0)
+        self.assertEqual(plan["explain_batches_total"], 10)
+        self.assertEqual(plan["explain_new_calls"], 9)
+        self.assertEqual(plan["gemini_new_calls"], 3)
+        self.assertEqual(plan["groq_new_calls"], 9)
+        self.assertFalse(plan["over_gemini_budget"])
+        self.assertFalse(plan["over_groq_budget"])
+
+    def test_window_starts_single_page_mode(self) -> None:
+        self.assertEqual(
+            ex.window_starts(4, 1, pages_per_window=1),
+            [(1, 1), (2, 2), (3, 3), (4, 4)],
+        )
+        self.assertEqual(
+            ex.window_starts(4, 1),
+            [(1, 2), (2, 3), (3, 4)],
+        )
+
+    def test_explain_cache_name_includes_batch_size(self) -> None:
+        path = ex.explain_cache_path(Path("w"), 5, 3)
+        self.assertEqual(path.name, "explain_b5_003.json")
+
+
+if __name__ == "__main__":
+    unittest.main()

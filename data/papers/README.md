@@ -1,10 +1,25 @@
 # Exam Paper Input Directory
 
-Place official PDF question papers and final answer keys in the subject-code subfolders:
+Place official PDF question papers and final answer keys in the subject-code subfolders, organized by year:
 
-- `data/papers/00/` — UGC-NET Paper 1 (Code 00: Teaching & Research Aptitude)
+- `data/papers/00/2026/` — UGC-NET Paper 1 (Code 00: Teaching & Research Aptitude), 2026 papers
 - `data/papers/08/` — UGC-NET Commerce (Code 08)
 - `data/papers/17/` — UGC-NET Management (Code 17)
+
+Each subject-code folder may contain year subfolders (e.g. `2026/`, `2025/`) holding that year's question PDFs, answer keys, and extracted output:
+
+```
+data/papers/00/
+├── 2026/
+│   ├── UGC_NET_Paper_1_22_June_Morning_Questions.pdf
+│   ├── UGC_NET_Paper_1_22_June_Morning_Answer_Key.pdf
+│   ├── ...
+│   └── out-22-june-morning/          # extracted.json + review.html + pages/
+├── 2025/                             # future years get their own folders
+│   └── ...
+├── .gitkeep
+└── README.md
+```
 
 PDFs and extracted output inside `data/papers/` are gitignored so large source files stay out of version control.
 
@@ -17,19 +32,32 @@ PDFs and extracted output inside `data/papers/` are gitignored so large source f
 2. Extract a paper + answer key locally:
    ```bash
    python3 scripts/exam-prep/extract_pyq.py \
-     --pdf data/papers/08/commerce-june-2026.pdf \
-     --answer-key-pdf data/papers/08/commerce-june-2026-key.pdf \
-     --subject ugc-net-commerce \
-     --paper-title "UGC-NET Commerce June 2026" \
+     --pdf data/papers/00/2026/UGC_NET_Paper_1_22_June_Morning_Questions.pdf \
+     --answer-key-pdf data/papers/00/2026/UGC_NET_Paper_1_22_June_Morning_Answer_Key.pdf \
+     --subject ugc-net-paper-1 \
+     --paper-title "UGC-NET Paper 1 22 June Morning" \
      --year 2026 \
      --session "June 2026" \
+     --shift Morning \
      --with-explanations \
-     --out-dir data/papers/08/out-june-2026
+     --out-dir data/papers/00/2026/out-22-june-morning
    ```
-3. Visually verify `data/papers/08/out-june-2026/review.html`, then import to PostgreSQL:
+   Extractor notes: run without `--force` to resume from cached `windows/*.json`
+   (a resumed run only pays for missing windows); add `--plan-only` to print the
+   cache-aware Gemini/Groq call budget first. Answer keys are parsed from the PDF
+   text layer when born-digital (0 API calls) with vision as fallback. Free-tier
+   quotas bind per Google project / Groq organization, not per key — the extractor
+   rotates keys on 429s and fails fast with checkpoints intact when a pool is spent.
+3. Visually verify `data/papers/00/2026/out-22-june-morning/review.html`, then import to PostgreSQL:
    ```bash
    node scripts/exam-prep/import-pyq.mjs \
-     --file data/papers/08/out-june-2026/extracted.json \
+     --file data/papers/00/2026/out-22-june-morning/extracted.json \
      --author-id <your-user-id> \
      --publish
    ```
+   Or deploy directly to staging via the deploy script:
+   ```bash
+   npm run deploy:pyq:staging -- \
+     --file data/papers/00/2026/out-22-june-morning/extracted.json --publish
+   ```
+

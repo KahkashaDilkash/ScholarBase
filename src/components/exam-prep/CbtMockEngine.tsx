@@ -3,12 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowLeft,
   BookmarkCheck,
   Clock,
   Grid,
+  Maximize2,
+  Minimize2,
   Send,
 } from "lucide-react";
 import { RichContent } from "@/components/content/RichContent";
+import { MathText } from "@/components/content/MathText";
 import { submitMockAttempt } from "@/app/actions/exam-prep";
 import { useToast } from "@/components/ui/Toast";
 
@@ -95,6 +99,8 @@ export function CbtMockEngine({
   const { toast } = useToast();
   const submitDialogRef = useRef<HTMLDialogElement>(null);
   const paletteDialogRef = useRef<HTMLDialogElement>(null);
+  const exitDialogRef = useRef<HTMLDialogElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const storageKey = `sb-cbt-attempt-${sessionKey ?? attemptId}`;
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -200,6 +206,50 @@ export function CbtMockEngine({
       // ignore storage quota
     }
   }, [currentIndex, drafts, hydrated, storageKey]);
+
+  // Mirror the browser's fullscreen state so the toggle icon stays truthful
+  // when the user leaves fullscreen with Escape.
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      toast("Fullscreen is not available in this browser.", "error");
+    }
+  };
+
+  /**
+   * Pause and leave the drill.
+   *
+   * The attempt already persists on every answer/position change; this writes
+   * once more with a shifted deadline so the countdown stops while the tab is
+   * closed. Returning to the same paper/config restores it (the storage key is
+   * the drill configuration, not the attempt id) and continues from there.
+   */
+  const pauseAndExit = () => {
+    const remaining = Math.max(0, remainingSeconds);
+    deadlineRef.current = Date.now() + remaining * 1000;
+    try {
+      window.localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          drafts,
+          currentIndex,
+          expiresAt: deadlineRef.current,
+        }),
+      );
+    } catch {
+      // ignore storage quota
+    }
+    exitDialogRef.current?.close();
+    router.push("/learn?tab=mocks");
+  };
 
   // Warn before an accidental tab close while the attempt is still running.
   useEffect(() => {
@@ -421,15 +471,28 @@ export function CbtMockEngine({
   return (
     <div className="mx-auto max-w-6xl space-y-4 pb-24 lg:pb-8">
       {/* Top sticky header */}
-      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-slate-950 dark:text-white">
-            {title}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Question {currentIndex + 1} of {questions.length}
-            {currentQuestion.unit ? ` · Unit ${currentQuestion.unit.unitNumber}` : ""}
-          </p>
+      {/* Not sticky: a sticky bar stays pinned while the question scrolls
+          underneath it, hiding the passage/table under the timer row. */}
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => exitDialogRef.current?.showModal()}
+            aria-label="Pause and exit test"
+            title="Pause and exit"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-950 sm:text-base dark:text-white">
+              {title}
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Question {currentIndex + 1} of {questions.length}
+              {currentQuestion.unit ? ` · Unit ${currentQuestion.unit.unitNumber}` : ""}
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -443,6 +506,20 @@ export function CbtMockEngine({
             <Clock className="h-4 w-4" />
             <span>{formatClock(remainingSeconds)}</span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+            title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-4 w-4" />
+            ) : (
+              <Maximize2 className="h-4 w-4" />
+            )}
+          </button>
 
           <button
             type="button"
@@ -503,7 +580,8 @@ export function CbtMockEngine({
 
           <RichContent
             content={currentQuestion.stem}
-            className="text-base font-medium leading-relaxed text-slate-950 dark:text-slate-50"
+            preserveLineBreaks
+            className="text-base font-medium leading-relaxed text-slate-950 sm:text-lg dark:text-slate-50"
           />
 
           {currentQuestion.imageUrl ? (
@@ -523,14 +601,14 @@ export function CbtMockEngine({
                   key={opt.id}
                   type="button"
                   onClick={() => selectOption(opt.id)}
-                  className={`flex min-h-12 w-full items-start gap-3 rounded-xl border p-3.5 text-left text-sm transition-colors ${
+                  className={`flex min-h-12 w-full items-start gap-3 rounded-xl border p-3.5 text-left text-sm transition-colors sm:text-base ${
                     selected
                       ? "border-emerald-600 bg-emerald-50 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-100"
                       : "border-slate-200 bg-white text-slate-900 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   }`}
                 >
                   <span
-                    className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
+                    className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold sm:h-7 sm:w-7 ${
                       selected
                         ? "border-emerald-600 bg-emerald-600 text-white"
                         : "border-slate-300 dark:border-slate-600"
@@ -538,9 +616,10 @@ export function CbtMockEngine({
                   >
                     {opt.label}
                   </span>
-                  <span className="min-w-0 flex-1 wrap-anywhere leading-relaxed">
-                    {opt.text}
-                  </span>
+                  <MathText
+                    text={opt.text}
+                    className="min-w-0 flex-1 wrap-anywhere leading-6 sm:leading-7"
+                  />
                 </button>
               );
             })}
@@ -622,6 +701,34 @@ export function CbtMockEngine({
           </button>
         </div>
         {renderPaletteGrid(true)}
+      </dialog>
+
+      {/* Pause & exit dialog */}
+      <dialog
+        ref={exitDialogRef}
+        className="m-auto w-[min(92vw,26rem)] rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+      >
+        <h3 className="text-base font-bold">Pause &amp; exit?</h3>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+          Your answers stay saved in this browser and the timer stops. Reopen the
+          same paper or drill to continue where you left off.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => exitDialogRef.current?.close()}
+            className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold dark:border-slate-700"
+          >
+            Continue Test
+          </button>
+          <button
+            type="button"
+            onClick={pauseAndExit}
+            className="rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950"
+          >
+            Exit &amp; Save
+          </button>
+        </div>
       </dialog>
 
       {/* Submit confirmation dialog */}

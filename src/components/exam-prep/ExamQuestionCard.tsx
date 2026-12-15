@@ -11,6 +11,8 @@ import { ReportMenu } from "@/components/cards/ReportMenu";
 import { VoteButton } from "@/components/interactions/VoteButton";
 import { BookmarkButton } from "@/components/interactions/BookmarkButton";
 import { RichContent } from "@/components/content/RichContent";
+import { MathText } from "@/components/content/MathText";
+import { QuestionGroupDisclosure } from "./QuestionGroupDisclosure";
 import { useToast } from "@/components/ui/Toast";
 import { deleteExamQuestion } from "@/app/actions/exam-prep";
 import { normalizeQuestionOptions } from "@/lib/exam-prep/validation";
@@ -50,7 +52,13 @@ export interface ExamQuestionCardData {
   subject?: { name: string; slug: string; code: string } | null;
   unit?: { unitNumber: number; title: string; slug: string } | null;
   paper?: { title: string; slug: string; year: number | null; session: string | null } | null;
-  questionGroup?: { id: string; title: string | null } | null;
+  questionGroup?: {
+    id: string;
+    title: string | null;
+    stimulusText?: string | null;
+    imageUrl?: string | null;
+    imageAlt?: string | null;
+  } | null;
   votes?: { voteType: VoteType }[];
   bookmarks?: { id: string }[];
 }
@@ -201,16 +209,26 @@ export function ExamQuestionCard({
         ) : null}
       </div>
 
+      {question.questionGroup ? (
+        <QuestionGroupDisclosure
+          title={question.questionGroup.title}
+          stimulusText={question.questionGroup.stimulusText}
+          imageUrl={question.questionGroup.imageUrl}
+          imageAlt={question.questionGroup.imageAlt}
+        />
+      ) : null}
+
       <Link href={detailHref} prefetch={false} className="block group">
         <RichContent
           content={question.stem}
           compact={true}
-          className="text-sm font-medium leading-relaxed text-slate-900 group-hover:text-slate-700 dark:text-slate-100 dark:group-hover:text-slate-200"
+          preserveLineBreaks
+          className="text-sm font-medium leading-relaxed text-slate-900 group-hover:text-slate-700 sm:text-base dark:text-slate-100 dark:group-hover:text-slate-200"
         />
       </Link>
 
       {options.length > 0 ? (
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <div className="mt-3 grid gap-2">
           {options.map((opt) => {
             const isSelected = selectedId === opt.id;
             const isCorrect = question.correctOptionIds.includes(opt.id);
@@ -237,12 +255,15 @@ export function ExamQuestionCard({
                   setSelectedId(opt.id);
                   setRevealed(true);
                 }}
-                className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors ${tone}`}
+                className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors ${tone}`}
               >
-                <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-current/25 font-semibold">
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/25 text-xs font-semibold sm:h-7 sm:w-7">
                   {opt.label}
                 </span>
-                <span className="min-w-0 flex-1 wrap-anywhere">{opt.text}</span>
+                <MathText
+                  text={opt.text}
+                  className="min-w-0 flex-1 wrap-anywhere leading-6 sm:text-base sm:leading-7"
+                />
                 {revealed && isCorrect ? (
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                 ) : null}
@@ -259,7 +280,7 @@ export function ExamQuestionCard({
         <button
           type="button"
           onClick={() => setRevealed((prev) => !prev)}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-950 sm:text-sm dark:text-slate-300 dark:hover:text-white"
         >
           {revealed ? (
             <>
@@ -274,7 +295,7 @@ export function ExamQuestionCard({
         <Link
           href={detailHref}
           prefetch={false}
-          className="text-xs font-semibold text-slate-600 underline-offset-4 hover:underline dark:text-slate-300"
+          className="text-xs font-semibold text-slate-600 underline-offset-4 hover:underline sm:text-sm dark:text-slate-300"
         >
           Full discussion &amp; solution →
         </Link>
@@ -288,7 +309,11 @@ export function ExamQuestionCard({
               : `Official Answer: Option (${question.correctOptionIds.join(", ") || "Pending"})`}
           </p>
           {question.explanation ? (
-            <RichContent content={question.explanation} compact={true} />
+            <RichContent
+              content={question.explanation}
+              compact={true}
+              preserveLineBreaks
+            />
           ) : (
             <p className="text-slate-500">
               No detailed explanation yet. Join the discussion or suggest an explanation on the question page.

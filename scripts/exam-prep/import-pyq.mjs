@@ -198,32 +198,53 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
   const unitByCode = new Map(subject.units.map((u) => [u.code, u.id]));
   const storage = uploadAssets ? createStorageClient() : null;
 
-  const paper = await prisma.examPaper.upsert({
-    where: { slug: paperMeta.slug },
-    update: {
-      title: paperMeta.title,
-      year: paperMeta.year ?? null,
-      session: paperMeta.session ?? null,
-      shift: paperMeta.shift ?? null,
-      cycleKey: paperMeta.cycleKey ?? null,
-      totalMarks: (payload.questions ?? []).length * 2,
-      isPublished: publish,
-    },
-    create: {
-      slug: paperMeta.slug,
-      title: paperMeta.title,
-      examType: paperMeta.examType,
-      paperKind: paperMeta.paperKind,
-      subjectId: subject.id,
-      year: paperMeta.year ?? null,
-      session: paperMeta.session ?? null,
-      shift: paperMeta.shift ?? null,
-      cycleKey: paperMeta.cycleKey ?? null,
-      durationMinutes: paperMeta.paperKind === "PAPER_1" ? 60 : 120,
-      totalMarks: (payload.questions ?? []).length * 2,
-      isPublished: publish,
-    },
-  });
+  let paper;
+  try {
+    paper = await prisma.examPaper.upsert({
+      where: { slug: paperMeta.slug },
+      update: {
+        title: paperMeta.title,
+        year: paperMeta.year ?? null,
+        session: paperMeta.session ?? null,
+        shift: paperMeta.shift ?? null,
+        cycleKey: paperMeta.cycleKey ?? null,
+        totalMarks: (payload.questions ?? []).length * 2,
+        isPublished: publish,
+      },
+      create: {
+        slug: paperMeta.slug,
+        title: paperMeta.title,
+        examType: paperMeta.examType,
+        paperKind: paperMeta.paperKind,
+        subjectId: subject.id,
+        year: paperMeta.year ?? null,
+        session: paperMeta.session ?? null,
+        shift: paperMeta.shift ?? null,
+        cycleKey: paperMeta.cycleKey ?? null,
+        durationMinutes: paperMeta.paperKind === "PAPER_1" ? 60 : 120,
+        totalMarks: (payload.questions ?? []).length * 2,
+        isPublished: publish,
+      },
+    });
+  } catch (error) {
+    // Unique constraint failed on cycleKey - update existing paper instead
+    if (error.code === "P2002") {
+      paper = await prisma.examPaper.update({
+        where: { cycleKey: paperMeta.cycleKey ?? "" },
+        data: {
+          title: paperMeta.title,
+          year: paperMeta.year ?? null,
+          session: paperMeta.session ?? null,
+          shift: paperMeta.shift ?? null,
+          cycleKey: paperMeta.cycleKey ?? null,
+          totalMarks: (payload.questions ?? []).length * 2,
+          isPublished: publish,
+        },
+      });
+    } else {
+      throw error;
+    }
+  }
 
   // Upsert groups idempotently per paper to avoid duplicates on re-runs
   const existingGroups = await prisma.questionGroup.findMany({
@@ -322,6 +343,12 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
     });
     imported += 1;
   }
+
+  // Increment the author's examQuestionCount to reflect the newly imported questions
+  await prisma.user.update({
+    where: { id: authorId },
+    data: { examQuestionCount: { increment: imported } },
+  });
 
   console.log(`Imported ${imported} questions into paper "${paper.title}" (published=${publish}).`);
 }

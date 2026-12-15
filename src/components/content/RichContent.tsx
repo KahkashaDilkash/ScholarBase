@@ -3,6 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
+import remarkBreaks from "remark-breaks";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
 import { sanitizeRichHtml } from "@/lib/sanitize";
 import { extractImageUrlsFromHtml, linkifyUrlsInHtml } from "@/lib/html";
 import {
@@ -25,6 +29,12 @@ type RichContentProps = {
    * the scholar profile; unknown handles stay plain text.
    */
   mentions?: readonly MentionRef[] | null;
+  /**
+   * Keep single newlines as line breaks. CommonMark collapses them to spaces,
+   * which turns an imported question's "A. …\nB. …\nC. …" stem into one line.
+   * Opt in for content whose source treats a newline as meaningful.
+   */
+  preserveLineBreaks?: boolean;
 };
 
 const htmlLikePattern =
@@ -46,6 +56,37 @@ function parsePipeRow(line: string): string[] {
 function isDividerRow(line: string): boolean {
   const cells = parsePipeRow(line);
   return cells.length > 0 && cells.every((c) => /^:?-{3,}:?$/.test(c));
+}
+
+/**
+ * One table cell.
+ *
+ * The table splitter below exists because the markdown pipeline has no GFM
+ * table plugin, which means cells never reach `ReactMarkdown` on their own.
+ * Running each cell through it keeps inline markdown (`**bold**`) and LaTeX
+ * (`$111^6$`) working instead of showing literal syntax.
+ */
+function TableCell({
+  cell,
+  header = false,
+}: {
+  cell: string;
+  header?: boolean;
+}) {
+  const Tag = header ? "th" : "td";
+  return (
+    <Tag>
+      {cell ? (
+        <ReactMarkdown
+          remarkPlugins={[remarkMath]}
+          rehypePlugins={[rehypeKatex]}
+          components={{ p: "span" }}
+        >
+          {cell}
+        </ReactMarkdown>
+      ) : null}
+    </Tag>
+  );
 }
 
 function splitMarkdownTables(input: string): MarkdownSegment[] {
@@ -93,6 +134,7 @@ export function RichContent({
   className = "",
   compact = false,
   mentions,
+  preserveLineBreaks = false,
 }: RichContentProps) {
   const router = useRouter();
   const normalized = content?.trim();
@@ -207,8 +249,8 @@ export function RichContent({
           <table key={`tbl-${idx}`}>
             <thead>
               <tr>
-                {seg.headers.map((h, hIdx) => (
-                  <th key={hIdx}>{h}</th>
+                {seg.headers.map((header, hIdx) => (
+                  <TableCell key={hIdx} cell={header} header />
                 ))}
               </tr>
             </thead>
@@ -216,14 +258,23 @@ export function RichContent({
               {seg.rows.map((row, rIdx) => (
                 <tr key={rIdx}>
                   {seg.headers.map((_, cIdx) => (
-                    <td key={cIdx}>{row[cIdx] ?? ""}</td>
+                    <TableCell key={cIdx} cell={row[cIdx] ?? ""} />
                   ))}
                 </tr>
               ))}
             </tbody>
           </table>
         ) : (
-          <ReactMarkdown key={`md-${idx}`}>{seg.content}</ReactMarkdown>
+          <ReactMarkdown
+            key={`md-${idx}`}
+            remarkPlugins={[
+              remarkMath,
+              ...(preserveLineBreaks ? [remarkBreaks] : []),
+            ]}
+            rehypePlugins={[rehypeKatex]}
+          >
+            {seg.content}
+          </ReactMarkdown>
         ),
       )}
     </div>
