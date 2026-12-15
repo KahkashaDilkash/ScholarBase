@@ -20,6 +20,19 @@
  */
 export type AiProvider = "gemini" | "groq";
 
+/**
+ * Which pool a request may draw from.
+ *
+ * `all` is user-facing work: every key, primary first, and a 429 on the primary
+ * rotates into the numbered ones.
+ *
+ * `background` is scheduled work: the primary key is reserved for users and is
+ * never spent by a cron. A crawl that runs every minute would otherwise hold the
+ * shared key's per-minute quota when someone opens a page; the numbered keys
+ * exist exactly so background work has its own pool.
+ */
+export type AiKeyScope = "all" | "background";
+
 const ENV_BASE: Record<AiProvider, string> = {
   gemini: "GEMINI_API_KEY",
   groq: "GROQ_API_KEY",
@@ -47,13 +60,25 @@ function state(): RotationState {
   return host[STATE_KEY];
 }
 
+/** The primary key, reserved for user-facing work. `null` when unset. */
+export function primaryAiApiKey(provider: AiProvider): string | null {
+  return process.env[ENV_BASE[provider]]?.trim() || null;
+}
+
 /**
  * Every configured key for a provider, primary first, duplicates removed.
+ *
+ * With `scope: "background"` the primary key is filtered out: scripts get the
+ * numbered pool only. When no numbered key is configured that pool is empty and
+ * the caller must treat the provider as unavailable rather than fall back.
  *
  * Empty entries are ignored: `.env.example` ships every numbered key as `""`,
  * so "configured" must mean "non-empty", not "present".
  */
-export function aiApiKeys(provider: AiProvider): string[] {
+export function aiApiKeys(
+  provider: AiProvider,
+  scope: AiKeyScope = "all",
+): string[] {
   const base = ENV_BASE[provider];
   const names = [
     base,
@@ -65,7 +90,10 @@ export function aiApiKeys(provider: AiProvider): string[] {
   const keys = names
     .map((name) => process.env[name]?.trim())
     .filter((key): key is string => Boolean(key));
-  return [...new Set(keys)];
+  const unique = [...new Set(keys)];
+  if (scope === "all") return unique;
+  const reserved = primaryAiApiKey(provider);
+  return reserved ? unique.filter((key) => key !== reserved) : unique;
 }
 
 /**
@@ -75,8 +103,11 @@ export function aiApiKeys(provider: AiProvider): string[] {
  * When every key is cooling down it returns one anyway: a fresh `429` is
  * cheaper than refusing to call the provider.
  */
-export function pickAiApiKey(provider: AiProvider): string | null {
-  const keys = aiApiKeys(provider);
+export function pickAiApiKey(
+  provider: AiProvider,
+  scope: AiKeyScope = "all",
+): string | null {
+  const keys = aiApiKeys(provider, scope);
   if (keys.length === 0) return null;
 
   const { cursor, cooldownUntil } = state();
@@ -133,8 +164,9 @@ export async function callWithAiKeyRotation<T>(
   provider: AiProvider,
   key: string,
   attempt: (key: string) => Promise<T>,
+  scope: AiKeyScope = "all",
 ): Promise<T> {
-  const pool = aiApiKeys(provider);
+  const pool = aiApiKeys(provider, scope);
   const fallbacks = pool.includes(key)
     ? pool.filter((candidate) => candidate !== key)
     : [];

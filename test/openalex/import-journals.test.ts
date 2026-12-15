@@ -17,7 +17,6 @@ import {
   acceptedSource,
   clampImportLimit,
   normalizeIssn,
-  openAlexRefreshData,
   runOpenAlexJournalImport,
 } from "@/lib/openalex/import-journals";
 
@@ -61,37 +60,6 @@ describe("OpenAlex journal import helpers", () => {
     expect(acceptedSource(source)).toBe(true);
     expect(acceptedSource({ ...source, type: "repository" })).toBe(false);
     expect(acceptedSource({ ...source, issn_l: "2049-3631" })).toBe(false);
-  });
-
-  it("refreshes OpenAlex fields without overwriting ScholarBase-managed fields", () => {
-    const refreshData = openAlexRefreshData({
-      id: "https://openalex.org/S123",
-      display_name: "Updated Journal",
-      type: "journal",
-      issn_l: "2049-3630",
-      works_count: 100,
-      host_organization_name: "Updated Publisher",
-      homepage_url: "https://example.org",
-      updated_date: "2026-01-02T00:00:00.000Z",
-      topics: [{ display_name: "Updated topic", field: { display_name: "Science" } }],
-    });
-
-    expect(refreshData).toMatchObject({
-      title: "Updated Journal",
-      issn: "20493630",
-      publisher: "Updated Publisher",
-      website: "https://example.org/",
-      subjectArea: "Science",
-      openAlexWorksCount: 100,
-    });
-    expect(refreshData).not.toHaveProperty("about");
-    expect(refreshData).not.toHaveProperty("impactFactor");
-    expect(refreshData).not.toHaveProperty("scopusQuartile");
-    expect(refreshData).not.toHaveProperty("abdcRanking");
-    expect(refreshData).not.toHaveProperty("wosIndex");
-    expect(refreshData).not.toHaveProperty("scopusIndexStatus");
-    expect(refreshData).not.toHaveProperty("authorId");
-    expect(refreshData).not.toHaveProperty("isFrozen");
   });
 
   it("uses only the OpenAlex API and stores its homepage URL without visiting it", async () => {
@@ -238,5 +206,70 @@ describe("OpenAlex journal import helpers", () => {
     expect(requestedUrls).toHaveLength(1);
     expect(requestedUrls[0]).toContain("cursor=*");
     expect(requestedUrls[0]).not.toContain("cursor=done");
+  });
+
+  it("imports only journals missing from the catalog and never rewrites one", async () => {
+    const page = (displayName: string, publisher: string) =>
+      new Response(
+        JSON.stringify({
+          meta: { next_cursor: null },
+          results: [
+            {
+              id: "https://openalex.org/S123",
+              display_name: displayName,
+              type: "journal",
+              issn_l: "2049-3630",
+              host_organization_name: publisher,
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(page("A Journal", "First Publisher"))
+        .mockResolvedValueOnce(page("Renamed By OpenAlex", "Wrong Publisher")),
+    );
+
+    const values = new Map<string, unknown>();
+    const redis = {
+      get: async <TData>(key: string): Promise<TData | null> =>
+        values.has(key) ? (values.get(key) as TData) : null,
+      set: async (key: string, value: unknown, options?: { nx?: boolean }) => {
+        if (options?.nx && values.has(key)) return null;
+        values.set(key, value);
+        return "OK";
+      },
+      del: async (key: string) => Number(values.delete(key)),
+      pexpire: async () => 1,
+    };
+
+    const first = await runOpenAlexJournalImport({
+      limit: 5,
+      redis,
+      sourceIndex: new Map(),
+    });
+    expect(first).toMatchObject({ imported: 1, skipped: 0 });
+    expect(fakeDb.rows("journal")[0]).toMatchObject({ title: "A Journal" });
+
+    // Force the completed cursor to be rescanned.
+    values.set("openalex:journals:cursor", "done");
+    values.set("openalex:journals:done-at", "0");
+
+    const second = await runOpenAlexJournalImport({
+      limit: 5,
+      redis,
+      sourceIndex: new Map(),
+    });
+
+    // The catalog is curated by hand: OpenAlex may add a journal, never
+    // rewrite one, even when it now disagrees about the title and publisher.
+    expect(second).toMatchObject({ imported: 0, skipped: 1 });
+    expect(fakeDb.rows("journal")[0]).toMatchObject({
+      title: "A Journal",
+      publisher: "First Publisher",
+    });
   });
 });

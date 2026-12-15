@@ -137,7 +137,6 @@ export type JournalImportResult = {
   success: true;
   fetched: number;
   imported: number;
-  updated: number;
   skipped: number;
   sourceEnriched: number;
   nextCursor: string | null;
@@ -207,30 +206,6 @@ function openAlexFields(source: OpenAlexSource) {
     openAlexDoajListed: source.is_in_doaj ?? null,
     openAlexTopics: jsonValue(source.topics),
     openAlexListedIn: jsonValue(source.listed_in),
-  };
-}
-
-export function openAlexRefreshData(source: OpenAlexSource) {
-  const fields = openAlexFields(source);
-  return {
-    title: fields.title,
-    issn: fields.issn,
-    publisher: fields.publisher,
-    website: fields.website,
-    subjectArea: fields.subjectArea,
-    dataSource: fields.dataSource,
-    openAlexId: fields.openAlexId,
-    openAlexUpdatedAt: fields.openAlexUpdatedAt,
-    openAlexFirstPublicationYear: fields.openAlexFirstPublicationYear,
-    openAlexLastPublicationYear: fields.openAlexLastPublicationYear,
-    openAlexWorksCount: fields.openAlexWorksCount,
-    openAlexCitedByCount: fields.openAlexCitedByCount,
-    openAlexHIndex: fields.openAlexHIndex,
-    openAlexTwoYearMeanCitedness: fields.openAlexTwoYearMeanCitedness,
-    openAlexIsCore: fields.openAlexIsCore,
-    openAlexDoajListed: fields.openAlexDoajListed,
-    openAlexTopics: fields.openAlexTopics,
-    openAlexListedIn: fields.openAlexListedIn,
   };
 }
 
@@ -432,7 +407,6 @@ export async function runOpenAlexJournalImport(options?: {
           success: true,
           fetched: 0,
           imported: 0,
-          updated: 0,
           skipped: 0,
           sourceEnriched: 0,
           nextCursor: null,
@@ -462,7 +436,6 @@ export async function runOpenAlexJournalImport(options?: {
     stage = "backfilling existing journals";
     const sourceBackfill = await enrichExistingJournals(sourceIndex);
     let imported = 0;
-    let updated = 0;
     let skipped = 0;
 
     stage = "importing OpenAlex page";
@@ -472,35 +445,21 @@ export async function runOpenAlexJournalImport(options?: {
         continue;
       }
 
-      const refreshData = openAlexRefreshData(source);
-      const sourceData = findJournalSourceData(sourceIndex, [
-        source.issn_l,
-        ...(source.issn ?? []),
-      ]);
+      // The catalog is curated by hand, so OpenAlex is an import source and
+      // not an authority: an existing row is never rewritten from it. Only the
+      // id is selected, because nothing else about the row is used.
       const existing = await prisma.journal.findUnique({
         where: { openAlexId: source.id },
-        select: {
-          id: true,
-          ...SOURCE_DATA_SELECT,
-        },
+        select: { id: true },
       });
-
       if (existing) {
-        await prisma.journal.update({
-          where: { openAlexId: source.id },
-          data: {
-            ...refreshData,
-            ...journalSourceFieldPatch(sourceData, existing),
-            sourceDataCheckedAt: new Date(),
-          },
-        });
-        updated += 1;
+        skipped += 1;
         continue;
       }
 
       const sameIssn = await prisma.journal.findFirst({
         where: {
-          issn: refreshData.issn,
+          issn: openAlexFields(source).issn,
           OR: [{ openAlexId: null }, { openAlexId: { not: source.id } }],
         },
         select: { id: true },
@@ -544,7 +503,6 @@ export async function runOpenAlexJournalImport(options?: {
       durationMs: Math.round(performance.now() - startedAt),
       fetched: sources.length,
       imported,
-      updated,
       skipped,
       sourceEnriched: sourceBackfill.count,
     });
@@ -552,7 +510,6 @@ export async function runOpenAlexJournalImport(options?: {
       success: true,
       fetched: sources.length,
       imported,
-      updated,
       skipped,
       sourceEnriched: sourceBackfill.count,
       nextCursor,

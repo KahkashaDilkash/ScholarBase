@@ -1,7 +1,12 @@
 import {
+  MAX_GROQ_PAPER_TEXT,
   MAX_SYNTH_PAPER_TEXT,
 } from "./constants";
-import { callWithAiKeyRotation, pickAiApiKey } from "@/lib/ai-keys";
+import {
+  callWithAiKeyRotation,
+  pickAiApiKey,
+  type AiKeyScope,
+} from "@/lib/ai-keys";
 import { chunkAcademicSections } from "./sections";
 import { verifyVerbatimQuote } from "./verifier";
 import type {
@@ -14,7 +19,6 @@ import type {
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 const GROQ_MODEL = "openai/gpt-oss-20b";
 const AI_TIMEOUT_MS = 45_000;
-const MAX_GROQ_PAPER_TEXT = 24_000;
 
 export type ExtractionAiProvider = "gemini" | "groq";
 
@@ -116,9 +120,16 @@ async function requestGeminiJson(prompt: string, apiKey: string): Promise<unknow
  * One Gemini call, retried on the other configured keys when this one is out
  * of quota. The request is read-only, so a retry is safe.
  */
-function callGeminiJson(prompt: string, apiKey: string): Promise<unknown> {
-  return callWithAiKeyRotation("gemini", apiKey, (key) =>
-    requestGeminiJson(prompt, key),
+function callGeminiJson(
+  prompt: string,
+  apiKey: string,
+  scope: AiKeyScope,
+): Promise<unknown> {
+  return callWithAiKeyRotation(
+    "gemini",
+    apiKey,
+    (key) => requestGeminiJson(prompt, key),
+    scope,
   );
 }
 
@@ -163,9 +174,16 @@ async function requestGroqJson(prompt: string, apiKey: string): Promise<unknown>
   return parseModelJsonPayload(text);
 }
 
-function callGroqJson(prompt: string, apiKey: string): Promise<unknown> {
-  return callWithAiKeyRotation("groq", apiKey, (key) =>
-    requestGroqJson(prompt, key),
+function callGroqJson(
+  prompt: string,
+  apiKey: string,
+  scope: AiKeyScope,
+): Promise<unknown> {
+  return callWithAiKeyRotation(
+    "groq",
+    apiKey,
+    (key) => requestGroqJson(prompt, key),
+    scope,
   );
 }
 
@@ -180,6 +198,12 @@ export async function extractGroundedMatrixCells(params: {
   columns: ExtractionColumnInput[];
   apiKey: string;
   provider?: ExtractionAiProvider;
+  /**
+   * Which key pool the retry may draw from. Scheduled callers pass
+   * `"background"` so a retry never spends the primary key reserved for users;
+   * user-facing callers keep the default and may rotate onto every key.
+   */
+  keyScope?: AiKeyScope;
 }): Promise<ExtractedCellPayload[]> {
   const provider: ExtractionAiProvider = params.provider ?? "gemini";
   const maxChars = provider === "groq" ? MAX_GROQ_PAPER_TEXT : MAX_SYNTH_PAPER_TEXT;
@@ -219,10 +243,11 @@ Paper Text:
 ${boundedText}
 """`;
 
+  const scope = params.keyScope ?? "all";
   const parsed = (
     provider === "groq"
-      ? await callGroqJson(prompt, params.apiKey)
-      : await callGeminiJson(prompt, params.apiKey)
+      ? await callGroqJson(prompt, params.apiKey, scope)
+      : await callGeminiJson(prompt, params.apiKey, scope)
   ) as {
     cells?: Array<{
       columnKey?: unknown;
@@ -313,7 +338,7 @@ Return a strict JSON object with this exact shape:
 Studies Dossier:
 ${dossier}`;
 
-  const parsed = (await callGeminiJson(prompt, params.apiKey)) as Partial<SynthesisReport>;
+  const parsed = (await callGeminiJson(prompt, params.apiKey, "all")) as Partial<SynthesisReport>;
 
   return {
     executiveSummary:

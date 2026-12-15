@@ -3,6 +3,8 @@ import { Award, Medal, Play, Sparkles, Trophy } from "lucide-react";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { LeaderboardPaperSelector } from "./LeaderboardPaperSelector";
+import { ExamFilterBar } from "./ExamFilterBar";
+import { buildExamSubjectFilterSpec } from "@/lib/exam-prep/filters";
 import type {
   ContributorLeaderboardEntry,
   PaperLeaderboardEntry,
@@ -123,35 +125,12 @@ export function LeaderboardsView({
           ) : null}
         </div>
 
-        {/* Subject filter pills */}
-        <div className="flex flex-wrap gap-1.5">
-          <Link
-            href="/learn?tab=leaderboards"
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-              !activeSubjectSlug
-                ? "bg-slate-950 text-white dark:bg-slate-100 dark:text-slate-950"
-                : "border border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300"
-            }`}
-          >
-            All Subjects
-          </Link>
-          {subjects.map((subj) => {
-            const selected = activeSubjectSlug === subj.slug;
-            return (
-              <Link
-                key={subj.id}
-                href={`/learn?tab=leaderboards&subject=${subj.slug}`}
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                  selected
-                    ? "bg-slate-950 text-white dark:bg-slate-100 dark:text-slate-950"
-                    : "border border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300"
-                }`}
-              >
-                {subj.name}
-              </Link>
-            );
-          })}
-        </div>
+        {/* Subject filter, sharing the chip row with Question Bank */}
+        <ExamFilterBar
+          spec={buildExamSubjectFilterSpec(subjects)}
+          values={activeSubjectSlug ? { subject: [activeSubjectSlug] } : {}}
+          resetParams={{ subject: ["paper"] }}
+        />
 
         {papers.length > 0 ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">

@@ -126,13 +126,16 @@ function makeVerifiedCells(verifiedCount = 4): ExtractedCellPayload[] {
 }
 
 describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallback)", () => {
-  const originalGemini = process.env.GEMINI_API_KEY;
-  const originalGroq = process.env.GROQ_API_KEY;
+  // The cron may only use the numbered pool; the primary key is reserved for
+  // user-facing requests, so the fixtures configure `_1` and leave the base
+  // key unset.
+  const originalGemini = process.env.GEMINI_API_KEY_1;
+  const originalGroq = process.env.GROQ_API_KEY_1;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.GEMINI_API_KEY = "gem-test-key";
-    process.env.GROQ_API_KEY = "groq-test-key";
+    process.env.GEMINI_API_KEY_1 = "gem-test-key";
+    process.env.GROQ_API_KEY_1 = "groq-test-key";
 
     redisGetMock.mockResolvedValue(null);
     redisSetMock.mockResolvedValue("OK");
@@ -153,10 +156,10 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
   });
 
   afterEach(() => {
-    if (originalGemini === undefined) delete process.env.GEMINI_API_KEY;
-    else process.env.GEMINI_API_KEY = originalGemini;
-    if (originalGroq === undefined) delete process.env.GROQ_API_KEY;
-    else process.env.GROQ_API_KEY = originalGroq;
+    if (originalGemini === undefined) delete process.env.GEMINI_API_KEY_1;
+    else process.env.GEMINI_API_KEY_1 = originalGemini;
+    if (originalGroq === undefined) delete process.env.GROQ_API_KEY_1;
+    else process.env.GROQ_API_KEY_1 = originalGroq;
   });
 
   it("filters out low-citation, missing-abstract, or unranked papers", () => {
@@ -166,7 +169,7 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
     expect(isHighSearchQualityCandidate(makeCandidate({ journalTier: null }), 10)).toBe(false);
   });
 
-  it("keeps scanning past blocked PDFs and runs Gemini + Groq in parallel across limit papers", async () => {
+  it("keeps scanning past blocked PDFs and extracts every readable paper in parallel", async () => {
     searchOpenAlexPapersMock.mockResolvedValue({
       results: [
         makeCandidate({ openAlexId: "W-BLOCKED-1", oaPdfUrl: "https://blocked.test/1.pdf" }),
@@ -198,19 +201,19 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
       enrichedNoindex: 0,
       pdfFailed: 1,
       mode: "all_time",
-      providersUsed: { gemini: 1, groq: 1 },
+      // Both texts fit Groq's cap, so both papers go there: Gemini's larger
+      // context buys nothing and its quota is the scarce one.
+      providersUsed: { gemini: 0, groq: 2 },
     });
-    expect(extractGroundedMatrixCellsMock).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: "gemini", apiKey: "gem-test-key" }),
-    );
-    expect(extractGroundedMatrixCellsMock).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: "groq", apiKey: "groq-test-key" }),
-    );
+    expect(extractGroundedMatrixCellsMock).toHaveBeenCalledTimes(2);
+    for (const [call] of extractGroundedMatrixCellsMock.mock.calls) {
+      expect(call).toEqual(expect.objectContaining({ provider: "groq" }));
+    }
     expect(workUpsertMock).toHaveBeenCalledTimes(2);
   });
 
   it("falls back to Groq and skips persisting unverified noindex papers", async () => {
-    delete process.env.GEMINI_API_KEY; // Only Groq configured initially
+    delete process.env.GEMINI_API_KEY_1; // Only Groq configured initially
     searchOpenAlexPapersMock.mockResolvedValue({
       results: [
         makeCandidate({ openAlexId: "W-UNVERIFIED", oaPdfUrl: "https://ok.test/unverified.pdf" }),
@@ -249,6 +252,8 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
   });
 
   it("falls back to Groq immediately when Gemini hits 429 during extraction", async () => {
+    // Above Groq's cap, so Gemini is the only provider that reads the whole
+    // paper and therefore leads.
     searchOpenAlexPapersMock.mockResolvedValue({
       results: [makeCandidate({ openAlexId: "W-FALLBACK" })],
       totalOpenAlexHits: 1,
@@ -261,9 +266,9 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
     });
 
     extractOaPdfInMemoryMock.mockResolvedValue({
-      cleanedText: "Paper body",
-      pageCount: 8,
-      wordCount: 3000,
+      cleanedText: "Paper body ".repeat(3_000),
+      pageCount: 80,
+      wordCount: 30_000,
       strippedReferences: true,
     });
 
@@ -611,6 +616,85 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
     }
   });
 
+  it("never spends the primary key on scheduled work", async () => {
+    // Only the user-facing key exists: the cron must go idle, not borrow it.
+    delete process.env.GEMINI_API_KEY_1;
+    delete process.env.GROQ_API_KEY_1;
+    process.env.GEMINI_API_KEY = "reserved-for-users";
+    process.env.GROQ_API_KEY = "reserved-for-users";
+    try {
+      searchOpenAlexPapersMock.mockResolvedValue({
+        results: [makeCandidate({ openAlexId: "W-RESERVED", oaPdfUrl: "https://ok.test/1.pdf" })],
+        totalOpenAlexHits: 1,
+        filteredCount: 1,
+        page: 1,
+        perPage: 50,
+        cached: false,
+        usedBroadTierFilter: false,
+        compiledOpenAlexUrl: "https://api.openalex.org/works",
+      });
+      extractOaPdfInMemoryMock.mockResolvedValue({
+        cleanedText: "Full paper text",
+        pageCount: 8,
+        wordCount: 2000,
+        strippedReferences: true,
+      });
+      extractGroundedMatrixCellsMock.mockResolvedValue(makeVerifiedCells(4));
+
+      const res = await runSynthSeoEnrichment({ limit: 1 });
+
+      expect(extractGroundedMatrixCellsMock).not.toHaveBeenCalled();
+      // Idle, not failing: the run leaves the work for when the pool exists.
+      expect(res).toMatchObject({
+        success: true,
+        processed: 0,
+        skippedReason: "missing_ai_keys",
+      });
+    } finally {
+      delete process.env.GEMINI_API_KEY;
+      delete process.env.GROQ_API_KEY;
+    }
+  });
+
+  it("routes by what each provider can read: Groq for short papers, Gemini for long ones", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [
+        makeCandidate({ openAlexId: "W-SHORT", doi: "10.1000/short", oaPdfUrl: "https://ok.test/short.pdf" }),
+        makeCandidate({ openAlexId: "W-LONG", doi: "10.1000/long", oaPdfUrl: "https://ok.test/long.pdf" }),
+      ],
+      totalOpenAlexHits: 2,
+      filteredCount: 2,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock
+      .mockResolvedValueOnce({
+        cleanedText: "short ".repeat(3_000), // 18k: Groq reads all of it
+        pageCount: 6,
+        wordCount: 3000,
+        strippedReferences: true,
+      })
+      .mockResolvedValueOnce({
+        cleanedText: "long ".repeat(10_000), // 50k: Groq would truncate
+        pageCount: 20,
+        wordCount: 10_000,
+        strippedReferences: true,
+      });
+    extractGroundedMatrixCellsMock.mockResolvedValue(makeVerifiedCells(4));
+
+    const res = await runSynthSeoEnrichment({ limit: 2 });
+
+    expect(
+      extractGroundedMatrixCellsMock.mock.calls.map(
+        ([call]) => (call as { provider: string }).provider,
+      ),
+    ).toEqual(["groq", "gemini"]);
+    expect(res).toMatchObject({ providersUsed: { gemini: 1, groq: 1 } });
+  });
+
   it("stops walking a host after three refusals and defers the paper", async () => {
     // Host memory lives in Redis: back the mock with a Map so incr/get agree.
     const store = new Map<string, number>();
@@ -728,6 +812,21 @@ describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallbac
     expect(classifyAiError(new Error("AI model returned invalid JSON."))).toBe(
       "invalid_json",
     );
+    // The status is the actionable part: 400 is a restricted organization,
+    // 503 is the provider being down, and 429 stays a rate limit.
+    expect(
+      classifyAiError(
+        new Error(
+          "Groq request failed (400): Organization has been restricted.",
+        ),
+      ),
+    ).toBe("http_400");
+    expect(
+      classifyAiError(new Error("Gemini request failed (503): overloaded")),
+    ).toBe("http_503");
+    expect(
+      classifyAiError(new Error("Gemini request failed (429): quota")),
+    ).toBe("rate_limited");
   });
 });
 

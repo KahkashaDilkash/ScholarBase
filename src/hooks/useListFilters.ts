@@ -23,6 +23,17 @@ import {
 export const FILTER_DEBOUNCE_MS = 250;
 
 /**
+ * A static spec, or one resolved from the current selection.
+ *
+ * The resolver exists for dependent filters (a unit chip whose options come
+ * from the selected subject). It is called with the values being acted on, so
+ * the hook never has to keep a second copy of the selection in sync.
+ */
+export type FilterSpecSource =
+  | FilterSpec
+  | ((values: FilterValues) => FilterSpec);
+
+/**
  * Filter state for a list page.
  *
  * `values` updates immediately so the chips feel instant; `appliedValues` is
@@ -31,17 +42,28 @@ export const FILTER_DEBOUNCE_MS = 250;
  * without an RSC navigation. Other params (`q`, `tab`) are preserved.
  */
 export function useListFilters(
-  spec: FilterSpec,
+  spec: FilterSpecSource,
   pathname: string,
   initialValues: FilterValues = {},
   options: {
     /** Orderings the list exposes. Omit for a page with no sort control. */
     sorts?: readonly ListSortOption[];
     initialSort?: string;
+    /**
+     * Fields hold at most one value: toggling another option replaces the
+     * current one. Defaults to multi-select.
+     */
+    singleSelect?: boolean;
   } = {},
 ) {
   const sorts = options.sorts ?? [];
   const hasSorts = sorts.length > 0;
+  const singleSelect = options.singleSelect ?? false;
+  const resolveSpec = useCallback(
+    (values: FilterValues) =>
+      typeof spec === "function" ? spec(values) : spec,
+    [spec],
+  );
   const [values, setValues] = useState<FilterValues>(initialValues);
   const [appliedValues, setAppliedValues] = useState<FilterValues>(initialValues);
   const [sort, setSort] = useState(() =>
@@ -53,14 +75,18 @@ export function useListFilters(
 
   const toggle = useCallback(
     (key: string, option: string) => {
-      const field = spec.find((entry) => entry.key === key);
-      if (!field) return;
-
       setValues((previous) => {
+        const field = resolveSpec(previous).find((entry) => entry.key === key);
+        if (!field) return previous;
+
         const current = previous[key] ?? [];
-        const selected = current.includes(option)
-          ? current.filter((value) => value !== option)
-          : [...current, option];
+        const selected = singleSelect
+          ? current.includes(option)
+            ? []
+            : [option]
+          : current.includes(option)
+            ? current.filter((value) => value !== option)
+            : [...current, option];
         // Spec order keeps the URL canonical; sanitizing drops options the new
         // selection disables (picking "Formerly indexed" clears quartiles).
         const ordered = sanitizeFieldSelection(field, selected);
@@ -71,7 +97,7 @@ export function useListFilters(
         return next;
       });
     },
-    [spec],
+    [resolveSpec, singleSelect],
   );
 
   const clearField = useCallback((key: string) => {
@@ -108,14 +134,14 @@ export function useListFilters(
     const href = buildFilterHref(
       pathname,
       window.location.search,
-      spec,
+      resolveSpec(appliedValues),
       appliedValues,
       sortParam,
     );
     if (`${window.location.pathname}${window.location.search}` !== href) {
       window.history.replaceState(null, "", href);
     }
-  }, [pathname, spec, appliedValues, sort, hasSorts]);
+  }, [pathname, resolveSpec, appliedValues, sort, hasSorts]);
 
   const activeCount = useMemo(() => countActiveFilters(values), [values]);
   const appliedCount = useMemo(

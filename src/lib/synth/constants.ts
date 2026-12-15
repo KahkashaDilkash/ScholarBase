@@ -10,6 +10,8 @@ export const MAX_SYNTH_NOTE = 1000;
 export const MAX_SYNTH_GEMINI_KEY = 256;
 export const MAX_SYNTH_SEARCH_QUERY = 400;
 export const MAX_SYNTH_PAPER_TEXT = 65_000;
+/** Groq's context is smaller, so a long paper is truncated before extraction. */
+export const MAX_GROQ_PAPER_TEXT = 24_000;
 export const MAX_SHARED_SYNTH_EXTRACTIONS_PER_DAY = 15;
 
 export const FRAMEWORK_ROLES: Record<SynthFramework, string[]> = {

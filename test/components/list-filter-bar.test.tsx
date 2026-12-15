@@ -175,4 +175,44 @@ describe("ListFilterBar", () => {
     });
     expect(onChange).toHaveBeenCalledWith("deadline");
   });
+
+  it("hides a dependent field that has no options yet", () => {
+    act(() => {
+      root.render(
+        <ListFilterBar
+          spec={[
+            {
+              key: "subject",
+              label: "Subject",
+              column: "subjectId",
+              options: [{ value: "general", label: "General" }],
+            },
+            { key: "unit", label: "Unit", column: "unitId", options: [] },
+          ]}
+          values={{}}
+          onToggle={() => {}}
+          onClearAll={() => {}}
+        />,
+      );
+    });
+
+    expect(container.textContent).toContain("Subject");
+    expect(container.textContent).not.toContain("Unit");
+  });
+
+  it("renders trailing content at the end of the row", () => {
+    act(() => {
+      root.render(
+        <ListFilterBar
+          spec={[]}
+          values={{}}
+          onToggle={() => {}}
+          onClearAll={() => {}}
+          trailing={<span>Syllabus Hub →</span>}
+        />,
+      );
+    });
+
+    expect(container.textContent).toContain("Syllabus Hub →");
+  });
 });

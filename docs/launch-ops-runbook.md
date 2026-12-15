@@ -14,13 +14,20 @@ the corresponding code reaches production.
 | `SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT` | Coolify/CI build environment only | Recommended | Enables source-map upload during the image build. Never expose `SENTRY_AUTH_TOKEN` to the browser or runtime container. |
 | `TURNSTILE_SECRET_KEY` / `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Coolify application environment; production build also needs the matching `NEXT_PROD_PUBLIC_TURNSTILE_SITE_KEY` GitHub secret | Already required | Contact form fails closed without them. Use a matching site/secret pair and allow the exact staging or production hostname in Cloudflare Turnstile. |
 
-`GEMINI_API_KEY_1.._10` and `GROQ_API_KEY_1.._10` are optional. They are extra
-keys for the same providers, used by `src/lib/ai-keys.ts`: a request that gets
-`429`/quota retries on the next key, and concurrent requests rotate across the
-pool. Blank entries are ignored, duplicates are dropped, and a user's BYOK key
-never falls back to them. Rotation is not parallel fan-out on purpose: firing
-every key at once would multiply quota consumption, which is the problem it is
-meant to solve.
+`GEMINI_API_KEY_1.._10` and `GROQ_API_KEY_1.._10` are the background pool.
+`src/lib/ai-keys.ts` gives scheduled jobs (`enrich-synth-papers`,
+`journal-about-importer`, `openalex-journal-import`, `send-outreach`) the
+numbered keys only, so a crawl that runs every minute cannot hold the shared
+key's per-minute quota when someone opens a page. User-facing requests use every
+key, primary first, and rotate onto the numbered ones when the primary answers
+`429`/quota. Blank entries are ignored, duplicates are dropped, and a user's
+BYOK key never falls back to server keys. Rotation is not parallel fan-out on
+purpose: firing every key at once would multiply quota consumption, which is the
+problem it is meant to solve.
+
+Consequence worth knowing: with every numbered key blank, scheduled AI work
+does nothing (`skippedReason: "missing_ai_keys"` in the synth enrichment run,
+`GEMINI_API_KEY or GROQ_API_KEY must be configured` for journal about).
 
 ## 2. Lock origin traffic to Cloudflare (rate-limit bypass)
 
@@ -171,10 +178,17 @@ What the code now does about it:
   `redis-cli --scan --pattern 'synth:pdf-host:*'`, or read the `host:` field of
   the `[synth/seo-enrichment] OA PDF skipped` log lines.
 - The run summary also reports `aiFailedReasons` (`rate_limited`,
-  `empty_payload`, `invalid_json`, `timeout`, `http_error`, `other`), one entry
+  `empty_payload`, `invalid_json`, `timeout`, `http_<status>`, `other`), one entry
   per failed paper so it sums to `aiFailed`. A run of `providersUsed: {gemini:0,
   groq:0}` with `rate_limited` is quota; with `empty_payload` it is the model
   answering nothing usable.
+- Extraction is routed by what each provider can read: Gemini takes 65k
+  characters, Groq 24k (`MAX_SYNTH_PAPER_TEXT` / `MAX_GROQ_PAPER_TEXT`). A paper
+  under Groq's cap goes to Groq first and leaves the scarcer Gemini quota for
+  the long papers only Gemini reads in full. The other provider is always the
+  fallback, so a wrong guess costs one request. `providerVerifiedQuotes` in the
+  summary records the verified quotes each provider produced, which is the only
+  data that can settle whether one model extracts better.
 - `src/lib/db.ts` applies `DB_STATEMENT_TIMEOUT_MS` (default 30 s) to every
   pooled connection so a stuck statement fails instead of holding a request
   until Cloudflare kills it.

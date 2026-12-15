@@ -13,7 +13,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { useListFilters } from "@/hooks/useListFilters";
 import { JOURNAL_FILTER_SPEC } from "@/lib/list-filters/journal";
 import { serializeFilterValues } from "@/lib/list-filters/parse";
-import type { FilterValues } from "@/lib/list-filters/types";
+import type { FilterSpec, FilterValues } from "@/lib/list-filters/types";
 
 function Host({ initialValues }: { initialValues?: FilterValues }) {
   const { values, appliedValues, activeCount, toggle, clearAll, clearField } =
@@ -245,5 +245,127 @@ describe("useListFilters sort", () => {
 
     click("#sort-newest");
     expect(window.location.search).toBe("?tab=latest");
+  });
+});
+
+const DEPENDENT_SPEC = (values: FilterValues): FilterSpec => [
+  {
+    key: "subject",
+    label: "Subject",
+    column: "subjectId",
+    options: [
+      { value: "general", label: "General" },
+      { value: "commerce", label: "Commerce" },
+    ],
+  },
+  {
+    key: "unit",
+    label: "Unit",
+    column: "unitId",
+    options:
+      values.subject?.[0] === "commerce"
+        ? [{ value: "accounting", label: "Accounting" }]
+        : [],
+  },
+];
+
+function SingleHost({ initialValues }: { initialValues?: FilterValues }) {
+  const { values, appliedValues, toggle, clearField } = useListFilters(
+    DEPENDENT_SPEC,
+    "/learn",
+    initialValues,
+    { singleSelect: true },
+  );
+
+  const chooseSubject = (slug: string) => {
+    toggle("subject", slug);
+    clearField("unit");
+  };
+
+  return (
+    <>
+      <button id="general" onClick={() => chooseSubject("general")}>
+        general
+      </button>
+      <button id="commerce" onClick={() => chooseSubject("commerce")}>
+        commerce
+      </button>
+      <button id="accounting" onClick={() => toggle("unit", "accounting")}>
+        accounting
+      </button>
+      <span data-testid="state">
+        {`${serializeFilterValues(values)}|${serializeFilterValues(appliedValues)}`}
+      </span>
+    </>
+  );
+}
+
+describe("useListFilters single-select and dependent specs", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean })
+      .IS_REACT_ACT_ENVIRONMENT = true;
+    vi.useFakeTimers();
+    window.history.replaceState({}, "", "/learn");
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+    window.history.replaceState({}, "", "/");
+  });
+
+  const draw = (initialValues?: FilterValues) =>
+    act(() => {
+      root.render(<SingleHost initialValues={initialValues} />);
+    });
+  const click = (selector: string) =>
+    act(() => {
+      container
+        .querySelector(selector)!
+        .dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true }),
+        );
+    });
+  const waitDebounce = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+
+  it("replaces the selection instead of accumulating it", async () => {
+    draw();
+    click("#general");
+    click("#commerce");
+    await waitDebounce();
+
+    expect(container.querySelector('[data-testid="state"]')!.textContent).toBe(
+      "subject:commerce|subject:commerce",
+    );
+  });
+
+  it("resolves the spec from the live selection", async () => {
+    draw();
+    click("#commerce");
+    click("#accounting");
+    await waitDebounce();
+
+    expect(container.querySelector('[data-testid="state"]')!.textContent).toBe(
+      "subject:commerce|unit:accounting|subject:commerce|unit:accounting",
+    );
+  });
+
+  it("drops a dependent URL param once its parent is cleared", async () => {
+    window.history.replaceState({}, "", "/learn?subject=commerce&unit=accounting");
+    draw({ subject: ["commerce"], unit: ["accounting"] });
+    click("#general");
+    await waitDebounce();
+
+    expect(window.location.search).toBe("?subject=general");
   });
 });

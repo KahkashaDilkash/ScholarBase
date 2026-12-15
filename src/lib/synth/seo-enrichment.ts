@@ -4,6 +4,7 @@ import prisma from "@/lib/db";
 import { acquireLease, LEASE_TTL_MS } from "@/lib/lease";
 import { createSynthSlug } from "./access";
 import { EXTRACTION_PRESETS } from "./constants";
+import { MAX_GROQ_PAPER_TEXT } from "./constants";
 import { extractGroundedMatrixCells, type ExtractionAiProvider } from "./extractor";
 import { extractOaPdfInMemory, isPermanentOaFailure } from "./oa-resolver";
 import { searchOpenAlexPapers } from "./openalex";
@@ -69,6 +70,12 @@ export type SynthSeoEnrichResult =
       alreadyEnriched?: number;
       mode?: "all_time" | "recent_2020";
       providersUsed?: Record<ExtractionAiProvider, number>;
+      /**
+       * Verbatim-quote count each provider produced. `providersUsed` says who
+       * ran, this says who extracted well, which is the only way to settle
+       * "is Gemini better" with data.
+       */
+      providerVerifiedQuotes?: Record<ExtractionAiProvider, number>;
       skippedReason?: string;
     }
   | { success: false; reason: "locked" | "redis_unavailable" };
@@ -89,8 +96,9 @@ export type AiFailureReason =
   | "empty_payload"
   | "invalid_json"
   | "timeout"
-  | "http_error"
-  | "other";
+  | "other"
+  /** `http_<status>`: the provider answered with a non-429 error. */
+  | `http_${number}`;
 
 export function classifyAiError(error: unknown): AiFailureReason {
   const message = (
@@ -102,7 +110,10 @@ export function classifyAiError(error: unknown): AiFailureReason {
   if (message.includes("empty extraction payload")) return "empty_payload";
   if (message.includes("invalid json")) return "invalid_json";
   if (/timeout|timed out|aborted|terminated/.test(message)) return "timeout";
-  if (/request failed|http \d{3}/.test(message)) return "http_error";
+  // Keep the status: 400 (restricted organization), 403 and 500 need
+  // completely different fixes, and the message is the only place it appears.
+  const status = message.match(/(?:request failed|http)\D*(\d{3})/)?.[1];
+  if (status) return `http_${Number(status)}`;
   return "other";
 }
 
@@ -147,6 +158,25 @@ async function noteHostFailure(redis: Redis, host: string): Promise<void> {
 /** A working host forgets its past refusals immediately. */
 async function noteHostSuccess(redis: Redis, host: string): Promise<void> {
   await redis.del(`${HOST_FAILURE_KEY_PREFIX}${host}`).catch(() => {});
+}
+
+/**
+ * Which provider to try first, then the other as fallback.
+ *
+ * The providers differ in one hard way: Gemini reads 65k characters, Groq 24k.
+ * A paper that fits Groq's cap is read in full by either, so it goes to Groq and
+ * leaves the scarcer Gemini quota for the papers only Gemini can read in full.
+ * Both stay in the list: a wrong guess costs one request, never the paper.
+ */
+function providerOrder(
+  providers: ExtractionAiProvider[],
+  textLength: number,
+): ExtractionAiProvider[] {
+  if (providers.length <= 1) return providers;
+  const preferred: ExtractionAiProvider =
+    textLength <= MAX_GROQ_PAPER_TEXT ? "groq" : "gemini";
+  const rest = providers.filter((provider) => provider !== preferred);
+  return providers.includes(preferred) ? [preferred, ...rest] : rest;
 }
 
 /** Every OA PDF location for a paper, best first and de-duplicated. */
@@ -301,8 +331,10 @@ export async function runSynthSeoEnrichment(options?: {
 }): Promise<SynthSeoEnrichResult> {
   // Availability, not a chosen key: the key is picked per attempt below so
   // concurrent papers spread over the pool instead of bursting on one key.
-  const hasGeminiKey = aiApiKeys("gemini").length > 0;
-  const hasGroqKey = aiApiKeys("groq").length > 0;
+  // Scheduled work draws from the numbered pool only: the primary key is
+  // reserved for user-facing requests.
+  const hasGeminiKey = aiApiKeys("gemini", "background").length > 0;
+  const hasGroqKey = aiApiKeys("groq", "background").length > 0;
 
   if (!hasGeminiKey && !hasGroqKey) {
     return {
@@ -338,6 +370,10 @@ export async function runSynthSeoEnrichment(options?: {
   const aiFailedReasons: Partial<Record<AiFailureReason, number>> = {};
   let skippedUnverified = 0;
   const providersUsed: Record<ExtractionAiProvider, number> = { gemini: 0, groq: 0 };
+  const providerVerifiedQuotes: Record<ExtractionAiProvider, number> = {
+    gemini: 0,
+    groq: 0,
+  };
 
   try {
     const cursorRaw = await redis.get<number>(CURSOR_KEY).catch(() => 0);
@@ -692,22 +728,15 @@ export async function runSynthSeoEnrichment(options?: {
     // Distribute papers across active AI providers (Gemini & Groq) in parallel,
     // with automatic cross-provider fallback if one fails or hits 429.
     const extractionResults = await Promise.all(
-      readyPapers.map(async ({ candidate, cleanedText }, idx) => {
-        const primary = activeProviders[idx % activeProviders.length];
-        const fallback =
-          activeProviders.length > 1
-            ? activeProviders[(idx + 1) % activeProviders.length]
-            : null;
-
-        const ordered =
-          fallback && fallback !== primary ? [primary, fallback] : [primary];
+      readyPapers.map(async ({ candidate, cleanedText }) => {
+        const ordered = providerOrder(activeProviders, cleanedText.length);
 
         let lastError: unknown;
         for (const provider of ordered) {
           // Pick inside the attempt (synchronously, before awaiting) so the
           // round-robin cursor advances for each concurrent paper and the
           // pool's per-key quotas are actually used in parallel.
-          const apiKey = pickAiApiKey(provider);
+          const apiKey = pickAiApiKey(provider, "background");
           if (!apiKey) continue;
           try {
             const cells = await extractGroundedMatrixCells({
@@ -717,6 +746,7 @@ export async function runSynthSeoEnrichment(options?: {
               columns,
               apiKey,
               provider,
+              keyScope: "background",
             });
             return { candidate, cells, provider };
           } catch (error) {
@@ -739,6 +769,9 @@ export async function runSynthSeoEnrichment(options?: {
       if (!candidate.openAlexId) continue;
 
       providersUsed[provider]++;
+      providerVerifiedQuotes[provider] += cells.filter(
+        (cell) => cell.isQuoteVerified,
+      ).length;
 
       // Only persist papers that pass both top-tier journal quality and >= 3
       // verbatim-quote checks so the database holds high-value indexable pages only.
@@ -824,6 +857,7 @@ export async function runSynthSeoEnrichment(options?: {
       alreadyEnriched: alreadyEnrichedSet.size,
       mode,
       providersUsed,
+      providerVerifiedQuotes,
     };
   } finally {
     await lease.release();

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
 
 import { Select } from "@/components/ui/Select";
@@ -18,6 +19,7 @@ export function ListFilterBar({
   onToggle,
   onClearAll,
   sort,
+  trailing,
   className = "",
 }: {
   spec: FilterSpec;
@@ -30,9 +32,14 @@ export function ListFilterBar({
     value: string;
     onChange: (value: string) => void;
   };
+  /** Optional action pinned to the far right of the row. */
+  trailing?: ReactNode;
   className?: string;
 }) {
-  if (spec.length === 0 && !sort) return null;
+  // A field with no options is a placeholder (dependent filters before their
+  // parent is chosen): keep it in the spec for URL parsing, hide the chip.
+  const fields = spec.filter((field) => field.options.length > 0);
+  if (fields.length === 0 && !sort && !trailing) return null;
 
   const activeCount = spec.reduce(
     (total, field) => total + (values[field.key]?.length ?? 0),
@@ -45,20 +52,20 @@ export function ListFilterBar({
       aria-label="Filters"
       className={`flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center ${className}`.trim()}
     >
-      {(spec.length > 0 || activeCount > 0) && (
+      {(fields.length > 0 || activeCount > 0) && (
         // One line at every size: the chip strip scrolls horizontally when it
         // runs out of room, while the icon and Clear all stay pinned so the
         // clear action never wraps onto a second row.
         <div className="flex min-w-0 items-center gap-2 max-sm:-mx-4 max-sm:px-4">
-          {spec.length > 0 && (
+          {fields.length > 0 && (
             <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wide sm:text-sm text-slate-500 dark:text-slate-400">
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="max-sm:hidden">Filter</span>
             </span>
           )}
-          {spec.length > 0 && (
+          {fields.length > 0 && (
             <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {spec.map((field) => (
+              {fields.map((field) => (
                 <FilterMenu
                   key={field.key}
                   field={field}
@@ -99,6 +106,7 @@ export function ListFilterBar({
           </Select>
         </div>
       )}
+      {trailing ? <div className="ml-auto shrink-0">{trailing}</div> : null}
     </div>
   );
 }

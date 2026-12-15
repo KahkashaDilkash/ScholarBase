@@ -479,6 +479,7 @@ export async function fetchJournalAboutWithFallback(
           "gemini",
           options.geminiApiKey,
           (key) => fetchGeminiUrlJournalAbout(journal, url, key, options.fetcher),
+          "background",
         );
         if (result.status === "found") {
           return { result, model: GEMINI_MODEL };
@@ -497,7 +498,7 @@ export async function fetchJournalAboutWithFallback(
       }
     }
   } else if (sourceUrls.length > 0) {
-    console.warn("[journal-about] GEMINI_API_KEY is not configured; using Groq", {
+    console.warn("[journal-about] no Gemini key in the background pool; using Groq", {
       journalId: journal.id,
     });
   }
@@ -510,8 +511,11 @@ export async function fetchJournalAboutWithFallback(
     );
   }
   return {
-    result: await callWithAiKeyRotation("groq", options.groqApiKey, (key) =>
-      fetchGroqSearchedJournalAbout(journal, key, options.fetcher),
+    result: await callWithAiKeyRotation(
+      "groq",
+      options.groqApiKey,
+      (key) => fetchGroqSearchedJournalAbout(journal, key, options.fetcher),
+      "background",
     ),
     model: GROQ_MODEL,
   };
@@ -544,10 +548,12 @@ export async function runJournalAboutGeneration(options?: {
   redis?: RedisLike;
   fetcher?: typeof fetch;
 }): Promise<JournalAboutImportResult> {
-  const geminiApiKey = pickAiApiKey("gemini") ?? undefined;
-  const groqApiKey = pickAiApiKey("groq") ?? undefined;
+  const geminiApiKey = pickAiApiKey("gemini", "background") ?? undefined;
+  const groqApiKey = pickAiApiKey("groq", "background") ?? undefined;
   if (!geminiApiKey && !groqApiKey) {
-    throw new Error("GEMINI_API_KEY or GROQ_API_KEY must be configured");
+    throw new Error(
+      "No AI key for scheduled work: configure GEMINI_API_KEY_1.._10 or GROQ_API_KEY_1.._10 (the unnumbered keys are reserved for user-facing requests)",
+    );
   }
 
   let redis: RedisLike;

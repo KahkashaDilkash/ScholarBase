@@ -10,8 +10,8 @@ Authorization: Bearer $CRON_SECRET
 Each run reads one OpenAlex cursor page, imports at most 100 accepted sources,
 and stores the next cursor in Upstash Redis. Re-running a page is safe because
 the OpenAlex source ID is unique. A Redis lock prevents overlapping Coolify
-tasks. Existing OpenAlex rows are also enriched in batches of up to 100 from
-the bundled ISSN crosswalk. After reaching the end, the importer waits 24 hours
+tasks. Existing OpenAlex rows are never rewritten from OpenAlex, but they are
+enriched in batches of up to 100 from the bundled ISSN crosswalk. After reaching the end, the importer waits 24 hours
 before starting a fresh cursor scan.
 
 Imported rows are marked `dataSource=OPENALEX` and are posted by the configured
@@ -304,13 +304,14 @@ next eligible journals.
 - Upstash stores the OpenAlex cursor, completion timestamp, and a five-minute
   lock, preventing overlapping scheduled runs.
 - OpenAlex source IDs are unique and the ISSN check avoids duplicate journals.
-- New rows are imported; existing OpenAlex rows are refreshed on later scans.
-- On refresh, only OpenAlex-owned fields are changed: title, ISSN-L, publisher,
-  homepage, subject area, and OpenAlex metadata/metrics. The catalog account,
-  visibility, `about` text, manual journal metrics, and index assessments are
-  preserved so ScholarBase can curate records between source scans.
-- The source-authoritative fields above only fill empty/default fields on
-  refresh; manually curated values remain untouched.
+- Only new rows are imported. A source whose OpenAlex ID is already in the
+  catalog is counted as `skipped` and left untouched: OpenAlex is an import
+  source, not an authority, and its title/publisher/homepage values must not
+  overwrite a curated record. The response has no `updated` field for that
+  reason.
+- The bundled-ISSN enrichment pass still fills and re-checks ranking fields on
+  existing rows (see below); it writes from the local JCR/Scopus/DOAJ/ABDC/
+  WoS/SJR datasets, never from OpenAlex.
 - The OpenAlex import makes no journal-homepage or index-service requests.
 - After a full scan, the importer waits 24 hours before starting another
   complete cursor scan; it does not currently request only changed sources.

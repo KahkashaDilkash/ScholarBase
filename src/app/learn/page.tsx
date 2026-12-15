@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES } from "@/constants/seo";
 import { createClient } from "@/utils/supabase/server";
@@ -21,6 +20,9 @@ import type { ExamQuestionCardData } from "@/components/exam-prep/ExamQuestionCa
 import { ExamQuestionList } from "@/components/exam-prep/ExamQuestionList";
 import { MockLauncherClient } from "@/components/exam-prep/MockLauncherClient";
 import { LeaderboardsView } from "@/components/exam-prep/LeaderboardsView";
+import { buildExamQuestionFilterSpec } from "@/lib/exam-prep/filters";
+import { parseFilterParams } from "@/lib/list-filters/parse";
+import type { FilterValues } from "@/lib/list-filters/types";
 
 export const metadata: Metadata = buildMetadata({
   title: SEO_PAGES.learn.title,
@@ -55,7 +57,26 @@ export default async function LearningZonePage({
   const supabasePromise = createClient();
 
   const subjects = await getExamSubjectsWithUnits();
-  const activeSubject = subjects.find((s) => s.slug === params.subject);
+
+  // Every subject/unit filter value is validated against the syllabus before it
+  // reaches a loader: unknown slugs are dropped, and the unit chip only exists
+  // for the active subject.
+  const subjectParam =
+    typeof params.subject === "string" ? params.subject : undefined;
+  const activeSubject = subjects.find((s) => s.slug === subjectParam);
+  const questionFilterSpec = buildExamQuestionFilterSpec(
+    subjects,
+    activeSubject?.slug,
+  );
+  const questionFilters = parseFilterParams(questionFilterSpec, params);
+  const subjectSlug = questionFilters.subject?.[0];
+  const unitSlug = questionFilters.unit?.[0];
+  const paperSlug =
+    typeof params.paper === "string" ? params.paper : undefined;
+  const filterValues: FilterValues = {
+    ...(subjectSlug ? { subject: [subjectSlug] } : {}),
+    ...(unitSlug ? { unit: [unitSlug] } : {}),
+  };
 
   return (
     <ListPageShell
@@ -94,15 +115,15 @@ export default async function LearningZonePage({
       all={
         activeTab === "leaderboards" ? (
           <AsyncListRegion
-            key={`leaderboards-${params.subject ?? ""}-${params.paper ?? ""}`}
+            key={`leaderboards-${subjectSlug ?? ""}-${paperSlug ?? ""}`}
             fetcher={async () => {
               const supabase = await supabasePromise;
               const {
                 data: { user },
               } = await supabase.auth.getUser();
               const data = await getExamPrepLeaderboards({
-                subjectSlug: params.subject,
-                paperId: params.paper,
+                subjectSlug,
+                paperId: paperSlug,
                 viewerId: user?.id ?? null,
               });
               return { data, userId: user?.id ?? null };
@@ -111,7 +132,7 @@ export default async function LearningZonePage({
             {({ data, userId }) => (
               <LeaderboardsView
                 subjects={subjects}
-                activeSubjectSlug={params.subject}
+                activeSubjectSlug={subjectSlug}
                 papers={data.papers}
                 selectedPaper={data.selectedPaper}
                 paperRankings={data.paperRankings}
@@ -124,10 +145,10 @@ export default async function LearningZonePage({
           </AsyncListRegion>
         ) : activeTab === "mocks" ? (
           <AsyncListRegion
-            key={`mocks-${params.subject ?? ""}`}
+            key={`mocks-${subjectSlug ?? ""}`}
             fetcher={async () => {
               const papers = await getPublishedExamPapers({
-                subjectSlug: params.subject,
+                subjectSlug,
               });
               return { papers };
             }}
@@ -138,66 +159,8 @@ export default async function LearningZonePage({
           </AsyncListRegion>
         ) : (
           <div className="space-y-6">
-            <section className="space-y-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex flex-wrap gap-1.5">
-                <Link
-                  href="/learn?tab=questions"
-                  className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                    !params.subject
-                      ? "bg-slate-950 text-white dark:bg-slate-100 dark:text-slate-950"
-                      : "border border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300"
-                  }`}
-                >
-                  All Subjects
-                </Link>
-                {subjects.map((subj) => {
-                  const selected = params.subject === subj.slug;
-                  return (
-                    <Link
-                      key={subj.id}
-                      href={`/learn?tab=questions&subject=${subj.slug}`}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                        selected
-                          ? "bg-slate-950 text-white dark:bg-slate-100 dark:text-slate-950"
-                          : "border border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300"
-                      }`}
-                    >
-                      {subj.name} ({subj._count.questions})
-                    </Link>
-                  );
-                })}
-              </div>
-
-              {activeSubject ? (
-                <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
-                  <Link
-                    href={`/learn/subjects/${activeSubject.slug}`}
-                    className="mr-1 text-xs font-semibold text-emerald-700 underline-offset-4 hover:underline dark:text-emerald-400"
-                  >
-                    Syllabus Hub →
-                  </Link>
-                  {activeSubject.units.map((u) => {
-                    const selected = params.unit === u.slug;
-                    return (
-                      <Link
-                        key={u.id}
-                        href={`/learn?tab=questions&subject=${activeSubject.slug}&unit=${u.slug}`}
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                          selected
-                            ? "bg-emerald-600 text-white"
-                            : "border border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300"
-                        }`}
-                      >
-                        Unit {u.unitNumber}: {u.title}
-                      </Link>
-                    );
-                  })}
-                </div>
-              ) : null}
-            </section>
-
             <AsyncListRegion
-              key={`questions-${q}-${params.subject ?? ""}-${params.unit ?? ""}-${params.paper ?? ""}`}
+              key={`questions-${q}-${subjectSlug ?? ""}-${unitSlug ?? ""}-${paperSlug ?? ""}`}
               fetcher={async () => {
                 const supabase = await supabasePromise;
                 const {
@@ -205,9 +168,9 @@ export default async function LearningZonePage({
                 } = await supabase.auth.getUser();
                 const questions = await getExamQuestions({
                   q,
-                  subjectSlug: params.subject,
-                  unitSlug: params.unit,
-                  paperSlug: params.paper,
+                  subjectSlug,
+                  unitSlug,
+                  paperSlug,
                   limit: 15,
                 });
                 return { questions, userId: user?.id };
@@ -218,9 +181,14 @@ export default async function LearningZonePage({
                   questions={questions as unknown as ExamQuestionCardData[]}
                   currentUserId={userId}
                   initialQuery={q}
-                  subjectSlug={params.subject}
-                  unitSlug={params.unit}
-                  paperSlug={params.paper}
+                  paperSlug={paperSlug}
+                  subjects={subjects}
+                  initialFilterValues={filterValues}
+                  syllabusHref={
+                    activeSubject
+                      ? `/learn/subjects/${activeSubject.slug}`
+                      : undefined
+                  }
                 />
               )}
             </AsyncListRegion>

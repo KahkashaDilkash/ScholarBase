@@ -639,8 +639,11 @@ describe("Journal About retry handling", () => {
     redisStub.get.mockClear();
     redisStub.set.mockClear();
     redisStub.del.mockClear();
+    // The scheduled job draws from the numbered pool only.
     vi.stubEnv("GEMINI_API_KEY", "");
-    vi.stubEnv("GROQ_API_KEY", "groq-test-key");
+    vi.stubEnv("GEMINI_API_KEY_1", "");
+    vi.stubEnv("GROQ_API_KEY", "");
+    vi.stubEnv("GROQ_API_KEY_1", "groq-test-key");
   });
 
   afterEach(() => {

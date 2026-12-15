@@ -53,6 +53,60 @@ describe("ai-keys", () => {
     expect(aiApiKeys("groq")).toEqual([]);
   });
 
+  it("reserves the primary key for user-facing work", () => {
+    Object.assign(process.env, {
+      GEMINI_API_KEY: "primary",
+      GEMINI_API_KEY_1: "k1",
+      GEMINI_API_KEY_2: "k2",
+    });
+
+    // User-facing keeps the primary first…
+    expect(aiApiKeys("gemini")).toEqual(["primary", "k1", "k2"]);
+    // …background work may not touch it at all.
+    expect(aiApiKeys("gemini", "background")).toEqual(["k1", "k2"]);
+    expect([
+      pickAiApiKey("gemini", "background"),
+      pickAiApiKey("gemini", "background"),
+      pickAiApiKey("gemini", "background"),
+    ]).toEqual(["k1", "k2", "k1"]);
+  });
+
+  it("has a background pool even without a primary key", () => {
+    process.env.GROQ_API_KEY_1 = "only";
+
+    expect(aiApiKeys("groq", "background")).toEqual(["only"]);
+  });
+
+  it("rotates user-facing work onto the spare keys when the primary is exhausted", async () => {
+    Object.assign(process.env, {
+      GEMINI_API_KEY: "primary",
+      GEMINI_API_KEY_1: "spare",
+    });
+    const attempt = vi.fn(async (key: string) => {
+      if (key === "primary") throw new Error("Gemini rate limit reached (429).");
+      return key;
+    });
+
+    await expect(
+      callWithAiKeyRotation("gemini", "primary", attempt),
+    ).resolves.toBe("spare");
+  });
+
+  it("never rotates a scheduled job onto the reserved primary key", async () => {
+    Object.assign(process.env, {
+      GEMINI_API_KEY: "primary",
+      GEMINI_API_KEY_1: "background-key",
+    });
+    const attempt = vi.fn(async (key: string) => {
+      throw new Error(`429 for ${key}`);
+    });
+
+    await expect(
+      callWithAiKeyRotation("gemini", "background-key", attempt, "background"),
+    ).rejects.toThrow("429");
+    expect(attempt.mock.calls.map(([key]) => key)).toEqual(["background-key"]);
+  });
+
   it("spreads successive requests across the keys", () => {
     Object.assign(process.env, {
       GROQ_API_KEY: "k1",
