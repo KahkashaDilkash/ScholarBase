@@ -79,3 +79,4 @@ skills-lock.json
 /data/papers/**/assets/
 /data/papers/**/extracted.json
 /data/papers/**/review.html
+diagnosis-*.txt

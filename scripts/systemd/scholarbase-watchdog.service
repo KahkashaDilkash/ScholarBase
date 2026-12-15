@@ -1,0 +1,15 @@
+[Unit]
+Description=ScholarBase production watchdog (health probe + automatic recovery)
+Documentation=file:///usr/local/bin/production-watchdog.sh
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/production-watchdog.sh
+EnvironmentFile=-/etc/scholarbase-watchdog.env
+# The script alone decides whether to act. A non-zero exit means "could not
+# recover" and should stay visible in `systemctl status` rather than be retried
+# in a tight loop.
+TimeoutStartSec=120
+Nice=5

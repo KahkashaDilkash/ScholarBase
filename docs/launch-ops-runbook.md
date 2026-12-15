@@ -201,6 +201,15 @@ SELECT pg_reload_conf();
 Then `docker logs <db> | grep duration:` names the statement and its runtime
 for the next incident instead of leaving a theory.
 
+**This does not work as written on the current Supabase image.** The database
+container starts Postgres with `-c log_min_messages=fatal`, and a command-line
+setting beats `postgresql.auto.conf`. Duration lines are logged at `LOG`, which
+`fatal` suppresses, so a 6 s statement leaves no trace even with
+`log_min_duration_statement = 5s` (verified 2026-12-15). Add
+`-c log_min_messages=log` to the database service command in Coolify before
+trusting this section. Until then `cron.job_run_details.start_time/end_time` is
+the only reliable record of a pg_cron job's cost.
+
 The other two are app-level: `GET /api/health` exists after the next deploy, and
 each heavy cron logs `run finished durationMs=…`. Register the Coolify
 healthcheck (it runs inside the container, so no Cloudflare/Traefik in the
@@ -246,3 +255,44 @@ Size it to ~25% of the host's RAM at most, keep at least 2 GB free for the
 Supabase control plane and both app containers, and watch `free -m` swap after
 the restart. The real fix for the 185k-row table is batched writes (one
 `UPDATE … FROM (VALUES …)` instead of 366k round-trips), not a bigger cache.
+
+## 7. Automatic recovery (production watchdog)
+
+On 2026-12-14/15 production served Traefik's 503 error page for 21, 70 and 142
+minutes. `service=error-pages@file` in the proxy access log is the signature:
+the router only exists as labels on the running container, so a stopped or
+deleted container means every request gets the error page. Nothing recovered on
+its own, `restart=unless-stopped` never fired, and no OOM was recorded — each
+outage ended at a manual redeploy.
+
+`scripts/production-watchdog.sh` (systemd timer, every 60 s) covers both layers
+and, after three consecutive bad observations, acts:
+
+- **App** — probes `https://scholarbase.app/api/health` through Traefik on
+  `127.0.0.1`, then restarts the production container, or triggers a Coolify
+  redeploy if no container exists. If the app still answers on `:3000` directly,
+  the fault is at the edge and it alerts instead of restarting.
+- **Database** — probes `/api/health?deep=1`, which runs `SELECT 1` through
+  Supavisor. Alert-only: restarting the app cannot fix a database, and bouncing
+  it during a slow-database incident makes that incident worse.
+- **Supabase** — reads Docker's healthchecks for the 14 containers of the
+  production stack and restarts the unhealthy one (auth, storage, kong,
+  supavisor, realtime, …). `supabase-db-*` is **alert-only**: a restart drops
+  every pooled connection, so that stays a human decision, and while the
+  database is bad the app probe is skipped because restarting the app cannot fix
+  it.
+
+`scripts/systemd/README.md` has the install steps, the tuning knobs, and a
+second-timer recipe for staging.
+
+Two details worth remembering:
+
+- It probes the **local** proxy with `--resolve`. Cloudflare answers a plain
+  `curl` to the public host with `403`, so a public probe would report a healthy
+  site as down.
+- The watchdog is a backstop, not a diagnosis. Keep
+  `docker events --filter type=container` recording to a file so the next stop
+  or destroy names itself.
+- It cannot see the host die, or Cloudflare/DNS fail, because it runs on that
+  host. Pair it with an external uptime monitor on
+  `https://scholarbase.app/api/health`.

@@ -1,0 +1,23 @@
+[Unit]
+Description=Record Docker container lifecycle events (stop/die/destroy/oom)
+Documentation=file:///var/log/docker-events.log
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+# Production lost its container three times on 2026-12-14/15 and left no trace:
+# Docker does not log lifecycle events to journald, and the container is deleted
+# on the next deploy. This records them so the next stop/destroy names itself.
+ExecStart=/bin/sh -c '/usr/bin/docker events \
+  --filter type=container \
+  --filter event=stop --filter event=die --filter event=destroy \
+  --filter event=oom --filter event=start --filter event=create \
+  --format "{{.Time}} {{.Actor.Attributes.name}} {{.Action}} exit={{.Actor.Attributes.exitCode}}" \
+  >> /var/log/docker-events.log 2>&1'
+Restart=always
+RestartSec=5
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
