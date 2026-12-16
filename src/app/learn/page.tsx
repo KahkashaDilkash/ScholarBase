@@ -7,23 +7,21 @@ import { getTrendingExamQuestions } from "@/lib/trending";
 import { TrendingList } from "@/components/feed/TrendingList";
 import { AsyncListRegion } from "@/components/cards/AsyncListRegion";
 import {
+  getExamPaperPage,
   getExamPrepLeaderboards,
   getExamQuestions,
   getExamSubjectsWithUnits,
-  getPublishedExamPapers,
 } from "@/app/actions/exam-prep";
 import {
   LearningZoneTabs,
   type LearningZoneTab,
 } from "@/components/exam-prep/LearningZoneTabs";
 import type { ExamQuestionCardData } from "@/components/exam-prep/ExamQuestionCard";
-import {
-  EXAM_QUESTIONS_PAGE_SIZE,
-  ExamQuestionList,
-} from "@/components/exam-prep/ExamQuestionList";
+import { ExamQuestionList } from "@/components/exam-prep/ExamQuestionList";
 import { MockLauncherClient } from "@/components/exam-prep/MockLauncherClient";
 import { LeaderboardsView } from "@/components/exam-prep/LeaderboardsView";
 import { buildExamQuestionFilterSpec } from "@/lib/exam-prep/filters";
+import { EXAM_LIST_PAGE_SIZE } from "@/lib/exam-prep/pagination";
 import { parseFilterParams } from "@/lib/list-filters/parse";
 import type { FilterValues } from "@/lib/list-filters/types";
 
@@ -80,6 +78,9 @@ export default async function LearningZonePage({
     ...(subjectSlug ? { subject: [subjectSlug] } : {}),
     ...(unitSlug ? { unit: [unitSlug] } : {}),
   };
+  const subjectFilterValues: FilterValues = subjectSlug
+    ? { subject: [subjectSlug] }
+    : {};
 
   return (
     <ListPageShell
@@ -148,16 +149,23 @@ export default async function LearningZonePage({
           </AsyncListRegion>
         ) : activeTab === "mocks" ? (
           <AsyncListRegion
-            key={`mocks-${subjectSlug ?? ""}`}
+            key={`mocks-${q}-${subjectSlug ?? ""}`}
             fetcher={async () => {
-              const papers = await getPublishedExamPapers({
+              const { items } = await getExamPaperPage({
+                q,
                 subjectSlug,
+                limit: EXAM_LIST_PAGE_SIZE,
               });
-              return { papers };
+              return { papers: items };
             }}
           >
             {({ papers }) => (
-              <MockLauncherClient subjects={subjects} papers={papers} />
+              <MockLauncherClient
+                subjects={subjects}
+                papers={papers}
+                initialQuery={q}
+                initialFilterValues={subjectFilterValues}
+              />
             )}
           </AsyncListRegion>
         ) : (
@@ -174,7 +182,7 @@ export default async function LearningZonePage({
                   subjectSlug,
                   unitSlug,
                   paperSlug,
-                  limit: EXAM_QUESTIONS_PAGE_SIZE,
+                  limit: EXAM_LIST_PAGE_SIZE,
                 });
                 return { questions, userId: user?.id };
               }}

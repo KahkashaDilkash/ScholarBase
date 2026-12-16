@@ -46,6 +46,15 @@ export const JOURNAL_SITEMAP_SHARDS = 4;
 export const PAPER_SITEMAP_SHARDS = 2;
 
 /**
+ * Shards for `/learn/questions/sitemap/[id].xml` — covers up to 100k
+ * indexable exam questions outside the root sitemap budget. The question bank
+ * is expected to grow into the thousands and beyond as PYQs are imported, so
+ * it gets its own sharded file like journals and analyzed papers. Bump this
+ * when the corpus outgrows it; the index route reads the same constant.
+ */
+export const EXAM_QUESTION_SITEMAP_SHARDS = 2;
+
+/**
  * Number of 50k files needed for `total` URLs.
  *
  * Kept here so the sitemap route and the sitemap-index route agree on shard
@@ -78,6 +87,14 @@ export function paperSitemapUrls(shardCount: number): string[] {
   return Array.from(
     { length: shardCount },
     (_, id) => `${SITE_URL}/synth/papers/sitemap/${id}.xml`,
+  );
+}
+
+/** Shard URLs for the exam question sitemap. */
+export function examQuestionSitemapUrls(shardCount: number): string[] {
+  return Array.from(
+    { length: shardCount },
+    (_, id) => `${SITE_URL}/learn/questions/sitemap/${id}.xml`,
   );
 }
 

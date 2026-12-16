@@ -16,12 +16,10 @@ import {
   buildExamQuestionFilterSpec,
   type ExamSubjectFilterSource,
 } from "@/lib/exam-prep/filters";
+import { EXAM_LIST_PAGE_SIZE } from "@/lib/exam-prep/pagination";
 import { getExamQuestions } from "@/app/actions/exam-prep";
 
 import { ExamQuestionCard, type ExamQuestionCardData } from "./ExamQuestionCard";
-
-/** One page of questions; matches the default list chunk size in the app. */
-export const EXAM_QUESTIONS_PAGE_SIZE = 10;
 
 export function ExamQuestionList({
   questions,
@@ -119,14 +117,14 @@ export function ExamQuestionList({
         // Must match the page size fetched above: CacheBackedList seeds
         // `hasMore` from `initialItems.length === chunkSize`, so a mismatch
         // silently disables infinite loading after the first page.
-        chunkSize={EXAM_QUESTIONS_PAGE_SIZE}
+        chunkSize={EXAM_LIST_PAGE_SIZE}
         fetchPage={(cursor) =>
           getExamQuestions({
             q: appliedQuery,
             subjectSlug: appliedValues.subject?.[0],
             unitSlug: appliedValues.unit?.[0],
             paperSlug,
-            limit: EXAM_QUESTIONS_PAGE_SIZE,
+            limit: EXAM_LIST_PAGE_SIZE,
             cursor,
           }) as unknown as Promise<ExamQuestionCardData[]>
         }

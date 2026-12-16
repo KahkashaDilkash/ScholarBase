@@ -5,6 +5,8 @@
  * incident it is meant to help diagnose. `?deep=1` is the opt-in exception.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const mocks = vi.hoisted(() => ({
   queryRaw: vi.fn(),
@@ -60,5 +62,19 @@ describe("GET /api/health", () => {
     expect(response.status).toBe(503);
     // Unauthenticated endpoint: the driver message must not be echoed back.
     expect(await response.json()).toEqual({ ok: false, db: "down" });
+  });
+
+  it("is excluded from the proxy, so the probe never depends on Supabase Auth", () => {
+    // Every path the proxy matches awaits supabase.auth.getUser(). If the
+    // healthcheck went through it, a stalled Auth (or database) would mark the
+    // container unhealthy while the Node process was perfectly fine, and the
+    // probe would be useless for the incident it is meant to diagnose.
+    const proxySource = readFileSync(
+      join(process.cwd(), "src", "proxy.ts"),
+      "utf8",
+    );
+    const matcher = proxySource.match(/matcher:\s*\[[\s\S]*?\]/)?.[0] ?? "";
+
+    expect(matcher).toContain("api/health");
   });
 });

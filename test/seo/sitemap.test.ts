@@ -13,12 +13,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  EXAM_QUESTION_SITEMAP_SHARDS,
   JOURNAL_SITEMAP_SHARDS,
   SITEMAP_MAX_URLS,
   SITEMAP_WARN_THRESHOLD,
   STATIC_PATHS,
   capSitemap,
   contentEntries,
+  examQuestionSitemapUrls,
   journalSitemapUrls,
   lastModifiedOf,
   sitemapIndexXml,
@@ -161,6 +163,21 @@ describe("journalSitemapUrls", () => {
       `${SITE_URL}/journal-finder/sitemap/1.xml`,
       `${SITE_URL}/journal-finder/sitemap/2.xml`,
       `${SITE_URL}/journal-finder/sitemap/3.xml`,
+    ]);
+  });
+});
+
+describe("examQuestionSitemapUrls", () => {
+  it("covers a 100k question bank", () => {
+    expect(EXAM_QUESTION_SITEMAP_SHARDS * SITEMAP_MAX_URLS).toBeGreaterThanOrEqual(
+      100_000,
+    );
+  });
+
+  it("lists every shard on the canonical host", () => {
+    expect(examQuestionSitemapUrls(2)).toEqual([
+      `${SITE_URL}/learn/questions/sitemap/0.xml`,
+      `${SITE_URL}/learn/questions/sitemap/1.xml`,
     ]);
   });
 });

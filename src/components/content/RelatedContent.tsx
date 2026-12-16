@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Star, UserPlus, Users, type LucideIcon } from "lucide-react";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { InlineMarkdown } from "@/components/content/InlineMarkdown";
 
 import type { RelatedContentItem } from "@/lib/semantic/related";
 
@@ -77,7 +78,11 @@ export default function RelatedContent({
                   ) : null}
                   {!item.stats ? (
                     <span className="mt-1 block line-clamp-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {item.title}
+                      {item.richTitle ? (
+                        <InlineMarkdown content={item.title} />
+                      ) : (
+                        item.title
+                      )}
                     </span>
                   ) : null}
                 </div>

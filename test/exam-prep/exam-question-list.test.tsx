@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * The Question Bank list pages 15 rows per request. `CacheBackedList` seeds
+ * The Question Bank list pages 10 rows per request. `CacheBackedList` seeds
  * `hasMore` from `initialItems.length === chunkSize`, so the caller must pass a
  * matching `chunkSize`; otherwise a full first page is treated as the end and
  * the sentinel never loads page two.
@@ -11,10 +11,8 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import {
-  EXAM_QUESTIONS_PAGE_SIZE,
-  ExamQuestionList,
-} from "@/components/exam-prep/ExamQuestionList";
+import { ExamQuestionList } from "@/components/exam-prep/ExamQuestionList";
+import { EXAM_LIST_PAGE_SIZE } from "@/lib/exam-prep/pagination";
 import type { ExamQuestionCardData } from "@/components/exam-prep/ExamQuestionCard";
 import { ToastProvider } from "@/components/ui/Toast";
 
@@ -93,7 +91,7 @@ describe("ExamQuestionList pagination", () => {
         <QueryClientProvider client={queryClient}>
           <ToastProvider>
             <ExamQuestionList
-              questions={questions(EXAM_QUESTIONS_PAGE_SIZE)}
+              questions={questions(EXAM_LIST_PAGE_SIZE)}
               subjects={[]}
               initialFilterValues={{}}
             />
@@ -112,8 +110,8 @@ describe("ExamQuestionList pagination", () => {
 
     expect(getExamQuestions).toHaveBeenCalledWith(
       expect.objectContaining({
-        cursor: `q${EXAM_QUESTIONS_PAGE_SIZE - 1}`,
-        limit: EXAM_QUESTIONS_PAGE_SIZE,
+        cursor: `q${EXAM_LIST_PAGE_SIZE - 1}`,
+        limit: EXAM_LIST_PAGE_SIZE,
       }),
     );
   });

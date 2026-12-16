@@ -284,7 +284,23 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
     }
   }
 
+  // The author counter must only grow for rows this run actually creates:
+  // re-imports/redeploys upsert existing slugs and previously inflated
+  // examQuestionCount beyond the real question count (850 stored vs 600 rows).
+  const payloadSlugs = (payload.questions ?? []).map((q) => q.slug);
+  const existingSlugs = new Set(
+    payloadSlugs.length
+      ? (
+          await prisma.examQuestion.findMany({
+            where: { slug: { in: payloadSlugs } },
+            select: { slug: true },
+          })
+        ).map((row) => row.slug)
+      : [],
+  );
+
   let imported = 0;
+  let created = 0;
   for (const q of payload.questions ?? []) {
     const unitId = q.unitCode ? unitByCode.get(q.unitCode) ?? null : null;
     const options = (q.options ?? []).map((opt, idx) => ({
@@ -342,13 +358,16 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
       },
     });
     imported += 1;
+    if (!existingSlugs.has(q.slug)) created += 1;
   }
 
-  // Increment the author's examQuestionCount to reflect the newly imported questions
-  await prisma.user.update({
-    where: { id: authorId },
-    data: { examQuestionCount: { increment: imported } },
-  });
+  // Increment the author's examQuestionCount only for newly created questions
+  if (created > 0) {
+    await prisma.user.update({
+      where: { id: authorId },
+      data: { examQuestionCount: { increment: created } },
+    });
+  }
 
   console.log(`Imported ${imported} questions into paper "${paper.title}" (published=${publish}).`);
 }

@@ -38,7 +38,10 @@ GROQ_MINUTE_429_BODY = (
 
 
 def _pool_with_keys(**env: str) -> ex.ApiKeyPool:
-    with mock.patch.dict(os.environ, env, clear=False):
+    # Clear any GEMINI_API_KEY* from the developer's shell first, so the tests
+    # assert on the keys they pass and nothing else.
+    cleared = {name: "" for name in os.environ if name.startswith("GEMINI_API_KEY")}
+    with mock.patch.dict(os.environ, {**cleared, **env}, clear=False):
         return ex.ApiKeyPool("GEMINI_API_KEY")
 
 
@@ -96,7 +99,7 @@ class EmptyCompletionTest(unittest.TestCase):
                 ex.call_gemini_json("k", "gemini-3.5-flash-lite", "prompt")
 
     def test_empty_completion_rotates_to_next_key(self) -> None:
-        pool = _pool_with_keys(GEMINI_API_KEY="k0", GEMINI_API_KEY_1="k1")
+        pool = _pool_with_keys(GEMINI_API_KEY_1="k0", GEMINI_API_KEY_2="k1")
 
         def op(key: str) -> dict:
             if key == "k0":
@@ -108,8 +111,14 @@ class EmptyCompletionTest(unittest.TestCase):
 
 
 class KeyRotationTest(unittest.TestCase):
+    def test_primary_key_is_never_used_by_scripts(self) -> None:
+        # GEMINI_API_KEY belongs to the deployed app (AiKeyScope "background" in
+        # src/lib/ai-keys.ts); unattended scripts must not spend its quota.
+        pool = _pool_with_keys(GEMINI_API_KEY="main", GEMINI_API_KEY_1="k1")
+        self.assertEqual(pool.keys, ["k1"])
+
     def test_daily_quota_rotates_to_next_key(self) -> None:
-        pool = _pool_with_keys(GEMINI_API_KEY="k0", GEMINI_API_KEY_1="k1")
+        pool = _pool_with_keys(GEMINI_API_KEY_1="k0", GEMINI_API_KEY_2="k1")
 
         def op(key: str) -> dict:
             if key == "k0":
@@ -122,7 +131,7 @@ class KeyRotationTest(unittest.TestCase):
         self.assertEqual(pool.calls["k0"], 1)
 
     def test_all_keys_day_exhausted_fails_fast(self) -> None:
-        pool = _pool_with_keys(GEMINI_API_KEY="k0", GEMINI_API_KEY_1="k1")
+        pool = _pool_with_keys(GEMINI_API_KEY_1="k0", GEMINI_API_KEY_2="k1")
 
         def op(_key: str) -> dict:
             raise ex.ProviderQuotaError("gemini", "day", scope="day")
@@ -134,7 +143,7 @@ class KeyRotationTest(unittest.TestCase):
         self.assertEqual(pool.calls, {"k0": 1, "k1": 1})
 
     def test_minute_cooldown_waits_then_retries(self) -> None:
-        pool = _pool_with_keys(GEMINI_API_KEY="only")
+        pool = _pool_with_keys(GEMINI_API_KEY_1="only")
         attempts = {"n": 0}
 
         def op(key: str) -> dict:
@@ -150,7 +159,7 @@ class KeyRotationTest(unittest.TestCase):
         self.assertEqual(attempts["n"], 2)
 
     def test_timeout_rotates_to_next_key(self) -> None:
-        pool = _pool_with_keys(GEMINI_API_KEY="k0", GEMINI_API_KEY_1="k1")
+        pool = _pool_with_keys(GEMINI_API_KEY_1="k0", GEMINI_API_KEY_2="k1")
 
         def op(key: str) -> dict:
             if key == "k0":
@@ -161,8 +170,35 @@ class KeyRotationTest(unittest.TestCase):
             result = ex.call_with_key_rotation(pool, op)
         self.assertEqual(result, {"ok": "k1"})
 
-    def test_non_quota_error_propagates_without_rotation(self) -> None:
+    def test_malformed_json_rotates_to_next_key(self) -> None:
         pool = _pool_with_keys(GEMINI_API_KEY="k0", GEMINI_API_KEY_1="k1")
+
+        def op(key: str) -> dict:
+            if key == "k0":
+                raise ex.json.JSONDecodeError("bad", "{", 0)
+            return {"ok": key}
+
+        with mock.patch.object(ex.time, "sleep", lambda _s: None):
+            self.assertEqual(ex.call_with_key_rotation(pool, op), {"ok": "k1"})
+
+    def test_groq_400_rotates_but_gemini_400_does_not(self) -> None:
+        def make_error(url: str) -> Exception:
+            response = ex.requests.Response()
+            response.status_code = 400
+            request = ex.requests.PreparedRequest()
+            request.prepare("POST", url)
+            response.request = request
+            return ex.requests.exceptions.HTTPError("400", response=response)
+
+        self.assertTrue(ex.is_rotation_worthy(make_error("https://api.groq.com/openai/v1/chat/completions")))
+        self.assertFalse(
+            ex.is_rotation_worthy(
+                make_error("https://generativelanguage.googleapis.com/v1beta/models/x:generateContent")
+            )
+        )
+
+    def test_non_quota_error_propagates_without_rotation(self) -> None:
+        pool = _pool_with_keys(GEMINI_API_KEY_1="k0", GEMINI_API_KEY_2="k1")
 
         def op(_key: str) -> dict:
             raise ValueError("boom")
@@ -247,6 +283,18 @@ class AnswerKeyTextParseTest(unittest.TestCase):
         self.assertIsNone(ex.parse_answer_key_text("no key table here\n", None))
 
 
+class CycleKeyTest(unittest.TestCase):
+    def test_cycle_key_unique_per_paper_date_and_shift(self) -> None:
+        # Regression: subject-year-session-shift keys collided across dates
+        # (22 vs 23 June Morning shared one cycleKey; importer merged papers).
+        morning_22 = ex.build_cycle_key(ex.slugify("UGC-NET Paper 1 22 June Morning", max_len=48))
+        morning_23 = ex.build_cycle_key(ex.slugify("UGC-NET Paper 1 23 June Morning", max_len=48))
+        evening_22 = ex.build_cycle_key(ex.slugify("UGC-NET Paper 1 22 June Evening", max_len=48))
+        self.assertNotEqual(morning_22, morning_23)
+        self.assertNotEqual(morning_22, evening_22)
+        self.assertEqual(morning_22, "ugc-net-paper-1-22-june-morning")
+
+
 class MergeGroupsTest(unittest.TestCase):
     def test_identical_stimulus_groups_canonicalized_and_orphans_dropped(self) -> None:
         windows = [
@@ -275,6 +323,39 @@ class MergeGroupsTest(unittest.TestCase):
         by_num = {q["questionNumber"]: q for q in questions}
         self.assertEqual(by_num[46]["groupKey"], "group_46_50")
         self.assertEqual(by_num[50]["groupKey"], "group_46_50")
+
+
+class MergeUnnumberedDuplicateTest(unittest.TestCase):
+    def test_unnumbered_duplicate_of_numbered_question_dropped(self) -> None:
+        windows = [
+            {
+                "groups": [],
+                "questions": [
+                    {"questionNumber": 7, "stem": "Which language is not in the list?", "options": [1, 2]},
+                ],
+            },
+            {
+                "groups": [],
+                "questions": [
+                    {"questionNumber": None, "stem": "Which language is not in the list?", "options": [1, 2]},
+                ],
+            },
+        ]
+        _groups, questions = ex.merge_window_results(windows)
+        self.assertEqual([q["questionNumber"] for q in questions], [7])
+
+    def test_distinct_unnumbered_question_kept(self) -> None:
+        windows = [
+            {
+                "groups": [],
+                "questions": [
+                    {"questionNumber": 7, "stem": "Numbered question stem here", "options": [1, 2]},
+                    {"questionNumber": None, "stem": "A different unnumbered stem", "options": [1, 2]},
+                ],
+            },
+        ]
+        _groups, questions = ex.merge_window_results(windows)
+        self.assertEqual(len(questions), 2)
 
 
 class ExplanationItemsTest(unittest.TestCase):

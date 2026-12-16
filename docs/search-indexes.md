@@ -60,9 +60,10 @@ is a follow-up migration, not a code change.
 ## List-search indexes
 
 Every list search is one Prisma `OR` over the fields declared in
-`CONTENT_LIST_CONFIGS` (`src/lib/tri-split/modules/registry.ts`). PostgreSQL can
-only build a `BitmapOr` when every branch is indexable, so this inventory
-indexes every declared field, not only the high-traffic ones.
+`CONTENT_LIST_CONFIGS` (`src/lib/tri-split/modules/registry.ts`) or, for the
+CBT papers list, the explicit paper-search action. PostgreSQL can only build a
+`BitmapOr` when every branch is indexable, so this inventory indexes every
+declared field, not only the high-traffic ones.
 
 | Module | Table | Indexed columns |
 |---|---|---|
@@ -82,6 +83,8 @@ indexes every declared field, not only the high-traffic ones.
 | Admissions | `Admission` | `university`, `department`, `description` |
 | Academic positions | `AcademicPosition` | `title`, `institution`, `department`, `subject`, `location`, `description` |
 | Supervisors | `Supervisor` | `name` |
+| Question bank | `ExamQuestion` | `stem`, `topic` |
+| CBT papers | `ExamPaper` | `title`, `session`, `shift`; subject `name` via `ExamSubject`; exact `year` via btree |
 
 Index names follow `<Table>_<column>_trgm_idx`. The migration is
 `prisma/migrations/20261031120000_search_trgm_indexes/migration.sql`.

@@ -39,6 +39,11 @@ export type RelatedContentItem = {
     reputation: number;
   };
   similarity: number;
+  /**
+   * `title` carries inline markdown/LaTeX and must be rendered as rich text
+   * (exam question stems) rather than as a literal string.
+   */
+  richTitle?: boolean;
 };
 
 type HydratedItem = Omit<RelatedContentItem, "id" | "similarity">;
@@ -64,6 +69,40 @@ function excerpt(value: string, max = 96): string {
   }
 
   return `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+/**
+ * Readable one-line summary of an exam question stem.
+ *
+ * Table rows are dropped (a truncated table renders as broken markdown),
+ * links lose their URL because the whole related row is already an anchor, and
+ * emphasis/math delimiters are kept for `InlineMarkdown`. The cut never lands
+ * inside `$...$`.
+ */
+export function questionSummary(stem: string, max = 110): string {
+  const text = stripHtmlTags(stem)
+    .split("\n")
+    .filter((line) => {
+      const trimmed = line.trim();
+      return !trimmed.startsWith("|") && !trimmed.startsWith("```");
+    })
+    .map((line) =>
+      line.replace(/^\s{0,3}(?:#{1,6}|[-*+]|\d+[.)]|>)\s+/, ""),
+    )
+    .join(" ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+
+  if (text.length <= max) return text;
+
+  let cut = text.slice(0, max - 1).trimEnd();
+  // Do not truncate in the middle of an inline math span.
+  if ((cut.match(/\$/g) ?? []).length % 2 === 1) {
+    cut = cut.slice(0, cut.lastIndexOf("$")).trimEnd();
+  }
+  return `${cut}…`;
 }
 
 async function findRelatedMatches(
@@ -151,6 +190,7 @@ function setItem(
     authorName?: string;
     authorHandle?: string;
     stats?: RelatedContentItem["stats"];
+    richTitle?: boolean;
   } = {},
 ) {
   items.set(id, {
@@ -162,6 +202,7 @@ function setItem(
     authorName: opts.authorName,
     authorHandle: opts.authorHandle,
     stats: opts.stats,
+    richTitle: opts.richTitle,
   });
 }
 
@@ -434,12 +475,19 @@ async function hydrateItems(
       });
 
       for (const row of rows) {
-        setItem(items, row.id, `/learn/questions/${row.slug}`, excerpt(row.stem, 110), {
-          subtitle: row.topic ?? row.paper?.title ?? undefined,
-          avatarUrl: row.author?.avatarUrl ?? null,
-          authorName: row.author?.name ?? undefined,
-          authorHandle: row.author?.handle ?? undefined,
-        });
+        setItem(
+          items,
+          row.id,
+          `/learn/questions/${row.slug}`,
+          questionSummary(row.stem),
+          {
+            subtitle: row.topic ?? row.paper?.title ?? undefined,
+            avatarUrl: row.author?.avatarUrl ?? null,
+            authorName: row.author?.name ?? undefined,
+            authorHandle: row.author?.handle ?? undefined,
+            richTitle: true,
+          },
+        );
       }
       break;
     }

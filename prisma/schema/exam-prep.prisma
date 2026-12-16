@@ -133,6 +133,7 @@ model ExamPaper {
 
   @@index([examType, subjectId, year(sort: Desc)])
   @@index([isPublished, createdAt(sort: Desc)])
+  @@index([isPublished, year(sort: Desc), createdAt(sort: Desc), id(sort: Desc)])
 }
 
 /// Shared stimulus (Reading Comprehension passage, Data Interpretation chart/table)

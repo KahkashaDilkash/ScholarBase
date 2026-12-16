@@ -108,10 +108,8 @@ const getSitemapData = unstable_cache(
           venue: { select: { slug: true, type: true } },
         },
       }),
-      prisma.examQuestion.findMany({
-        where: { isDeleted: false, isIndexable: true },
-        select: { slug: true, createdAt: true, editedAt: true },
-      }),
+      // Exam questions are sharded separately: the question bank alone can
+      // outgrow this file's 50k budget. See app/learn/questions/sitemap.ts.
       prisma.examPaper.findMany({
         where: { isPublished: true },
         select: { slug: true, createdAt: true, updatedAt: true },
@@ -140,7 +138,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     users,
     venues,
     publishedPapers,
-    examQuestions,
     examPapers,
   ] = await getSitemapData();
 
@@ -167,7 +164,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...contentEntries(contributions, (item) => `/contributions/${item.id}`),
     ...contentEntries(users, (item) => `/scholars/${item.id}`),
     ...contentEntries(venues, (item) => `${venuePath(item.type)}/${item.slug}`),
-    ...contentEntries(examQuestions, (item) => `/learn/questions/${item.slug}`),
     ...examPapers.map((paper) => ({
       url: `${SITE_URL}/learn/papers/${paper.slug}`,
       lastModified: paper.updatedAt,

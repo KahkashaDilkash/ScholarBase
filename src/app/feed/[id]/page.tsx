@@ -37,10 +37,12 @@ export async function generateMetadata({
   if (!post) {
     return buildNoindexMetadata("Removed content");
   }
-  const text = post.content.replace(/\s+/g, " ").trim();
+  // Post bodies are rich text/HTML: the title must be plain text or the tab
+  // shows literal <p> tags. `plainText` strips tags and collapses whitespace.
+  const text = plainText(post.content) ?? "";
   return buildMetadata({
     title: text.slice(0, 58) || "Scholar Post",
-    description: text,
+    description: text || "Scholar Post",
     path: `/feed/${post.id}`,
     type: "article",
     author: post.author?.name || undefined,

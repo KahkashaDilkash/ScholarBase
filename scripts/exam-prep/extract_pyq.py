@@ -4,7 +4,8 @@ Zero-budget UGC-NET / SET / BET PYQ PDF extractor.
 
 Two-stage free-tier pipeline:
 1. Render PDF pages to high-res PNGs via PyMuPDF (`fitz`) or `pdftoppm` fallback.
-2. Stage 1 (Vision): Run sliding-window extraction via Gemini Flash (`GEMINI_API_KEY`)
+2. Stage 1 (Vision): Run sliding-window extraction via Gemini Flash
+   (`GEMINI_API_KEY_1.._10`; the primary `GEMINI_API_KEY` is reserved for the app)
    with per-window disk checkpoints (`windows/`), numbered-key round robin, per-key
    cooldowns, strict JSON output, closed-enum syllabus unit tagging, and bounding-box detection.
    Free-tier quotas are per Google *project* / Groq *organization*, not per key, so a 429
@@ -17,7 +18,7 @@ Two-stage free-tier pipeline:
    (0 API calls, count-validated against `--expected-questions`); vision is the fallback.
 5. Stage 2 (Optional Explanations): After Answer Key matching locks in verified keys,
    generate original explanations in batches (`--with-explanations`) via Groq
-   (`GROQ_API_KEY`) or Gemini (`--explainer auto|groq|gemini`), preserving Gemini's
+   (`GROQ_API_KEY_1.._10`) or Gemini (`--explainer auto|groq|gemini`), preserving Gemini's
    free daily Vision quota.
 6. Output `extracted.json` + a self-contained visual `review.html` for fast QA
    before importing into PostgreSQL via `scripts/exam-prep/import-pyq.mjs`.
@@ -150,9 +151,16 @@ class ApiKeyPool:
 
     @staticmethod
     def _read_keys(env_prefix: str) -> list[str]:
+        """The NUMBERED keys only (`GEMINI_API_KEY_1` … `_10`).
+
+        The primary `GEMINI_API_KEY` / `GROQ_API_KEY` belongs to the deployed
+        app: scripts run unattended and would spend the per-minute quota that
+        user-facing requests need. The app applies the same split with
+        `AiKeyScope = "background"` in `src/lib/ai-keys.ts`.
+        """
         values: list[str] = []
-        for suffix in [""] + [f"_{idx}" for idx in range(1, MAX_NUMBERED_KEYS + 1)]:
-            value = os.environ.get(f"{env_prefix}{suffix}", "").strip()
+        for idx in range(1, MAX_NUMBERED_KEYS + 1):
+            value = os.environ.get(f"{env_prefix}_{idx}", "").strip()
             if value and value not in values:
                 values.append(value)
         return values
@@ -237,9 +245,12 @@ def is_quota_error(error: Exception) -> bool:
 
 
 def is_rotation_worthy(error: Exception) -> bool:
-    """Quota errors, timeouts, and 5xx may succeed on another key's project/org.
-    Anything else (400bad request, malformed JSON) fails identically everywhere."""
+    """Quota errors, timeouts, 5xx, empty completions, and malformed JSON may
+    succeed on another key's project/org. Anything else (400 bad request)
+    fails identically everywhere."""
     if is_quota_error(error):
+        return True
+    if isinstance(error, json.JSONDecodeError):
         return True
     if isinstance(error, EmptyCompletionError):
         return True
@@ -248,7 +259,14 @@ def is_rotation_worthy(error: Exception) -> bool:
     ):
         return True
     response = getattr(error, "response", None)
-    return response is not None and (getattr(response, "status_code", 0) or 0) >= 500
+    if response is not None and (getattr(response, "status_code", 0) or 0) >= 500:
+        return True
+    # Groq answers per-organization TPM/token bursts with HTTP 400 (not 429);
+    # another organization key usually has headroom. Gemini 400s stay fatal.
+    if response is not None and getattr(response, "status_code", None) == 400:
+        url = getattr(getattr(response, "request", None), "url", "") or ""
+        return "groq.com" in url
+    return False
 
 
 def call_with_key_rotation(pool: ApiKeyPool, operation: Any) -> dict[str, Any]:
@@ -950,6 +968,21 @@ def merge_window_results(
                 if cur_score > prev_score:
                     questions_by_key[key] = q
 
+    # Drop unnumbered duplicates: a window can emit an item with neither
+    # questionNumber nor externalQuestionId for a question another window
+    # numbered correctly; both would otherwise merge (51 items for a 50Q paper).
+    unnumbered = questions_by_key.get("num:None")
+    if unnumbered is not None:
+        def _norm_stem(value: Any) -> str:
+            return " ".join(str(value or "").split()).strip().lower()
+
+        unnumbered_stem = _norm_stem(unnumbered.get("stem"))
+        if any(
+            key != "num:None" and _norm_stem(q.get("stem")) == unnumbered_stem
+            for key, q in questions_by_key.items()
+        ):
+            del questions_by_key["num:None"]
+
     ordered = sorted(
         questions_by_key.values(),
         key=lambda item: (item.get("questionNumber") or 999999, item.get("externalQuestionId") or ""),
@@ -1024,9 +1057,9 @@ def generate_explanations(
         provider = "groq" if groq_keys else "gemini"
 
     if provider == "groq" and not groq_keys:
-        raise RuntimeError("GROQ_API_KEY is required when --explainer=groq.")
+        raise RuntimeError("GROQ_API_KEY_1.._10 is required when --explainer=groq.")
     if provider == "gemini" and not gemini_keys:
-        raise RuntimeError("GEMINI_API_KEY is required when --explainer=gemini.")
+        raise RuntimeError("GEMINI_API_KEY_1.._10 is required when --explainer=gemini.")
 
     print(f"Stage 2: Generating explanations via {provider} (batch size {batch_size})...")
     by_slug = {q["slug"]: q for q in questions}
@@ -1148,6 +1181,17 @@ def question_completeness(questions: list[dict[str, Any]], expected: int) -> dic
         "missingQuestionNumbers": missing,
         "complete": len(questions) >= expected and not missing,
     }
+
+
+def build_cycle_key(paper_slug: str) -> str:
+    """Unique stable identity for one subject/cycle/shift paper.
+
+    The paper slug already encodes subject + date + shift from the title.
+    The previous subject-year-session-shift key omitted the date, so e.g.
+    22 June Morning and 23 June Morning shared one cycleKey and the importer
+    merged the second paper into the first paper's row.
+    """
+    return paper_slug
 
 
 def default_gemini_rpd_per_key(model: str) -> int:
@@ -1328,7 +1372,11 @@ def main() -> int:
     gemini_keys = ApiKeyPool("GEMINI_API_KEY")
     groq_keys = ApiKeyPool("GROQ_API_KEY")
     if not gemini_keys:
-        print("Error: GEMINI_API_KEY (or GEMINI_API_KEY_1.._10) is not set.", file=sys.stderr)
+        print(
+            "Error: GEMINI_API_KEY_1.._10 is not set. The primary GEMINI_API_KEY "
+            "is reserved for the deployed app and is never used by scripts.",
+            file=sys.stderr,
+        )
         return 1
 
     subject = load_subject_taxonomy(args.subject)
@@ -1508,14 +1556,7 @@ def main() -> int:
 
     # Build canonical SEO slugs
     paper_slug = slugify(args.paper_title, max_len=48)
-    cycle_key = slugify(
-        "-".join(
-            value
-            for value in (args.subject, str(args.year or ""), args.session or "", args.shift or "")
-            if value
-        ),
-        max_len=96,
-    )
+    cycle_key = build_cycle_key(paper_slug)
     for q in questions:
         q_num = q.get("questionNumber") or q.get("externalQuestionId") or "x"
         stem_slug = slugify(q.get("stem", ""), max_len=48)

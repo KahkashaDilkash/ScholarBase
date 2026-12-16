@@ -1,17 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useIsFetching } from "@tanstack/react-query";
 import { Clock, Play, Sparkles, Trophy } from "lucide-react";
+import { CacheBackedList } from "@/components/layout/CacheBackedList";
+import { SearchInput } from "@/components/ui/SearchInput";
 import { Select } from "@/components/ui/Select";
 import { FieldLabel } from "@/components/ui/FieldLabel";
+import { ListFilterBar } from "@/components/ui/filters/ListFilterBar";
+import { useListFilters } from "@/hooks/useListFilters";
+import { useListSearch } from "@/hooks/useListSearch";
+import { listEmptyMessage } from "@/lib/list-search";
+import { serializeFilterValues } from "@/lib/list-filters/parse";
+import type { FilterValues } from "@/lib/list-filters/types";
+import { buildExamSubjectFilterSpec } from "@/lib/exam-prep/filters";
+import { EXAM_LIST_PAGE_SIZE } from "@/lib/exam-prep/pagination";
+import { getExamPaperPage } from "@/app/actions/exam-prep";
 
 interface SubjectOption {
   id: string;
   name: string;
   slug: string;
-  units: Array<{ id: string; unitNumber: number; title: string }>;
+  units: Array<{ id: string; unitNumber: number; title: string; slug: string }>;
 }
 
 interface PublishedPaper {
@@ -25,15 +37,19 @@ interface PublishedPaper {
   totalMarks: number;
   attemptCount: number;
   subject: { name: string; slug: string };
-  _count: { questions: number };
 }
 
+/** One page of papers; matches the default list chunk size in the app. */
 export function MockLauncherClient({
   subjects,
   papers,
+  initialQuery,
+  initialFilterValues,
 }: {
   subjects: SubjectOption[];
   papers: PublishedPaper[];
+  initialQuery?: string;
+  initialFilterValues: FilterValues;
 }) {
   const router = useRouter();
   const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? "");
@@ -41,6 +57,26 @@ export function MockLauncherClient({
   const [questionCount, setQuestionCount] = useState(25);
 
   const activeSubject = subjects.find((s) => s.id === subjectId);
+
+  const { query, setQuery, appliedQuery, isDebouncing, handleSearch, handleClear } =
+    useListSearch("/learn", initialQuery);
+  const filterSpec = useMemo(
+    () => buildExamSubjectFilterSpec(subjects),
+    [subjects],
+  );
+  const { values, appliedValues, toggle, clearAll } = useListFilters(
+    filterSpec,
+    "/learn",
+    initialFilterValues,
+    { singleSelect: true },
+  );
+  const appliedFilterKey = serializeFilterValues(appliedValues);
+  const initialFilterKey = serializeFilterValues(initialFilterValues);
+  const queryKey = useMemo(
+    () => ["examPapers", appliedQuery, appliedFilterKey],
+    [appliedFilterKey, appliedQuery],
+  );
+  const isFetching = useIsFetching({ queryKey, exact: true }) > 0;
 
   const handleLaunchCustom = (e: React.FormEvent) => {
     e.preventDefault();
@@ -139,7 +175,7 @@ export function MockLauncherClient({
 
       {/* Published Previous Year & Full Mock Papers */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-slate-950 dark:text-white">
             Previous Year &amp; Ranked CBT Papers
           </h2>
@@ -148,64 +184,99 @@ export function MockLauncherClient({
           </span>
         </div>
 
-        {papers.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-200 bg-white/80 p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/60">
-            Full previous-year papers are coming soon. In the meantime, launch
-            a custom timed drill above or contribute a PYQ to the Question Bank.
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {papers.map((paper) => (
-              <article
-                key={paper.id}
-                className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-              >
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="rounded-full bg-slate-900 px-2.5 py-0.5 font-semibold text-white dark:bg-slate-100 dark:text-slate-950">
-                      {paper.subject.name}
-                    </span>
-                    {paper.session ? (
-                      <span className="rounded-full border border-slate-200 px-2 py-0.5 text-slate-600 dark:border-slate-700 dark:text-slate-300">
-                        {paper.session}
-                      </span>
-                    ) : null}
-                  </div>
-                  <h3 className="text-base font-bold text-slate-950 dark:text-white">
-                    <Link href={`/learn/papers/${paper.slug}`} className="hover:underline">
-                      {paper.title}
-                    </Link>
-                  </h3>
-                  <div className="flex flex-wrap gap-3 text-xs text-slate-500 dark:text-slate-400">
-                    <span>{paper._count.questions} Questions</span>
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5" /> {paper.durationMinutes} min
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Trophy className="h-3.5 w-3.5" /> {paper.attemptCount} attempts
-                    </span>
-                  </div>
-                </div>
+        <form onSubmit={handleSearch}>
+          <SearchInput
+            value={query}
+            activeQuery={appliedQuery}
+            onChange={(event) => setQuery(event.target.value)}
+            onClear={handleClear}
+            loading={isDebouncing || isFetching}
+            placeholder="Search papers by title, year, session, or subject..."
+            className="mb-3"
+          />
+        </form>
 
-                <div className="mt-4 flex items-center gap-2">
-                  <Link
-                    href={`/learn/mock/${paper.id}`}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-                  >
-                    <Play className="h-3.5 w-3.5" />
-                    Attempt CBT
-                  </Link>
-                  <Link
-                    href={`/learn/papers/${paper.slug}`}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    View Questions
-                  </Link>
+        <ListFilterBar
+          spec={filterSpec}
+          values={values}
+          onToggle={toggle}
+          onClearAll={clearAll}
+          className="mb-3"
+        />
+
+        <CacheBackedList<PublishedPaper>
+          queryKey={queryKey}
+          initialItems={
+            appliedQuery === (initialQuery ?? "") &&
+            appliedFilterKey === initialFilterKey
+              ? papers
+              : undefined
+          }
+          keepPreviousOnKeyChange
+          chunkSize={EXAM_LIST_PAGE_SIZE}
+          fetchPage={(cursor) =>
+            getExamPaperPage({
+              q: appliedQuery,
+              subjectSlug: appliedValues.subject?.[0],
+              limit: EXAM_LIST_PAGE_SIZE,
+              cursor,
+            })
+          }
+          renderItem={(paper) => (
+            <article
+              key={paper.id}
+              className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="rounded-full bg-slate-900 px-2.5 py-0.5 font-semibold text-white dark:bg-slate-100 dark:text-slate-950">
+                    {paper.subject.name}
+                  </span>
+                  {paper.session ? (
+                    <span className="rounded-full border border-slate-200 px-2 py-0.5 text-slate-600 dark:border-slate-700 dark:text-slate-300">
+                      {paper.session}
+                    </span>
+                  ) : null}
                 </div>
-              </article>
-            ))}
-          </div>
-        )}
+                <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                  <Link href={`/learn/papers/${paper.slug}`} className="hover:underline">
+                    {paper.title}
+                  </Link>
+                </h3>
+                <div className="flex flex-wrap gap-3 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5" /> {paper.durationMinutes} min
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Trophy className="h-3.5 w-3.5" /> {paper.attemptCount} attempts
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center gap-2">
+                <Link
+                  href={`/learn/mock/${paper.id}`}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  Attempt CBT
+                </Link>
+                <Link
+                  href={`/learn/papers/${paper.slug}`}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  View Questions
+                </Link>
+              </div>
+            </article>
+          )}
+          className="flex flex-col gap-4"
+          emptyMessage={listEmptyMessage(
+            appliedQuery,
+            "Published previous-year papers are coming soon. In the meantime, launch a custom timed drill above or contribute a PYQ to the Question Bank.",
+            appliedFilterKey.length > 0,
+          )}
+        />
       </section>
     </div>
   );

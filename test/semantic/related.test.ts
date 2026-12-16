@@ -26,6 +26,7 @@ vi.mock("@/lib/db", () => {
       course: delegate("course"),
       journal: delegate("journal"),
       exam: delegate("exam"),
+      examQuestion: delegate("examQuestion"),
       researchSurvey: delegate("researchSurvey"),
       callForPaper: delegate("callForPaper"),
       admission: delegate("admission"),
@@ -196,6 +197,29 @@ describe("related content lookup", () => {
       href: "/journal-finder/j1",
       title: "Rigorous but slow.",
       subtitle: "Journal of Graphs",
+    });
+  });
+
+  it("summarizes exam question stems and flags them as rich titles", async () => {
+    db.queryRaw.mockResolvedValue([{ id: "q2", similarity: "0.8" }]);
+    db.findMany.mockResolvedValue([
+      {
+        id: "q2",
+        slug: "q2-slug",
+        stem: "Match the **LIST-I** with LIST-II\n\n| A | B |\n| --- | --- |\n| 1 | 2 |",
+        topic: "Data Interpretation",
+        author: null,
+        paper: null,
+      },
+    ]);
+
+    const [item] = await getRelatedContent("EXAM_QUESTION", "q1");
+
+    expect(item).toMatchObject({
+      href: "/learn/questions/q2-slug",
+      // Table rows are dropped: a truncated table is unreadable markdown.
+      title: "Match the **LIST-I** with LIST-II",
+      richTitle: true,
     });
   });
 

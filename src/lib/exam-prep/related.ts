@@ -8,9 +8,9 @@
  * instead of silently disappearing. Fallback rows carry `similarity: 0` because
  * they are not vector matches.
  */
-import { plainText } from "@/lib/schema";
 import {
   getRelatedContent,
+  questionSummary,
   type RelatedContentItem,
 } from "@/lib/semantic/related";
 import { loadContentPage } from "@/lib/tri-split/modules/registry";
@@ -63,11 +63,12 @@ export async function getRelatedExamQuestions(
       .map((row) => ({
         id: row.id,
         href: `/learn/questions/${row.slug}`,
-        title: plainText(row.stem, 110) ?? "Practice question",
+        title: questionSummary(row.stem) || "Practice question",
         subtitle: row.topic ?? row.paper?.title ?? undefined,
         avatarUrl: row.author?.avatarUrl ?? null,
         authorName: row.author?.name ?? undefined,
         authorHandle: row.author?.handle ?? undefined,
+        richTitle: true,
         similarity: 0,
       }));
   } catch (error) {

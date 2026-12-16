@@ -2,8 +2,11 @@
 # scripts/exam-prep/deploy-pyq.sh
 #
 # Deploys an extracted UGC-NET PYQ paper (produced by
-# scripts/exam-prep/extract_pyq.py) to the STAGING database through an SSH
-# tunnel. Imports are UNPUBLISHED unless --publish is explicitly passed.
+# scripts/exam-prep/extract_pyq.py) to the selected database (--staging uses
+# cool_staging.env, --production uses cool_prod.env) through an SSH tunnel.
+# Imports are UNPUBLISHED unless --publish is explicitly passed; production
+# publishing additionally requires --confirm-production (parity with
+# import-pyq-env.sh).
 #
 # This script only handles the database import step. The PDF extraction step
 # (scripts/exam-prep/extract_pyq.py) runs locally and produces the
@@ -17,6 +20,11 @@
 #   # Import + publish to the Question Bank
 #   bash scripts/exam-prep/deploy-pyq.sh --staging \
 #     --file data/papers/00/out-22-june-morning/extracted.json --publish
+#
+#   # Production: import + publish (both flags required)
+#   bash scripts/exam-prep/deploy-pyq.sh --production \
+#     --file data/papers/00/2026/out-22-june-morning/extracted.json \
+#     --confirm-production --publish
 #
 #   # Also seed syllabus units before importing
 #   bash scripts/exam-prep/deploy-pyq.sh --staging \
@@ -40,8 +48,13 @@ case "$TARGET" in
     ENV_FILE="cool_staging.env"
     DB_CONTAINER="${STAGING_DB_CONTAINER:-supabase-db-1gzzigqz5jnyp8nsmjxzcauc}"
     ;;
+  --production)
+    ENVIRONMENT="PRODUCTION"
+    ENV_FILE="cool_prod.env"
+    DB_CONTAINER="${PRODUCTION_DB_CONTAINER:-supabase-db-wymwfhtdtx1numd0ulns7fx8}"
+    ;;
   *)
-    echo "Usage: $0 --staging [options]" >&2
+    echo "Usage: $0 --staging|--production [options]" >&2
     exit 2
     ;;
 esac
@@ -65,6 +78,7 @@ GROQ_MODEL=""
 DELAY=""
 SEED_SYLLABUS=0
 PUBLISH=0
+CONFIRM_PRODUCTION=0
 NO_UPLOAD=0
 ALLOW_INCOMPLETE=0
 FORCE=0
@@ -117,6 +131,7 @@ while (($# > 0)); do
       DELAY="$2"; shift 2 ;;
     --seed-syllabus) SEED_SYLLABUS=1; shift ;;
     --publish) PUBLISH=1; shift ;;
+    --confirm-production) CONFIRM_PRODUCTION=1; shift ;;
     --no-upload) NO_UPLOAD=1; shift ;;
     --allow-incomplete) ALLOW_INCOMPLETE=1; shift ;;
     --force) FORCE=1; shift ;;
@@ -147,13 +162,21 @@ if [[ ! -r "$SSH_KEY" ]]; then
 fi
 
 # ---- Load target env (authoritative) ----
+set +u
 set -a
 . "./$ENV_FILE"
 set +a
+set -u
 
 if [[ -z "${DIRECT_URL:-}" ]]; then
   echo "ERROR: DIRECT_URL is missing from $ENV_FILE." >&2
   exit 1
+fi
+
+# Mirror import-pyq-env.sh: production publishing is a deliberate two-flag act.
+if [[ "$ENVIRONMENT" == "PRODUCTION" && "$PUBLISH" -eq 1 && "$CONFIRM_PRODUCTION" -ne 1 ]]; then
+  echo "ERROR: Production publishing requires --confirm-production --publish." >&2
+  exit 2
 fi
 
 # ---- Extract database password from DIRECT_URL ----

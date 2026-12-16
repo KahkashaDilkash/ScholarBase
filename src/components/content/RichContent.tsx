@@ -15,6 +15,7 @@ import {
   type MentionRef,
 } from "@/lib/mentions";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
+import { InlineMarkdown } from "@/components/content/InlineMarkdown";
 
 type RichContentProps = {
   content?: string | null;
@@ -74,19 +75,7 @@ function TableCell({
   header?: boolean;
 }) {
   const Tag = header ? "th" : "td";
-  return (
-    <Tag>
-      {cell ? (
-        <ReactMarkdown
-          remarkPlugins={[remarkMath]}
-          rehypePlugins={[rehypeKatex]}
-          components={{ p: "span" }}
-        >
-          {cell}
-        </ReactMarkdown>
-      ) : null}
-    </Tag>
-  );
+  return <Tag>{cell ? <InlineMarkdown content={cell} /> : null}</Tag>;
 }
 
 function splitMarkdownTables(input: string): MarkdownSegment[] {

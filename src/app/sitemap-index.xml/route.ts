@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 
 import { SITE_URL } from "@/constants/seo";
 import {
+  EXAM_QUESTION_SITEMAP_SHARDS,
   JOURNAL_SITEMAP_SHARDS,
   PAPER_SITEMAP_SHARDS,
+  examQuestionSitemapUrls,
   journalSitemapUrls,
   paperSitemapUrls,
   sitemapIndexXml,
@@ -21,6 +23,7 @@ export async function GET() {
     `${SITE_URL}/sitemap.xml`,
     ...journalSitemapUrls(JOURNAL_SITEMAP_SHARDS),
     ...paperSitemapUrls(PAPER_SITEMAP_SHARDS),
+    ...examQuestionSitemapUrls(EXAM_QUESTION_SITEMAP_SHARDS),
   ]);
 
   return new NextResponse(xml, {

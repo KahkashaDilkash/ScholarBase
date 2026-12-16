@@ -45,19 +45,15 @@ export default async function SubjectSyllabusHubPage({
   const subject = await prisma.examSubject.findUnique({
     where: { slug: subjectSlug },
     include: {
+      // No per-unit/per-paper `_count`: one live COUNT per row on a public
+      // syllabus page is the aggregation AGENTS.md read rules ban.
       units: {
         orderBy: { unitNumber: "asc" },
-        include: {
-          _count: { select: { questions: { where: { isDeleted: false } } } },
-        },
       },
       papers: {
         where: { isPublished: true },
         orderBy: [{ year: "desc" }, { createdAt: "desc" }],
         take: 12,
-        include: {
-          _count: { select: { questions: { where: { isDeleted: false } } } },
-        },
       },
     },
   });
@@ -106,7 +102,6 @@ export default async function SubjectSyllabusHubPage({
                   <span className="font-bold text-emerald-700 dark:text-emerald-400">
                     Unit {unit.unitNumber}
                   </span>
-                  <span>{countLabel(unit._count.questions, "question")}</span>
                 </div>
                 <h3 className="mt-1 text-base font-semibold text-slate-950 dark:text-white">
                   {unit.title}
@@ -153,7 +148,6 @@ export default async function SubjectSyllabusHubPage({
                   {paper.title}
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
-                  {countLabel(paper._count.questions, "question")} ·{" "}
                   {paper.durationMinutes} min ·{" "}
                   {countLabel(paper.attemptCount, "CBT attempt")}
                 </p>

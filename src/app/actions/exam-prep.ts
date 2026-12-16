@@ -4,8 +4,10 @@ import { cache } from "react";
 import { revalidateTag } from "next/cache";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/db";
-import { getActiveUser, isUserAdmin, requireCurrentUser } from "@/lib/auth";
+import { getActiveUser, getCurrentUser, isUserAdmin, requireCurrentUser } from "@/lib/auth";
 import { checkRateLimit, RATE_LIMIT_DEGRADED_ERROR, RATE_LIMIT_ERROR } from "@/lib/rate-limit";
+import { isSearchableQuery } from "@/lib/search-guard";
+import { allowSearchRequest } from "@/lib/search-rate-limit";
 import { resolvePostDeletePermission } from "@/lib/deletion";
 import { hideContentActivity } from "@/lib/activity";
 import { deleteAllNotificationsForContent, notifyFollowersOfActivity } from "@/lib/notifications";
@@ -22,6 +24,7 @@ import {
   loadContentPage,
   revalidateContent,
 } from "@/lib/tri-split/modules/registry";
+import { normalizePageSize } from "@/lib/tri-split/cache";
 import {
   buildQuestionSlug,
   createExamQuestionSchema,
@@ -83,15 +86,11 @@ export const getExamSubjectsWithUnits = cache(async () => {
     prisma.examSubject.findMany({
       where: { isActive: true },
       orderBy: [{ paperKind: "asc" }, { code: "asc" }],
+      // No relational `_count`: the filter chips do not need a live COUNT over
+      // ExamQuestion on every Learning Zone request (AGENTS.md read rules).
       include: {
         units: {
           orderBy: { unitNumber: "asc" },
-        },
-        _count: {
-          select: {
-            questions: { where: { isDeleted: false } },
-            papers: { where: { isPublished: true } },
-          },
         },
       },
     });
@@ -121,14 +120,67 @@ export async function getPublishedExamPapers(filters?: {
     orderBy: [{ year: "desc" }, { createdAt: "desc" }],
     include: {
       subject: { select: { id: true, name: true, slug: true, code: true, paperKind: true } },
-      _count: {
-        select: {
-          questions: { where: { isDeleted: false } },
-        },
-      },
     },
     take: 50,
   });
+}
+
+/**
+ * Paginated, searchable paper list for the CBT Mocks tab.
+ *
+ * The tab used to load one `take: 50` batch and render it all with no search
+ * or subject filter, which silently hid paper 51+ as the bank grew. This uses
+ * the same cursor pattern as every other list (id cursor, 10 rows a page) and
+ * keeps search/filters server-side so the client never downloads hundreds of
+ * rows to filter them locally.
+ */
+export async function getExamPaperPage(params: {
+  q?: string;
+  subjectSlug?: string;
+  limit?: number;
+  cursor?: string;
+}) {
+  const q = isSearchableQuery(params.q) ? params.q!.trim() : undefined;
+  const subjectSlug = params.subjectSlug?.trim() || undefined;
+
+  // Search and structured filters bypass the cached/unfiltered path, so they
+  // share the same per-viewer search budget as the content module lists.
+  if (q || subjectSlug) {
+    const viewer = await getCurrentUser();
+    if (!(await allowSearchRequest("exam-papers", viewer?.id))) {
+      return { items: [], hasMore: false };
+    }
+  }
+
+  const take = normalizePageSize(params.limit);
+  const where: Prisma.ExamPaperWhereInput = {
+    isPublished: true,
+    ...(subjectSlug ? { subject: { slug: subjectSlug } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { title: { contains: q, mode: "insensitive" } },
+            { session: { contains: q, mode: "insensitive" } },
+            { shift: { contains: q, mode: "insensitive" } },
+            { subject: { name: { contains: q, mode: "insensitive" } } },
+            ...(/^\d{4}$/.test(q) ? [{ year: Number(q) }] : []),
+          ],
+        }
+      : {}),
+  };
+
+  const papers = await prisma.examPaper.findMany({
+    where,
+    orderBy: [{ year: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+    take: take + 1,
+    ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+    include: {
+      subject: { select: { id: true, name: true, slug: true, code: true, paperKind: true } },
+    },
+  });
+
+  const hasMore = papers.length > take;
+  return { items: hasMore ? papers.slice(0, take) : papers, hasMore };
 }
 
 export async function getExamQuestions(params: {

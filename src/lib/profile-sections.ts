@@ -101,25 +101,66 @@ const BOOKMARK_FILTER: Partial<Record<Section, string>> = {
   contributionPosts: `AND p."status" = 'APPROVED'`,
 };
 
-/** Nested `include`s beyond `author` / `votes` / `bookmarks`. */
-const EXTRA_INCLUDE: Partial<
-  Record<
-    Section,
-    { key: string; table: string; fk: string; columns: string[] }
-  >
+type ExtraRelation = {
+  key: string;
+  table: string;
+  fk: string;
+  columns: string[];
+};
+
+/**
+ * Nested `include`s beyond `author` / `votes` / `bookmarks`.
+ *
+ * Exported so the drift guard can resolve every table, FK and column against
+ * the live DMMF instead of trusting the static strings.
+ */
+export const EXTRA_INCLUDE: Partial<
+  Record<Section, readonly ExtraRelation[]>
 > = {
-  recommendations: {
-    key: "supervisor",
-    table: "Supervisor",
-    fk: "supervisorId",
-    columns: ["id", "name"],
-  },
-  journalReviews: {
-    key: "journal",
-    table: "Journal",
-    fk: "journalId",
-    columns: ["id", "title"],
-  },
+  recommendations: [
+    {
+      key: "supervisor",
+      table: "Supervisor",
+      fk: "supervisorId",
+      columns: ["id", "name"],
+    },
+  ],
+  journalReviews: [
+    {
+      key: "journal",
+      table: "Journal",
+      fk: "journalId",
+      columns: ["id", "title"],
+    },
+  ],
+  // The exam card renders the same subject/unit/paper/group chips as the
+  // Learning Zone list, so the profile payload must carry those relations too.
+  examQuestions: [
+    {
+      key: "subject",
+      table: "ExamSubject",
+      fk: "subjectId",
+      columns: ["id", "name", "slug", "code"],
+    },
+    {
+      key: "unit",
+      table: "ExamSyllabusUnit",
+      fk: "unitId",
+      columns: ["id", "unitNumber", "title", "slug"],
+    },
+    {
+      key: "paper",
+      table: "ExamPaper",
+      fk: "paperId",
+      columns: ["id", "title", "slug", "year", "session"],
+    },
+    {
+      key: "questionGroup",
+      table: "QuestionGroup",
+      fk: "questionGroupId",
+      columns: ["id", "title", "stimulusText", "imageUrl", "imageAlt"],
+    },
+  ],
 };
 
 /** The author projection, identical for every section. */
@@ -166,16 +207,16 @@ function authorJson(authorIdExpr: Prisma.Sql): Prisma.Sql {
 
 /** The author block plus the optional extra relation, layered onto a row's json. */
 function nestedJson(section: Section, rowAlias: string): Prisma.Sql {
-  const extra = EXTRA_INCLUDE[section];
-  let extraSql = Prisma.empty;
-  if (extra) {
+  const extras = (EXTRA_INCLUDE[section] ?? []).map((extra) => {
     const alias = uncapitalize(extra.table);
-    extraSql = Prisma.sql`, ${Prisma.raw(`'${extra.key}'`)}, (
+    return Prisma.sql`, ${Prisma.raw(`'${extra.key}'`)}, (
         SELECT ${Prisma.raw(jsonColumns(alias, extra.columns))}
         FROM ${Prisma.raw(ident(extra.table))} ${Prisma.raw(alias)}
         WHERE ${Prisma.raw(alias)}.${Prisma.raw(ident("id"))} = ${Prisma.raw(rowAlias)}.${Prisma.raw(ident(extra.fk))}
       )`;
-  }
+  });
+  const extraSql =
+    extras.length > 0 ? Prisma.join(extras, "") : Prisma.empty;
 
   return Prisma.sql`jsonb_build_object(
     'author', ${authorJson(Prisma.raw(`${rowAlias}."authorId"`))}
@@ -477,6 +518,28 @@ type ViewerInclude = {
 
 type SupervisorInclude = { supervisor: { select: { id: true; name: true } } };
 type JournalInclude = { journal: { select: { id: true; title: true } } };
+type ExamQuestionInclude = {
+  subject: { select: { id: true; name: true; slug: true; code: true } };
+  unit?: { select: { id: true; unitNumber: true; title: true; slug: true } };
+  paper?: {
+    select: {
+      id: true;
+      title: true;
+      slug: true;
+      year: true;
+      session: true;
+    };
+  };
+  questionGroup?: {
+    select: {
+      id: true;
+      title: true;
+      stimulusText: true;
+      imageUrl: true;
+      imageAlt: true;
+    };
+  };
+};
 
 export type SectionPayloads = {
   articles: Prisma.ArticleGetPayload<{ include: ViewerInclude }>;
@@ -495,7 +558,9 @@ export type SectionPayloads = {
   }>;
   supervisors: Prisma.SupervisorGetPayload<{ include: ViewerInclude }>;
   exams: Prisma.ExamGetPayload<{ include: ViewerInclude }>;
-  examQuestions: Prisma.ExamQuestionGetPayload<{ include: ViewerInclude }>;
+  examQuestions: Prisma.ExamQuestionGetPayload<{
+    include: ViewerInclude & ExamQuestionInclude;
+  }>;
   contributionPosts: Prisma.ContributionGetPayload<{ include: ViewerInclude }>;
   surveys: Prisma.ResearchSurveyGetPayload<{ include: ViewerInclude }>;
   researchGrants: Prisma.ResearchGrantGetPayload<{ include: ViewerInclude }>;

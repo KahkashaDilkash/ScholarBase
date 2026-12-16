@@ -23,29 +23,22 @@ export type ExamSubjectFilterSource = {
     title: string;
     slug: string;
   }>;
-  _count?: {
-    questions?: number;
-  };
 };
 
 function subjectField(
   subjects: readonly ExamSubjectFilterSource[],
-  withQuestionCounts: boolean,
 ): FilterField {
   return {
     key: "subject",
     label: "Subject",
     column: "subjectId",
-    options: subjects.map((subject) => {
-      const count = subject._count?.questions;
-      return {
-        value: subject.slug,
-        label:
-          withQuestionCounts && count !== undefined
-            ? `${subject.name} (${count})`
-            : subject.name,
-      };
-    }),
+    // Counts are deliberately absent: they used to be a live `_count` over
+    // ExamQuestion on every request. The syllabus hub is where per-unit detail
+    // belongs.
+    options: subjects.map((subject) => ({
+      value: subject.slug,
+      label: subject.name,
+    })),
   };
 }
 
@@ -65,7 +58,7 @@ function unitField(subject?: ExamSubjectFilterSource): FilterField {
 export function buildExamSubjectFilterSpec(
   subjects: readonly ExamSubjectFilterSource[],
 ): FilterSpec {
-  return [subjectField(subjects, false)];
+  return [subjectField(subjects)];
 }
 
 /**
@@ -84,5 +77,5 @@ export function buildExamQuestionFilterSpec(
     ? subjects.find((subject) => subject.slug === activeSubjectSlug)
     : undefined;
 
-  return [subjectField(subjects, true), unitField(activeSubject)];
+  return [subjectField(subjects), unitField(activeSubject)];
 }

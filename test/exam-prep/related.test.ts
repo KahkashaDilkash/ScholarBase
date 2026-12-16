@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const semantic = vi.hoisted(() => ({ getRelatedContent: vi.fn() }));
 const loader = vi.hoisted(() => ({ loadContentPage: vi.fn() }));
 
-vi.mock("@/lib/semantic/related", () => ({
-  getRelatedContent: semantic.getRelatedContent,
-}));
+vi.mock("@/lib/semantic/related", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/semantic/related")>();
+  return { ...actual, getRelatedContent: semantic.getRelatedContent };
+});
 vi.mock("@/lib/tri-split/modules/registry", () => ({
   loadContentPage: loader.loadContentPage,
 }));

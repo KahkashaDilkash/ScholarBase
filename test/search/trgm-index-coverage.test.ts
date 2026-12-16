@@ -117,6 +117,13 @@ const MIGRATION = (
     ),
     "utf8",
   )
+  + readFileSync(
+    join(
+      process.cwd(),
+      "prisma/migrations/20261216233000_exam_paper_search_indexes/migration.sql",
+    ),
+    "utf8",
+  )
 )
   // Results became ExamsAndResults, and then Exam. Normalise the legacy
   // index names so the assertions check the indexes that exist today.
@@ -177,6 +184,20 @@ describe("trigram search index coverage", () => {
           expect(hasIndex(indexName), `${key} -> ${indexName}`).toBe(true);
         }
       }
+    }
+  });
+
+  it("indexes the CBT paper search fields", () => {
+    const paperIndexes = [
+      "ExamPaper_title_trgm_idx",
+      "ExamPaper_session_trgm_idx",
+      "ExamPaper_shift_trgm_idx",
+      "ExamSubject_name_trgm_idx",
+      "ExamPaper_isPublished_year_createdAt_id_idx",
+    ];
+
+    for (const indexName of paperIndexes) {
+      expect(hasIndex(indexName), indexName).toBe(true);
     }
   });
 

@@ -15,7 +15,6 @@ const subjects: ExamSubjectFilterSource[] = [
       { id: "u1", unitNumber: 1, title: "Teaching Aptitude", slug: "teaching" },
       { id: "u2", unitNumber: 2, title: "Research Aptitude", slug: "research" },
     ],
-    _count: { questions: 12 },
   },
   {
     id: "s2",
@@ -24,7 +23,6 @@ const subjects: ExamSubjectFilterSource[] = [
     units: [
       { id: "u3", unitNumber: 1, title: "Accounting", slug: "accounting" },
     ],
-    _count: { questions: 4 },
   },
 ];
 
@@ -33,9 +31,10 @@ describe("Learning Zone filter specs", () => {
     const spec = buildExamQuestionFilterSpec(subjects);
 
     expect(spec.map((field) => field.key)).toEqual(["subject", "unit"]);
+    // No live counts in the labels: they came from a per-request `_count`.
     expect(spec[0].options.map((option) => option.label)).toEqual([
-      "General Paper (12)",
-      "Commerce (4)",
+      "General Paper",
+      "Commerce",
     ]);
     expect(spec[1].options).toEqual([]);
   });

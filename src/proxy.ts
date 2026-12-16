@@ -182,8 +182,17 @@ export const config = {
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
+     * - api/health (the container healthcheck; see below)
      * - Static asset extensions
+     *
+     * `/api/health` is excluded on purpose. Everything that reaches this proxy
+     * awaits `supabase.auth.getUser()`, which is a network call to Supabase
+     * Auth. A health probe that stalls whenever Auth or the database stalls
+     * cannot answer "is the Node process itself alive?" — and that is the
+     * exact question it exists for (a Cloudflare 524 during an origin
+     * saturation incident). The route returns text/plain, so it loses nothing
+     * by not getting a CSP.
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff|woff2)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff|woff2)$).*)",
   ],
 };

@@ -15,6 +15,7 @@ import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 
 import {
+  EXTRA_INCLUDE,
   PROFILE_CONTENT_SECTION_KEYS,
   PROFILE_SECTION_KEYS,
   SECTION_MODULE,
@@ -105,6 +106,30 @@ describe("raw SQL identifiers resolve against the live schema", () => {
     expect(columns, section).toContain("id");
     expect(columns, section).toContain("createdAt");
   });
+
+  it.each(Object.entries(EXTRA_INCLUDE))(
+    "%s: extra relations resolve against the schema",
+    (section, extras) => {
+      const config = ENTITY_CONFIG[SECTION_MODULE[section as keyof typeof SECTION_MODULE]];
+      const parent = model(pascal(config.model));
+
+      for (const extra of extras ?? []) {
+        const relation = parent.fields.find((field) => field.name === extra.key);
+        expect(relation, `${section}.${extra.key}`).toBeDefined();
+        expect(relation?.type, `${section}.${extra.key}`).toBe(extra.table);
+        // Prisma 7's DMMF does not expose relationFromFields; the FK is still
+        // a scalar column on the parent model.
+        expect(scalars(parent.name), `${section}.${extra.fk}`).toContain(
+          extra.fk,
+        );
+
+        const columns = scalars(extra.table);
+        for (const column of extra.columns) {
+          expect(columns, `${section}.${extra.key}.${column}`).toContain(column);
+        }
+      }
+    },
+  );
 
   it.each(PROFILE_SECTION_KEYS)("%s: bookmark parent relation points at the section table", (section) => {
     const config = ENTITY_CONFIG[SECTION_MODULE[section]];
