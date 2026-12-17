@@ -369,6 +369,49 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
     });
   }
 
+  // Recompute materialized counters idempotently so repeated upserts stay exact.
+  const [paperQuestionCount, subjectQuestionCount, subjectPaperCount, unitCounts] =
+    await Promise.all([
+      prisma.examQuestion.count({
+        where: { paperId: paper.id, isDeleted: false },
+      }),
+      prisma.examQuestion.count({
+        where: { subjectId: subject.id, isDeleted: false },
+      }),
+      prisma.examPaper.count({
+        where: { subjectId: subject.id, isPublished: true },
+      }),
+      prisma.examQuestion.groupBy({
+        by: ["unitId"],
+        where: { subjectId: subject.id, isDeleted: false, unitId: { not: null } },
+        _count: { id: true },
+      }),
+    ]);
+
+  const unitCountMap = new Map(
+    unitCounts.map((row) => [row.unitId, row._count.id]),
+  );
+
+  await Promise.all([
+    prisma.examPaper.update({
+      where: { id: paper.id },
+      data: { questionCount: paperQuestionCount },
+    }),
+    prisma.examSubject.update({
+      where: { id: subject.id },
+      data: {
+        questionCount: subjectQuestionCount,
+        paperCount: subjectPaperCount,
+      },
+    }),
+    ...subject.units.map((unit) =>
+      prisma.examSyllabusUnit.update({
+        where: { id: unit.id },
+        data: { questionCount: unitCountMap.get(unit.id) ?? 0 },
+      }),
+    ),
+  ]);
+
   console.log(`Imported ${imported} questions into paper "${paper.title}" (published=${publish}).`);
 }
 

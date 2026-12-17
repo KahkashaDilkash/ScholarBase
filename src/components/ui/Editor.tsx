@@ -464,7 +464,7 @@ const Editor = ({
         className={
           isFixedHeight
             ? "min-h-0 flex-1 overflow-y-auto px-5 py-4 [&_.tiptap]:min-h-30 [&_.tiptap]:focus:outline-none"
-            : "max-h-80 overflow-y-auto px-5 py-4 [&_.tiptap]:min-h-30 [&_.tiptap]:focus:outline-none"
+            : "max-h-128 overflow-y-auto px-5 py-4 [&_.tiptap]:min-h-30 [&_.tiptap]:focus:outline-none"
         }
         onClick={(e) => {
           // Clicking an inline image opens the shared lightbox. The editor

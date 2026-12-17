@@ -42,7 +42,7 @@ import type {
   WorkspaceProjectDTO,
 } from "./workspaceTypes";
 
-type ScreenFilter = "TITLE_ABSTRACT" | "FULL_TEXT" | "CONFLICT" | "INCLUDED" | "EXCLUDED";
+type ScreenFilter = "TITLE_ABSTRACT" | "FULL_TEXT" | "MAYBE" | "CONFLICT" | "INCLUDED" | "EXCLUDED";
 
 function HighlightedAbstract({
   text,
@@ -111,11 +111,9 @@ export function ScreeningTab({
     }>
   >([]);
 
-  // Exclusion reason picker
+  // Exclusion reason picker (starts unset so scholars never log a false default reason)
   const [showExcludePicker, setShowExcludePicker] = useState(false);
-  const [selectedReason, setSelectedReason] = useState<string>(
-    STANDARD_EXCLUSION_REASONS[0],
-  );
+  const [selectedReason, setSelectedReason] = useState<string>("");
   const [customReason, setCustomReason] = useState("");
 
   // Snowball Drawer
@@ -168,12 +166,17 @@ export function ScreeningTab({
         p.stage === "FULL_TEXT" &&
         (p.finalStatus === "PENDING" || p.finalStatus === "MAYBE"),
     ).length;
+    const maybe = project.papers.filter(
+      (p) =>
+        p.finalStatus === "MAYBE" &&
+        (p.stage === "TITLE_ABSTRACT" || p.stage === "FULL_TEXT"),
+    ).length;
     const conflicts = project.papers.filter((p) => p.finalStatus === "CONFLICT").length;
     const included = project.papers.filter(
       (p) => p.stage === "INCLUDED" && p.finalStatus === "INCLUDED",
     ).length;
     const excluded = project.papers.filter((p) => p.finalStatus === "EXCLUDED").length;
-    return { ta, ft, conflicts, included, excluded };
+    return { ta, ft, maybe, conflicts, included, excluded };
   }, [project.papers]);
 
   const queue = useMemo(() => {
@@ -188,6 +191,12 @@ export function ScreeningTab({
         return (
           p.stage === "FULL_TEXT" &&
           (p.finalStatus === "PENDING" || p.finalStatus === "MAYBE")
+        );
+      }
+      if (filter === "MAYBE") {
+        return (
+          p.finalStatus === "MAYBE" &&
+          (p.stage === "TITLE_ABSTRACT" || p.stage === "FULL_TEXT")
         );
       }
       if (filter === "CONFLICT") return p.finalStatus === "CONFLICT";
@@ -205,6 +214,12 @@ export function ScreeningTab({
       q === "Q1" ? 25 : q === "Q2" ? 15 : q === "Q3" ? 5 : 0;
 
     return filtered.toSorted((a, b) => {
+      // Keep unscreened records ahead of deferred "Maybe" records in active queues.
+      if (filter === "TITLE_ABSTRACT" || filter === "FULL_TEXT") {
+        const maybeRankA = a.finalStatus === "MAYBE" ? 1 : 0;
+        const maybeRankB = b.finalStatus === "MAYBE" ? 1 : 0;
+        if (maybeRankA !== maybeRankB) return maybeRankA - maybeRankB;
+      }
       if (sortMode === "ai") {
         const diff = (aiScores[b.id] ?? 0) - (aiScores[a.id] ?? 0);
         if (diff !== 0) return diff;
@@ -268,6 +283,7 @@ export function ScreeningTab({
         }
         setUndoStack((prev) => [...prev.slice(-9), snapshot]);
         setShowExcludePicker(false);
+        setSelectedReason("");
         setCustomReason("");
         setNoteDraft("");
         await onUpdated();
@@ -492,6 +508,7 @@ export function ScreeningTab({
             [
               ["TITLE_ABSTRACT", `1. Title/Abstract (${counts.ta})`],
               ["FULL_TEXT", `2. Full-Text (${counts.ft})`],
+              ["MAYBE", `Maybe (${counts.maybe})`],
               ["CONFLICT", `Conflicts (${counts.conflicts})`],
               ["INCLUDED", `Included (${counts.included})`],
               ["EXCLUDED", `Excluded (${counts.excluded})`],
@@ -711,10 +728,22 @@ export function ScreeningTab({
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white/60 p-10 text-center dark:border-slate-700 dark:bg-slate-900/60">
           <Sparkles className="mx-auto h-8 w-8 text-sky-500" />
           <p className="mt-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
-            No papers in this screening queue.
+            {filter === "CONFLICT"
+              ? "No reviewer disagreements yet."
+              : filter === "MAYBE"
+                ? "No undecided (Maybe) papers."
+                : "No papers in this screening queue."}
           </p>
           <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-            Search OpenAlex, import <code>.ris</code>/<code>.bib</code> files, or switch queues above.
+            {filter === "CONFLICT"
+              ? "Conflicts appear here when 2+ reviewers vote differently (including Include vs Maybe/Exclude) in Blind Dual-Screening. Uncertain papers you flag with M appear in Maybe."
+              : filter === "MAYBE"
+                ? "Papers you mark with Maybe (M) for a second look appear here until you Include or Exclude them."
+                : (
+                  <>
+                    Search OpenAlex, import <code>.ris</code>/<code>.bib</code> files, or switch queues above.
+                  </>
+                )}
           </p>
         </div>
       ) : (
@@ -927,11 +956,26 @@ export function ScreeningTab({
             {/* Exclusion Reason Modal / Inline Card */}
             {showExcludePicker && (
               <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-bold text-rose-800 dark:text-rose-200 sm:text-sm">
-                    Select PRISMA Exclusion Reason
-                  </span>
-                  <button type="button" onClick={() => setShowExcludePicker(false)}>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-bold text-rose-800 dark:text-rose-200 sm:text-sm">
+                      Select PRISMA Exclusion Reason
+                    </span>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      {customReason.trim() || selectedReason
+                        ? `Selected: ${customReason.trim() || selectedReason}`
+                        : "Optional: choose a reason below or leave unselected to log as \"Unspecified reason\"."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowExcludePicker(false);
+                      setSelectedReason("");
+                      setCustomReason("");
+                    }}
+                    aria-label="Close exclusion reason picker"
+                  >
                     <X className="h-4 w-4 text-rose-600" />
                   </button>
                 </div>
@@ -940,11 +984,13 @@ export function ScreeningTab({
                     <button
                       key={reason}
                       type="button"
-                      onClick={() => setSelectedReason(reason)}
+                      onClick={() =>
+                        setSelectedReason((prev) => (prev === reason ? "" : reason))
+                      }
                       className={`rounded-xl border px-3 py-1.5 text-left text-xs font-medium ${
                         selectedReason === reason
                           ? "border-rose-500 bg-rose-600 text-white"
-                          : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                       } sm:text-sm`}
                     >
                       {reason}
@@ -965,11 +1011,11 @@ export function ScreeningTab({
                     onClick={() =>
                       castDecision(
                         "EXCLUDED",
-                        customReason.trim() || selectedReason,
+                        customReason.trim() || selectedReason || "Unspecified reason",
                         currentPaper.finalStatus === "CONFLICT",
                       )
                     }
-                    className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 sm:text-sm"
+                    className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-60 sm:text-sm"
                   >
                     Confirm Exclusion
                   </button>

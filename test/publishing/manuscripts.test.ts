@@ -97,6 +97,7 @@ import {
   declineTransferInvitationAction,
   inviteAuthorToJournalAction,
   publishManuscriptAction,
+  sendProductionReminderAction,
   submitRevisionAction,
   withdrawManuscriptAction,
   type ManuscriptActionResult,
@@ -1590,6 +1591,66 @@ describe("submitRevisionAction", () => {
         type: "manuscript-revision-submitted",
         targetType: "editorialManuscript",
         targetId: REVISABLE.id,
+      }),
+    );
+  });
+});
+
+describe("sendProductionReminderAction", () => {
+  it("refuses users without an editorial seat at the manuscript's venue", async () => {
+    mocks.getActiveUser.mockResolvedValue({
+      frozen: false,
+      user: { id: "u-outsider", email: "outsider@example.com" },
+    });
+    mocks.isUserAdmin.mockResolvedValue(false);
+    mocks.manuscriptFindUnique.mockResolvedValue({
+      id: "ms-1",
+      title: "Accepted Paper",
+      authorId: "u-author",
+      status: "ACCEPTED_JOURNAL",
+      venueId: "v-1",
+      venue: { name: "Journal of Optics" },
+    });
+    mocks.roleFindFirst.mockResolvedValue(null);
+
+    const result = await sendProductionReminderAction(
+      EMPTY,
+      formWith({ manuscriptId: "ms-1" }),
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.message).toMatch(/editor of this venue/i);
+    expect(mocks.notifyUserById).not.toHaveBeenCalled();
+  });
+
+  it("notifies the author when invoked by a venue editor on an accepted manuscript", async () => {
+    mocks.getActiveUser.mockResolvedValue({
+      frozen: false,
+      user: { id: "u-eic", email: "eic@example.com" },
+    });
+    mocks.isUserAdmin.mockResolvedValue(false);
+    mocks.manuscriptFindUnique.mockResolvedValue({
+      id: "ms-1",
+      title: "Accepted Paper",
+      authorId: "u-author",
+      status: "ACCEPTED_JOURNAL",
+      venueId: "v-1",
+      venue: { name: "Journal of Optics" },
+    });
+    mocks.roleFindFirst.mockResolvedValue({ roleTitle: "EDITOR_IN_CHIEF" });
+
+    const result = await sendProductionReminderAction(
+      EMPTY,
+      formWith({ manuscriptId: "ms-1" }),
+    );
+
+    expect(result.success).toBe(true);
+    expect(mocks.notifyUserById).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipientId: "u-author",
+        type: "manuscript-status-update",
+        targetType: "manuscript",
+        targetId: "ms-1",
       }),
     );
   });

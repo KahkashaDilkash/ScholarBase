@@ -159,6 +159,24 @@ export function computePrisma2020Counts(params: {
   };
 }
 
+export type ExclusionReasonCount = { reason: string; count: number };
+
+/**
+ * Collapses long exclusion-reason lists so every excluded record is accounted
+ * for inside bounded PRISMA 2020 diagram boxes (`sum(counts) === total`).
+ */
+export function summarizeExclusionReasons(
+  reasons: ExclusionReasonCount[],
+  maxLines = 5,
+): ExclusionReasonCount[] {
+  if (reasons.length <= maxLines) return reasons;
+  const visible = reasons.slice(0, Math.max(1, maxLines - 1));
+  const remaining = reasons
+    .slice(Math.max(1, maxLines - 1))
+    .reduce((sum, item) => sum + item.count, 0);
+  return [...visible, { reason: "Other reasons", count: remaining }];
+}
+
 export function buildPrismaMethodsParagraph(params: {
   projectTitle: string;
   counts: Prisma2020Counts;

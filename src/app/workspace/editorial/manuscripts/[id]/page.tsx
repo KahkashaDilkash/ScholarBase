@@ -45,6 +45,7 @@ import { EditorialRecusalForm } from "@/components/workspace/EditorialRecusalFor
 import { DecisionPanel } from "@/components/workspace/DecisionPanel";
 import { EditorialNotesPanel } from "@/components/workspace/EditorialNotesPanel";
 import { CameraReadyUploadPanel } from "@/components/workspace/CameraReadyUploadPanel";
+import { TimelineNote } from "@/components/workspace/TimelineNote";
 import { DoiPanel } from "@/components/workspace/DoiPanel";
 import { PublicationNoticeForm } from "@/components/workspace/PublicationNoticeForm";
 
@@ -627,6 +628,8 @@ export default async function EditorialManuscriptPage({
                       {formatFileSize(file.sizeBytes)
                         ? ` · ${formatFileSize(file.sizeBytes)}`
                         : ""}
+                      {" · "}
+                      <LocalDate date={file.createdAt} />
                     </p>
                   </div>
                   <a
@@ -847,11 +850,7 @@ export default async function EditorialManuscriptPage({
                       <LocalDate date={event.createdAt} />
                       {event.actor?.name ? ` · ${event.actor.name}` : " · Peer review"}
                     </p>
-                    {event.note ? (
-                      <p className="mt-1 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">
-                        {event.note}
-                      </p>
-                    ) : null}
+                    {event.note ? <TimelineNote note={event.note} /> : null}
                   </div>
                 </li>
               ))}

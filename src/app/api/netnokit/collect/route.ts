@@ -20,6 +20,7 @@ const bodySchema = z.object({
   maxComments: z.number().int().min(1).max(10000).default(1000),
   includeReplies: z.boolean().default(false),
   anonymize: z.boolean().default(true),
+  order: z.enum(["relevance", "time"]).default("relevance"),
   studySalt: z.string().trim().min(8).max(64).default(() => crypto.randomUUID()),
 });
 
@@ -79,6 +80,7 @@ export async function POST(request: Request) {
         includeReplies: input.includeReplies,
         anonymize: input.anonymize,
         studySalt: input.studySalt,
+        order: input.order,
       });
       providerLabel = input.provider === "youtube-byok" ? "YouTube (BYOK)" : "YouTube (ScholarBase key)";
     } else {
@@ -107,6 +109,7 @@ export async function POST(request: Request) {
         maxComments: input.maxComments,
         includeReplies: input.includeReplies,
         anonymize: input.anonymize,
+        ...(parsedUrl.platform === "youtube" ? { order: input.order } : {}),
       },
       totalComments: comments.length,
       truncated: comments.length >= input.maxComments,

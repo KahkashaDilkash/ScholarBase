@@ -185,32 +185,44 @@ describe("test manifest: nothing new ships untested", () => {
 
 describe("entity registry contracts", () => {
   const MODULES = Object.keys(ENTITY_CONFIG) as ModuleKey[]
+  const COMMENT_CAPABLE_MODULES = MODULES.filter(
+    (key) => ENTITY_CONFIG[key].commentModel !== null,
+  )
 
-  it("registers all 17 comment-capable modules", () => {
-    expect(MODULES).toHaveLength(17)
+  it("registers all 18 voting modules (17 comment-capable + 1 answer-vote module)", () => {
+    expect(MODULES).toHaveLength(18)
+    expect(COMMENT_CAPABLE_MODULES).toHaveLength(17)
   })
 
-  it("every voting module is also comment-capable, in both directions", () => {
+  it("every comment-capable module stays in lockstep with COMMENT_TYPE_TO_MODULE", () => {
     // COMMENT_TYPE_TO_MODULE is keyed by the client-facing comment type string and
-    // must stay in lockstep with ENTITY_CONFIG, or a module can be voted on but
-    // never commented (or vice versa).
+    // must stay in lockstep with comment-capable entries in ENTITY_CONFIG.
     const commentModules = new Set(Object.values(COMMENT_TYPE_TO_MODULE))
-    expect([...commentModules].sort()).toEqual([...MODULES].sort())
+    expect([...commentModules].sort()).toEqual([...COMMENT_CAPABLE_MODULES].sort())
   })
 
-  it("every module declares the five delegates the transaction helpers expect", () => {
+  it("every module declares the delegates required for its enabled interactions", () => {
     for (const key of MODULES) {
       const config = ENTITY_CONFIG[key]
       expect(config, key).toMatchObject({
         model: expect.any(String),
         voteModel: expect.any(String),
-        bookmarkModel: expect.any(String),
-        commentModel: expect.any(String),
-        commentVoteModel: expect.any(String),
         titleField: expect.any(String),
         parentFk: expect.any(String),
         commentFk: expect.any(String),
       })
+      if (config.commentModel !== null) {
+        expect(config, key).toMatchObject({
+          bookmarkModel: expect.any(String),
+          commentModel: expect.any(String),
+          commentVoteModel: expect.any(String),
+        })
+      } else {
+        expect(key).toBe("EXAM_QUESTION_ANSWER")
+        expect(config.bookmarkModel).toBeNull()
+        expect(config.commentModel).toBeNull()
+        expect(config.commentVoteModel).toBeNull()
+      }
     }
   })
 })

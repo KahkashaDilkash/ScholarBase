@@ -22,9 +22,11 @@ import type { CourseWithAuthor, ResearchGrantWithAuthor, SocialPostWithAuthor } 
 export function TrendingList({
   items,
   currentUserId,
+  returnTo,
 }: {
   items: TrendingItem[];
   currentUserId?: string;
+  returnTo?: string | null;
 }) {
   return (
     <div className="flex flex-col gap-6">
@@ -146,6 +148,7 @@ export function TrendingList({
                   key={item.id}
                   question={item as unknown as ExamQuestionCardData}
                   currentUserId={currentUserId}
+                  returnTo={returnTo}
                 />
               );
             case "course":

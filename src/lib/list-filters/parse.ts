@@ -47,6 +47,38 @@ export function sanitizeFieldSelection(
     .filter((value) => present.has(value));
 }
 
+/**
+ * Toggles an option within one filter field and returns the updated values map,
+ * ordered and sanitized against the spec.
+ */
+export function toggleFilterValue(
+  spec: FilterSpec,
+  previous: FilterValues,
+  key: string,
+  option: string,
+  singleSelect = false,
+): FilterValues {
+  const field = spec.find((entry) => entry.key === key);
+  if (!field) return previous;
+
+  const current = previous[key] ?? [];
+  const selected = singleSelect
+    ? current.includes(option)
+      ? []
+      : [option]
+    : current.includes(option)
+      ? current.filter((value) => value !== option)
+      : [...current, option];
+  // Spec order keeps URLs and payloads canonical; sanitizing drops options
+  // disabled by the new selection (e.g. "Formerly indexed" clears quartiles).
+  const ordered = sanitizeFieldSelection(field, selected);
+
+  const next = { ...previous };
+  if (ordered.length > 0) next[key] = ordered;
+  else delete next[key];
+  return next;
+}
+
 function normalizeValues(
   spec: FilterSpec,
   candidates: Record<string, readonly string[]>,

@@ -205,20 +205,16 @@ export default async function ResearchGrantDetailPage({
           {grant.amount}
         </p>
       )}
-      {(grant.deadline || grant.deadlineLabel) && (
-        <p className="mb-1 text-sm text-slate-600 dark:text-slate-300">
-          <span className="font-semibold text-slate-800 dark:text-slate-100">
-            Last date:
-          </span>{" "}
-          {grant.deadlineLabel || formatDate(grant.deadline)}
-        </p>
-      )}
-      {grant.eligibility && (
+      {(grant.isRolling || grant.deadline || grant.deadlineLabel) && (
         <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
           <span className="font-semibold text-slate-800 dark:text-slate-100">
-            Eligibility:
+            {grant.isRolling ? "Application timing:" : "Last date:"}
           </span>{" "}
-          {grant.eligibility}
+          {grant.isRolling
+            ? "Accepted on a rolling basis"
+            : grant.deadline
+              ? formatDate(grant.deadline)
+              : grant.deadlineLabel}
         </p>
       )}
       <RichContent content={grant.description} />

@@ -19,6 +19,7 @@ export type VoteTargetType =
     | "course"
     | "exam"
     | "examQuestion"
+    | "examQuestionAnswer"
     | "contribution"
     | "publication"
     | "survey";

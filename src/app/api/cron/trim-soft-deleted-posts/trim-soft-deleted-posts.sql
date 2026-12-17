@@ -17,7 +17,7 @@ DECLARE
   content_tables text[] := ARRAY[
     'Article', 'SocialPost', 'HelpPost', 'Contribution',
     'Publication', 'ResearchTool', 'ResearchGrant', 'Course',
-    'Journal', 'Exam', 'ExamQuestion', 'ResearchSurvey', 'CallForPaper',
+    'Journal', 'Exam', 'ExamQuestion', 'ExamQuestionAnswer', 'ResearchSurvey', 'CallForPaper',
     'Admission', 'AcademicPosition', 'Recommendation', 'Supervisor'
   ];
 

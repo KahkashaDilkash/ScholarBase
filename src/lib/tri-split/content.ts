@@ -254,7 +254,7 @@ export function createContentList(
     overlay: {
       row: tableName(config.model),
       vote: tableName(config.voteModel),
-      bookmark: tableName(config.bookmarkModel),
+      bookmark: config.bookmarkModel ? tableName(config.bookmarkModel) : null,
       rowFk: config.parentFk,
       counterKeys,
       stateKeys: MODERATION_STATE_KEYS,

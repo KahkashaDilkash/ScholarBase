@@ -3,6 +3,7 @@ import {
   buildPrismaMethodsParagraph,
   calculateCohensKappa,
   computePrisma2020Counts,
+  summarizeExclusionReasons,
 } from "@/lib/synth/prisma";
 
 describe("calculateCohensKappa", () => {
@@ -144,5 +145,34 @@ describe("computePrisma2020Counts", () => {
       "Following full-text assessment, n = 0 reports were excluded, leaving n = 2 studies included in the final synthesis.",
     );
     expect(methods).not.toContain("No empirical data / conceptual only");
+  });
+
+  it("accounts for unspecified reasons and rolls up extra reasons so diagram totals match n", () => {
+    const counts = computePrisma2020Counts({
+      recordsIdentified: 10,
+      duplicatesRemoved: 0,
+      papers: [
+        { id: "1", stage: "TITLE_ABSTRACT", finalStatus: "EXCLUDED", exclusionReason: "Not in target journal quality tier", fullTextSource: "NONE" },
+        { id: "2", stage: "TITLE_ABSTRACT", finalStatus: "EXCLUDED", exclusionReason: "Not in target journal quality tier", fullTextSource: "NONE" },
+        { id: "3", stage: "TITLE_ABSTRACT", finalStatus: "EXCLUDED", exclusionReason: "Wrong methodology or study design", fullTextSource: "NONE" },
+        { id: "4", stage: "TITLE_ABSTRACT", finalStatus: "EXCLUDED", exclusionReason: null, fullTextSource: "NONE" },
+        { id: "5", stage: "TITLE_ABSTRACT", finalStatus: "EXCLUDED", exclusionReason: "Duplicate record", fullTextSource: "NONE" },
+        { id: "6", stage: "TITLE_ABSTRACT", finalStatus: "EXCLUDED", exclusionReason: "Non-English full text", fullTextSource: "NONE" },
+        { id: "7", stage: "TITLE_ABSTRACT", finalStatus: "EXCLUDED", exclusionReason: "Out of date", fullTextSource: "NONE" },
+      ],
+      decisions: [],
+    });
+
+    expect(counts.excludedTitleAbstract).toBe(7);
+    expect(counts.titleAbstractExclusionReasons).toContainEqual({
+      reason: "Unspecified reason",
+      count: 1,
+    });
+
+    const summarized5 = summarizeExclusionReasons(counts.titleAbstractExclusionReasons, 5);
+    expect(summarized5).toHaveLength(5);
+    expect(summarized5.reduce((s, r) => s + r.count, 0)).toBe(7);
+    expect(summarized5[4].reason).toBe("Other reasons");
+    expect(summarized5[4].count).toBe(2);
   });
 });

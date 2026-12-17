@@ -9,15 +9,19 @@ import { buildNoindexMetadata } from "@/lib/seo";
 import { normalizeQuestionOptions } from "@/lib/exam-prep/validation";
 import CreateOrEditPageShell from "@/components/layout/CreateOrEditPageShell";
 import { QuestionComposer } from "@/components/exam-prep/QuestionComposer";
+import { sanitizeLearnReturnTo, withReturnTo } from "@/lib/exam-prep/navigation";
 
 export const metadata: Metadata = buildNoindexMetadata("Edit Practice Question");
 
 export default async function EditExamQuestionPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ returnTo?: string }>;
 }) {
-  const { slug } = await params;
+  const [{ slug }, { returnTo: rawReturnTo }] = await Promise.all([params, searchParams]);
+  const returnTo = sanitizeLearnReturnTo(rawReturnTo);
   const user = await getCurrentUser();
   if (!user) {
     redirect(`/login?next=${encodeURIComponent(`/learn/questions/${slug}/edit`)}`);
@@ -41,7 +45,7 @@ export default async function EditExamQuestionPage({
     <CreateOrEditPageShell
       title="Edit"
       description="Fix the stem, options, answer key, unit tag, or explanation. The question URL and discussion stay intact."
-      backHref={`/learn/questions/${question.slug}`}
+      backHref={withReturnTo(`/learn/questions/${question.slug}`, returnTo)}
       backLabel="Back to Question"
     >
       {subjects.length === 0 ? (
@@ -62,6 +66,7 @@ export default async function EditExamQuestionPage({
             stem: question.stem,
             options,
             correctOptionIds: question.correctOptionIds,
+            answerStatus: question.answerStatus,
             explanation: question.explanation,
           }}
         />

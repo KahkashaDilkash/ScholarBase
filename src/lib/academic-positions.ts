@@ -12,6 +12,7 @@ export const POSITION_TYPES = [
 
 export const EMPLOYMENT_TYPES = [
   { value: "PERMANENT", label: "Permanent" },
+  { value: "TENURE_TRACK", label: "Tenure-Track" },
   { value: "CONTRACTUAL", label: "Contractual" },
   { value: "ADHOC", label: "Adhoc" },
   { value: "VISITING", label: "Visiting" },
@@ -31,6 +32,7 @@ const POSITION_TYPE_LABELS: Record<PositionType, string> = {
 
 const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
   PERMANENT: "Permanent",
+  TENURE_TRACK: "Tenure-Track",
   CONTRACTUAL: "Contractual",
   ADHOC: "Adhoc",
   VISITING: "Visiting",

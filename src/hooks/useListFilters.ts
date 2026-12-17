@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   buildFilterHref,
   countActiveFilters,
-  sanitizeFieldSelection,
   serializeFilterValues,
+  toggleFilterValue,
 } from "@/lib/list-filters/parse";
 import {
   DEFAULT_SORT,
@@ -75,27 +75,15 @@ export function useListFilters(
 
   const toggle = useCallback(
     (key: string, option: string) => {
-      setValues((previous) => {
-        const field = resolveSpec(previous).find((entry) => entry.key === key);
-        if (!field) return previous;
-
-        const current = previous[key] ?? [];
-        const selected = singleSelect
-          ? current.includes(option)
-            ? []
-            : [option]
-          : current.includes(option)
-            ? current.filter((value) => value !== option)
-            : [...current, option];
-        // Spec order keeps the URL canonical; sanitizing drops options the new
-        // selection disables (picking "Formerly indexed" clears quartiles).
-        const ordered = sanitizeFieldSelection(field, selected);
-
-        const next = { ...previous };
-        if (ordered.length > 0) next[key] = ordered;
-        else delete next[key];
-        return next;
-      });
+      setValues((previous) =>
+        toggleFilterValue(
+          resolveSpec(previous),
+          previous,
+          key,
+          option,
+          singleSelect,
+        ),
+      );
     },
     [resolveSpec, singleSelect],
   );

@@ -289,8 +289,8 @@ export const CONTENT_LIST_CONFIGS = {
       applyLink: true,
       infoLink: true,
       deadline: true,
+      isRolling: true,
       deadlineLabel: true,
-      eligibility: true,
       createdAt: true,
       updatedAt: true,
       editedAt: true,
@@ -471,6 +471,7 @@ export const CONTENT_LIST_CONFIGS = {
       explanation: true,
       attemptCount: true,
       correctCount: true,
+      totalAnswers: true,
       createdAt: true,
       updatedAt: true,
       editedAt: true,
@@ -488,6 +489,13 @@ export const CONTENT_LIST_CONFIGS = {
       ...(typeof args.paperSlug === "string" && args.paperSlug
         ? { paper: { slug: args.paperSlug } }
         : {}),
+      ...(args.status === "answered"
+        ? { answerStatus: { not: "UNANSWERED" } }
+        : args.status === "unanswered"
+          ? { answerStatus: "UNANSWERED" }
+          : args.status === "no-answers"
+            ? { totalAnswers: 0 }
+            : {}),
     }),
     dateKeys: DATES,
   },
@@ -785,6 +793,7 @@ export async function loadContentPage(
     subjectSlug?: string;
     unitSlug?: string;
     paperSlug?: string;
+    status?: string;
   } = {},
 ): Promise<Record<string, unknown>[]> {
   const entry = CONTENT_LISTS[key] as Loader | Loader[];

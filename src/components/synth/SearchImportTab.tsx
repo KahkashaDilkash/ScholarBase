@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   CheckSquare,
   Database,
@@ -39,11 +39,13 @@ import type { WorkspaceSearchLogDTO } from "./workspaceTypes";
 
 interface SearchDraft extends Record<string, unknown> {
   blocks: ConceptBlock[];
+  termDrafts: Record<string, string>;
   rawQuery: string;
   journalFilters: FilterValues;
   yearFrom: string;
   yearTo: string;
   openAccessOnly: boolean;
+  activeDbView: SearchDatabaseTarget;
 }
 
 export function SearchImportTab({
@@ -80,21 +82,31 @@ export function SearchImportTab({
   const draftKey = `scholarsynth_search_draft_${projectId}`;
   const [draft, updateDraft] = useFormDraft<SearchDraft>(draftKey, {
     blocks: defaultBlocks,
+    termDrafts: {},
     rawQuery: "",
     journalFilters: {},
     yearFrom: "2018",
     yearTo: "2026",
     openAccessOnly: false,
+    activeDbView: "OPENALEX",
   });
-  const { blocks, rawQuery, journalFilters, yearFrom, yearTo, openAccessOnly } = draft;
-  const [termDrafts, setTermDrafts] = useState<Record<string, string>>({});
+  const {
+    blocks,
+    termDrafts,
+    rawQuery,
+    journalFilters,
+    yearFrom,
+    yearTo,
+    openAccessOnly,
+    activeDbView,
+  } = draft;
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [searching, setSearching] = useState(false);
   const [importing, setImporting] = useState(false);
   const [results, setResults] = useState<PaperCandidate[]>([]);
   const [totalHits, setTotalHits] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [activeDbView, setActiveDbView] = useState<SearchDatabaseTarget>("OPENALEX");
 
   const existingOpenAlexIds = useMemo(
     () => new Set(existingWorkKeys.openAlexIds),
@@ -122,12 +134,15 @@ export function SearchImportTab({
   const addTerm = (blockId: string) => {
     const val = (termDrafts[blockId] ?? "").trim();
     if (!val) return;
-    updateDraft("blocks", blocks.map((b) =>
+    updateDraft(
+      "blocks",
+      blocks.map((b) =>
         b.id === blockId && !b.terms.includes(val)
           ? { ...b, terms: [...b.terms, val] }
           : b,
-      ));
-    setTermDrafts((prev) => ({ ...prev, [blockId]: "" }));
+      ),
+    );
+    updateDraft("termDrafts", { ...termDrafts, [blockId]: "" });
   };
 
   const hasActiveJournalFilter = useMemo(
@@ -345,7 +360,7 @@ export function SearchImportTab({
                 <button
                   key={db}
                   type="button"
-                  onClick={() => setActiveDbView(db)}
+                  onClick={() => updateDraft("activeDbView", db)}
                   className={`rounded-lg px-2 py-1 text-xs font-semibold ${
                     activeDbView === db
                       ? "bg-slate-900 text-white dark:bg-sky-600"
@@ -398,7 +413,7 @@ export function SearchImportTab({
                   type="text"
                   value={termDrafts[block.id] ?? ""}
                   onChange={(e) =>
-                    setTermDrafts((prev) => ({ ...prev, [block.id]: e.target.value }))
+                    updateDraft("termDrafts", { ...termDrafts, [block.id]: e.target.value })
                   }
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !isComposing(e)) {
@@ -626,14 +641,23 @@ export function SearchImportTab({
 
       {/* Multi-Database RIS / BIB / CSV Import */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <label className="flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed border-slate-300 bg-white/75 px-4 py-6 text-center transition hover:border-sky-500 dark:border-slate-700 dark:bg-slate-900/75">
-          <input
-            type="file"
-            accept=".ris,.bib,.csv,.txt"
-            multiple
-            className="sr-only"
-            onChange={(e) => handleFileImport(e.target.files)}
-          />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".ris,.bib,.csv,.txt"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            void handleFileImport(e.target.files);
+            e.currentTarget.value = "";
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={importing}
+          className="flex w-full cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed border-slate-300 bg-white/75 px-4 py-6 text-center transition hover:border-sky-500 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900/75"
+        >
           <UploadCloud className="h-7 w-7 text-sky-600" />
           <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">
             Import Scopus / WoS / PubMed Exports (.ris, .bib, .csv)
@@ -641,7 +665,7 @@ export function SearchImportTab({
           <p className="mt-1 text-xs text-slate-500 sm:text-sm">
             Auto-deduplicates against papers already in this review and logs PRISMA duplicate counts.
           </p>
-        </label>
+        </button>
 
         {/* PRISMA-S Audit Log */}
         <div className="rounded-3xl border border-slate-200/80 bg-white/90 p-4 dark:border-slate-800 dark:bg-slate-900/85">

@@ -55,7 +55,7 @@ function seedScenario(commentType: CommentEntityType, scenario: Scenario, startA
     isFrozen: false,
   })
 
-  fakeDb.seed(config.commentModel, {
+  fakeDb.seed(config.commentModel!, {
     id: COMMENT_ID,
     [config.commentFk]: PARENT_ENTITY_ID,
     content: "A helpful comment",
@@ -65,7 +65,7 @@ function seedScenario(commentType: CommentEntityType, scenario: Scenario, startA
   })
 
   if (scenario.existing) {
-    fakeDb.seed(config.commentVoteModel, {
+    fakeDb.seed(config.commentVoteModel!, {
       id: "v-pre",
       commentId: COMMENT_ID,
       userId: VOTER,
@@ -97,7 +97,7 @@ describe("RULE 3: Comment voting matrix across all 17 entity types", () => {
           const expectedTotal = START + scenario.delta
           expect(result.totalVotes).toBe(expectedTotal)
 
-          const comments = fakeDb.rows(config.commentModel)
+          const comments = fakeDb.rows(config.commentModel!)
           expect(comments[0].totalVotes).toBe(expectedTotal)
 
           const users = fakeDb.rows("user")
@@ -106,7 +106,7 @@ describe("RULE 3: Comment voting matrix across all 17 entity types", () => {
           expect(author.reputation).toBe(START + scenario.delta)
           expect(voter.reputation).toBe(START)
 
-          const votes = fakeDb.rows(config.commentVoteModel)
+          const votes = fakeDb.rows(config.commentVoteModel!)
           if (scenario.existing === scenario.next) {
             expect(result.userVote).toBeNull()
             expect(votes).toHaveLength(0)
@@ -126,7 +126,7 @@ describe("RULE 3: Comment voting matrix across all 17 entity types", () => {
 
       it("blocks voting when the comment is frozen", async () => {
         seedScenario(commentType, MATRIX[0])
-        const comment = fakeDb.rows(config.commentModel)[0]
+        const comment = fakeDb.rows(config.commentModel!)[0]
         comment.isFrozen = true
 
         await expect(
@@ -163,7 +163,7 @@ describe("RULE 3: Comment voting matrix across all 17 entity types", () => {
           handleCommentVoteTransaction(COMMENT_ID, AUTHOR, VoteType.UPVOTE, commentType),
         ).rejects.toThrow(/own comment/)
 
-        const comments = fakeDb.rows(config.commentModel)
+        const comments = fakeDb.rows(config.commentModel!)
         expect(comments[0].totalVotes).toBe(10)
         const users = fakeDb.rows("user")
         expect(users.find((u) => u.id === AUTHOR)!.reputation).toBe(10)

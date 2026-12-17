@@ -5,6 +5,7 @@ import {
   gradeSingleResponse,
   isQuestionIndexable,
   normalizeQuestionOptions,
+  validateQuestionOptionsAndKey,
 } from "@/lib/exam-prep/validation";
 import {
   getSubjectDefBySlug,
@@ -33,7 +34,7 @@ describe("exam-prep SEO gating & helpers", () => {
     { id: "2", label: "2", text: "One-sample t-test" },
   ];
 
-  it("blocks thin or unverified questions from indexing", () => {
+  it("blocks thin, untagged, or unanswered questions from indexing", () => {
     expect(
       isQuestionIndexable({
         stem: "Which test is non-parametric for two independent samples?",
@@ -56,6 +57,43 @@ describe("exam-prep SEO gating & helpers", () => {
         unitId: null,
       }),
     ).toBe(false);
+
+    expect(
+      isQuestionIndexable({
+        stem: "What is the interpretation of Kruskal-Wallis H statistic?",
+        options: validOptions,
+        correctOptionIds: [],
+        answerStatus: "UNANSWERED",
+        explanation:
+          "Detailed commentary explaining the test and why this sample needs peer review.",
+        unitId: "unit-5",
+      }),
+    ).toBe(false);
+  });
+
+  it("validates UNANSWERED questions with zero or multiple options while rejecting partial MCQs", () => {
+    expect(validateQuestionOptionsAndKey([], [], "UNANSWERED")).toEqual({
+      ok: true,
+      options: [],
+      correctOptionIds: [],
+    });
+    expect(
+      validateQuestionOptionsAndKey(validOptions, ["1"], "UNANSWERED"),
+    ).toEqual({
+      ok: true,
+      options: validOptions.map((o) => ({
+        ...o,
+        imageUrl: null,
+        externalOptionId: null,
+      })),
+      correctOptionIds: [],
+    });
+    expect(
+      validateQuestionOptionsAndKey([validOptions[0]], [], "UNANSWERED").ok,
+    ).toBe(false);
+    expect(validateQuestionOptionsAndKey(validOptions, [], "SINGLE").ok).toBe(
+      false,
+    );
   });
 
   it("allows complete, explained, unit-tagged questions (including dropped)", () => {
@@ -120,7 +158,10 @@ describe("exam-prep SEO gating & helpers", () => {
       answerCount: 3,
       authorName: "Dr. Rao",
       suggestedAnswers: [
-        { text: "Also remember DOL = % change in EBIT / % change in Sales.", upvoteCount: 5 },
+        {
+          text: "Also remember DOL = % change in EBIT / % change in Sales.",
+          upvoteCount: 5,
+        },
       ],
     });
     expect(node["@type"]).toBe("QAPage");
@@ -161,6 +202,15 @@ describe("exam-prep CBT grading", () => {
     const res = gradeSingleResponse(
       { id: "q2", correctOptionIds: ["1", "3"], answerStatus: "MULTIPLE", marks: 2, negativeMarks: 0 },
       ["1", "2"],
+    );
+    expect(res.isCorrect).toBe(false);
+    expect(res.awardedMarks).toBe(0);
+  });
+
+  it("never penalizes UNANSWERED questions if encountered", () => {
+    const res = gradeSingleResponse(
+      { id: "q5", correctOptionIds: [], answerStatus: "UNANSWERED", marks: 2, negativeMarks: 0.5 },
+      ["1"],
     );
     expect(res.isCorrect).toBe(false);
     expect(res.awardedMarks).toBe(0);

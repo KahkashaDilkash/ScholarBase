@@ -565,7 +565,7 @@ export async function submitScreeningDecisionAction(
     let nextStatus: ScreeningStatus = decision;
     let nextReason: string | null =
       decision === "EXCLUDED"
-        ? reasonTag || paper.exclusionReason || "Unspecified reason"
+        ? reasonTag?.trim() || "Unspecified reason"
         : null;
 
     const multiReviewerMode =

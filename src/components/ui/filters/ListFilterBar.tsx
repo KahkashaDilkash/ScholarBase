@@ -50,13 +50,13 @@ export function ListFilterBar({
     <div
       role="group"
       aria-label="Filters"
-      className={`flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center ${className}`.trim()}
+      className={`flex flex-col gap-2 sm:flex-row sm:flex-nowrap sm:items-center ${className}`.trim()}
     >
       {(fields.length > 0 || activeCount > 0) && (
         // One line at every size: the chip strip scrolls horizontally when it
         // runs out of room, while the icon and Clear all stay pinned so the
         // clear action never wraps onto a second row.
-        <div className="flex min-w-0 items-center gap-2 max-sm:-mx-4 max-sm:px-4">
+        <div className="flex min-w-0 items-center gap-2 max-sm:-mx-4 max-sm:px-4 sm:flex-1">
           {fields.length > 0 && (
             <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wide sm:text-sm text-slate-500 dark:text-slate-400">
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />

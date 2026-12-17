@@ -8,6 +8,8 @@ import { createArticle, updateArticle } from "@/app/actions/blog";
 import { uploadContentImageAction } from "@/app/actions/content-images";
 import { repairLegacyInlineImages } from "@/lib/article-content";
 import { ContentImageUploadField } from "@/components/upload/ContentImageUploadField";
+import { FeedImage } from "@/components/feed/FeedImage";
+import { isValidImageUrl } from "@/lib/image-constants";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import { FormCancelButton } from "@/components/ui/FormCancelButton";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -337,9 +339,17 @@ export function ArticleComposer({
                 "Your short description will appear here."}
             </p>
 
-            <div className="prose prose-slate dark:prose-invert max-w-none prose-headings:text-slate-950 dark:prose-headings:text-slate-100 prose-a:text-blue-700 dark:prose-a:text-blue-400 hover:prose-a:text-blue-600 hover:dark:prose-a:text-blue-300">
-              <RichContent content={previewContent} />
-            </div>
+            {isValidImageUrl(draftFields.coverImageUrl) && (
+              <div className="mb-2">
+                <FeedImage
+                  src={draftFields.coverImageUrl}
+                  alt={draftFields.title || "Article cover image"}
+                  priority
+                />
+              </div>
+            )}
+
+            <RichContent content={previewContent} />
           </div>
         </section>
       )}

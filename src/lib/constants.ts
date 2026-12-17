@@ -75,8 +75,6 @@ export const MAX_COMPENSATION_VALUE_LENGTH = 12;
 export const MAX_RESEARCH_GRANT_DESCRIPTION = 2048;
 export const MAX_RESEARCH_GRANT_APPLY_LINK = 512;
 export const MAX_RESEARCH_GRANT_INFO_LINK = 512;
-export const MAX_RESEARCH_GRANT_DEADLINE_LABEL = 64;
-export const MAX_RESEARCH_GRANT_ELIGIBILITY = 512;
 
 export const MAX_COURSE_TITLE = 128;
 export const MAX_COURSE_PROVIDER = 32;
@@ -194,6 +192,8 @@ export const MAX_RECOMMENDATION_FEEDBACK = 512;
 // two sub-scores + anonymity) on top of a Journal.
 export const MAX_JOURNAL_REVIEW_FEEDBACK = 512;
 
+export const MAX_QUESTION_ANSWER = 4096;
+
 export const MAX_ADMISSION_UNIVERSITY = 128;
 export const MAX_ADMISSION_DEPARTMENT = 128;
 export const MAX_ADMISSION_LOCATION = 64;
@@ -283,6 +283,7 @@ export const MODULE_TO_CONTENT_TYPE: Record<string, string> = {
   COURSE: "course",
   EXAM: "exam",
   EXAM_QUESTION: "examQuestion",
+  EXAM_QUESTION_ANSWER: "examQuestionAnswer",
   RESULT: "exam",
   CONTRIBUTION: "contribution",
   HELP_POST: "help",

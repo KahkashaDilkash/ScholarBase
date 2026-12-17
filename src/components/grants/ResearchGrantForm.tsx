@@ -12,6 +12,7 @@ import { upsertToList } from "@/utils/cacheMutation";
 import { CautionNote } from "@/components/ui/CautionNote";
 import type { ResearchGrantWithAuthor } from "@/types/cards";
 import { FieldLabel } from "@/components/ui/FieldLabel";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { TextField } from "@/components/ui/TextField";
 import {
   GRANT_TITLE_TIP,
@@ -20,8 +21,7 @@ import {
   GRANT_INFO_LINK_TIP,
   GRANT_DESCRIPTION_TIP,
   GRANT_DEADLINE_TIP,
-  GRANT_DEADLINE_LABEL_TIP,
-  GRANT_ELIGIBILITY_TIP,
+  GRANT_ROLLING_TIP,
 } from "@/constants/tooltips";
 
 import {
@@ -30,8 +30,6 @@ import {
   MAX_RESEARCH_GRANT_DESCRIPTION,
   MAX_RESEARCH_GRANT_APPLY_LINK,
   MAX_RESEARCH_GRANT_INFO_LINK,
-  MAX_RESEARCH_GRANT_DEADLINE_LABEL,
-  MAX_RESEARCH_GRANT_ELIGIBILITY,
 } from "@/lib/constants";
 import { getRichTextLength } from "@/lib/html";
 
@@ -43,8 +41,7 @@ export type ResearchGrantFormValues = {
   infoLink: string;
   /** `YYYY-MM-DD` for the date input. */
   deadline: string;
-  deadlineLabel: string;
-  eligibility: string;
+  isRolling: boolean;
 };
 
 export default function ResearchGrantForm({
@@ -64,8 +61,7 @@ export default function ResearchGrantForm({
     applyLink: initialValues?.applyLink ?? "",
     infoLink: initialValues?.infoLink ?? "",
     deadline: initialValues?.deadline ?? "",
-    deadlineLabel: initialValues?.deadlineLabel ?? "",
-    eligibility: initialValues?.eligibility ?? "",
+    isRolling: initialValues?.isRolling ?? false,
   };
 
   const draftKey = mode === "edit" ? null : "draft_research_grant_create";
@@ -150,43 +146,39 @@ export default function ResearchGrantForm({
         onValueChange={(value) => updateDraftField("amount", value)}
       />
 
-      <div className="grid gap-5 md:grid-cols-2">
-        <div>
-          <FieldLabel tip={GRANT_DEADLINE_TIP}>Last Date to Apply</FieldLabel>
-          <input
-            type="date"
-            name="deadline"
-            className="sb-input"
-            value={draftFields.deadline}
-            onChange={(event) =>
-              updateDraftField("deadline", event.target.value)
-            }
-          />
-        </div>
-        <TextField
-          id="grant-deadline-label"
-          name="deadlineLabel"
-          label="Deadline Note"
-          optional
-          tip={GRANT_DEADLINE_LABEL_TIP}
-          placeholder="e.g., Rolling or Open until filled"
-          maxLength={MAX_RESEARCH_GRANT_DEADLINE_LABEL}
-          value={draftFields.deadlineLabel}
-          onValueChange={(value) => updateDraftField("deadlineLabel", value)}
+      <div>
+        <FieldLabel htmlFor="grant-deadline" tip={GRANT_DEADLINE_TIP}>
+          Last Date to Apply
+        </FieldLabel>
+        <input
+          id="grant-deadline"
+          type="date"
+          name="deadline"
+          className="sb-input"
+          required={!draftFields.isRolling}
+          value={draftFields.deadline}
+          onChange={(event) =>
+            updateDraftField("deadline", event.target.value)
+          }
+          disabled={submitting || Boolean(draftFields.isRolling)}
         />
       </div>
 
-      <TextField
-        id="grant-eligibility"
-        name="eligibility"
-        label="Eligibility"
-        optional
-        tip={GRANT_ELIGIBILITY_TIP}
-        placeholder="e.g., PhD in any discipline, within 5 years of award"
-        maxLength={MAX_RESEARCH_GRANT_ELIGIBILITY}
-        value={draftFields.eligibility}
-        onValueChange={(value) => updateDraftField("eligibility", value)}
-      />
+      <label className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+        <input
+          type="checkbox"
+          name="isRolling"
+          className="h-4 w-4 rounded border-slate-300"
+          checked={Boolean(draftFields.isRolling)}
+          onChange={(event) => {
+            updateDraftField("isRolling", event.target.checked);
+            if (event.target.checked) updateDraftField("deadline", "");
+          }}
+          disabled={submitting}
+        />
+        Rolling applications (no fixed closing date)
+        <InfoTooltip message={GRANT_ROLLING_TIP} />
+      </label>
 
       <div className="grid gap-5 md:grid-cols-2">
         <TextField

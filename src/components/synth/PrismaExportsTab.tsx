@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Download, FileSpreadsheet } from "lucide-react";
+import { AlertTriangle, Download, FileSpreadsheet } from "lucide-react";
 import type { Prisma2020Counts } from "@/lib/synth/types";
 import { PrismaDiagram } from "./PrismaDiagram";
 import {
@@ -91,6 +91,21 @@ export function PrismaExportsTab({
     return { abdcTop, scopusQ1, wos };
   }, [includedOnly]);
 
+  const openQueueCounts = useMemo(() => {
+    let pending = 0;
+    let maybe = 0;
+    let conflict = 0;
+    for (const p of project.papers) {
+      if (p.finalStatus === "PENDING") pending++;
+      else if (p.finalStatus === "MAYBE") maybe++;
+      else if (p.finalStatus === "CONFLICT") conflict++;
+    }
+    return { pending, maybe, conflict };
+  }, [project.papers]);
+
+  const hasOpenScreening =
+    openQueueCounts.pending + openQueueCounts.maybe + openQueueCounts.conflict > 0;
+
   return (
     <div className="space-y-6">
       {/* Export Actions Card */}
@@ -149,7 +164,23 @@ export function PrismaExportsTab({
       </div>
 
       {/* PRISMA Diagram */}
-      <div className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 dark:border-slate-800 dark:bg-slate-900/85">
+      <div className="space-y-4 rounded-3xl border border-slate-200/80 bg-white/90 p-5 dark:border-slate-800 dark:bg-slate-900/85">
+        {hasOpenScreening && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-900 dark:text-amber-200 sm:text-sm">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              Screening is still in progress (
+              {[
+                openQueueCounts.pending > 0 ? `${openQueueCounts.pending} awaiting decision` : null,
+                openQueueCounts.maybe > 0 ? `${openQueueCounts.maybe} marked Maybe` : null,
+                openQueueCounts.conflict > 0 ? `${openQueueCounts.conflict} conflicts` : null,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              ). PRISMA totals are provisional until every open record is Included or Excluded.
+            </span>
+          </div>
+        )}
         <PrismaDiagram
           projectTitle={project.title}
           counts={counts}

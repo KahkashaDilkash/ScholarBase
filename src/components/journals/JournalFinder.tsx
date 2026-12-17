@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 
 import {
   JOURNAL_FINDER_MAX_ABSTRACT_CHARACTERS,
@@ -8,12 +8,17 @@ import {
 } from "@/constants/journal-finder";
 import { getJournalCardsByIds } from "@/app/actions/journals";
 import { useAuthModal } from "@/components/interactions/AuthModal";
+import { ListFilterBar } from "@/components/ui/filters/ListFilterBar";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import { useUser } from "@/hooks/useUser";
-import { serializeFilterValues } from "@/lib/list-filters/parse";
+import { JOURNAL_FILTER_SPEC } from "@/lib/list-filters/journal";
+import {
+  serializeFilterValues,
+  toggleFilterValue,
+} from "@/lib/list-filters/parse";
+import type { FilterValues } from "@/lib/list-filters/types";
 import type { JournalFinderMatch } from "@/lib/semantic/journal-finder";
-import { useJournalFilters } from "./JournalFilterContext";
 import { useJournalFinderResults } from "./JournalFinderResultsContext";
 
 type FinderResponse = {
@@ -27,12 +32,20 @@ export function JournalFinder() {
     useFormDraft("journal-finder-abstract-v1", { abstract: "" });
   const abstract = draftFields.abstract;
   const { results, setResults } = useJournalFinderResults();
-  const { values: filterValues } = useJournalFilters();
+  const [filterValues, setFilterValues] = useState<FilterValues>({});
   const { user } = useUser();
   const { openAuthModal } = useAuthModal();
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [submittedFilterKey, setSubmittedFilterKey] = useState("");
+
+  const toggleFilter = useCallback((key: string, value: string) => {
+    setFilterValues((previous) =>
+      toggleFilterValue(JOURNAL_FILTER_SPEC, previous, key, value),
+    );
+  }, []);
+
+  const clearFilters = useCallback(() => setFilterValues({}), []);
 
   const filterKey = serializeFilterValues(filterValues);
   // Filters are applied on submit only, so changing them after a search must
@@ -113,7 +126,7 @@ export function JournalFinder() {
           className="w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-sm leading-6 text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-200 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-blue-400 dark:focus:ring-blue-900"
           aria-describedby="journal-finder-guidance journal-finder-count"
         />
-        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p
             id="journal-finder-guidance"
             className="text-xs text-slate-500 dark:text-slate-400"
@@ -142,21 +155,32 @@ export function JournalFinder() {
                 Clear draft
               </button>
             )}
-            <button
-              type="submit"
-              disabled={
-                isLoading ||
-                abstract.trim().length < JOURNAL_FINDER_MIN_ABSTRACT_CHARACTERS
-              }
-              className="sb-button-primary whitespace-nowrap px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isLoading
-                ? "Finding matches…"
-                : results !== null
-                  ? "Search again"
-                  : "Find journals"}
-            </button>
           </div>
+        </div>
+
+        <div className="mt-4 border-t border-slate-200/80 pt-4 dark:border-slate-800">
+          <ListFilterBar
+            spec={JOURNAL_FILTER_SPEC}
+            values={filterValues}
+            onToggle={toggleFilter}
+            onClearAll={clearFilters}
+            trailing={
+              <button
+                type="submit"
+                disabled={
+                  isLoading ||
+                  abstract.trim().length < JOURNAL_FINDER_MIN_ABSTRACT_CHARACTERS
+                }
+                className="sb-button-primary whitespace-nowrap px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isLoading
+                  ? "Finding matches…"
+                  : results !== null
+                    ? "Search again"
+                    : "Find journals"}
+              </button>
+            }
+          />
         </div>
       </form>
 

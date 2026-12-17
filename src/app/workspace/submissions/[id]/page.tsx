@@ -20,6 +20,7 @@ import { ManuscriptStatusBadge } from "@/components/workspace/ManuscriptStatusBa
 import { WithdrawSubmissionButton } from "@/components/workspace/WithdrawSubmissionButton";
 import { CameraReadyUploadPanel } from "@/components/workspace/CameraReadyUploadPanel";
 import { RevisionUploadPanel } from "@/components/workspace/RevisionUploadPanel";
+import { TimelineNote } from "@/components/workspace/TimelineNote";
 
 export const metadata: Metadata = buildNoindexMetadata(
   "Submission - Workspace - ScholarBase",
@@ -171,7 +172,7 @@ export default async function SubmissionDetailPage({
           {manuscript.title}
         </h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Submitted {formatDate(manuscript.createdAt)}
+          Submitted <LocalDate date={manuscript.createdAt} />
           {` · ${manuscript.round === 0 ? "Initial submission" : `Revision round ${manuscript.round}`}`}
         </p>
 
@@ -289,7 +290,8 @@ export default async function SubmissionDetailPage({
                       {formatFileSize(file.sizeBytes)
                         ? ` · ${formatFileSize(file.sizeBytes)}`
                         : ""}
-                      {` · ${formatDate(file.createdAt)}`}
+                      {" · "}
+                      <LocalDate date={file.createdAt} />
                     </p>
                     <p className="mt-1 font-mono text-[11px] text-slate-400 dark:text-slate-500">
                       SHA-256 {file.sha256.slice(0, 16)}…
@@ -366,11 +368,7 @@ export default async function SubmissionDetailPage({
                           ? ` · ${event.actor.name}`
                           : " · Peer review"}
                     </p>
-                    {event.note ? (
-                      <p className="mt-1 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">
-                        {event.note}
-                      </p>
-                    ) : null}
+                    {event.note ? <TimelineNote note={event.note} /> : null}
                     {event.targetVenue ? (
                       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                         Target venue: {event.targetVenue.name}

@@ -17,11 +17,13 @@ export type ExamSubjectFilterSource = {
   id: string;
   name: string;
   slug: string;
+  questionCount?: number;
   units?: ReadonlyArray<{
     id: string;
     unitNumber: number;
     title: string;
     slug: string;
+    questionCount?: number;
   }>;
 };
 
@@ -54,6 +56,19 @@ function unitField(subject?: ExamSubjectFilterSource): FilterField {
   };
 }
 
+function statusField(): FilterField {
+  return {
+    key: "status",
+    label: "Answer Status",
+    column: "answerStatus",
+    options: [
+      { value: "answered", label: "Solved / Has Key" },
+      { value: "unanswered", label: "Needs Key" },
+      { value: "no-answers", label: "No Community Answers" },
+    ],
+  };
+}
+
 /** Subject-only spec for tabs that do not narrow by unit (leaderboards). */
 export function buildExamSubjectFilterSpec(
   subjects: readonly ExamSubjectFilterSource[],
@@ -77,5 +92,5 @@ export function buildExamQuestionFilterSpec(
     ? subjects.find((subject) => subject.slug === activeSubjectSlug)
     : undefined;
 
-  return [subjectField(subjects), unitField(activeSubject)];
+  return [subjectField(subjects), unitField(activeSubject), statusField()];
 }

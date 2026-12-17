@@ -132,6 +132,11 @@ const MODULE_MODEL_MAP: Record<ReportModule, ModuleConfig> = {
     model: "examQuestion",
     reportCountField: "reportCount",
   },
+  EXAM_QUESTION_ANSWER: {
+    delegate: prisma.examQuestionAnswer as unknown as ModuleConfig["delegate"],
+    model: "examQuestionAnswer",
+    reportCountField: "reportCount",
+  },
   CONTRIBUTION: {
     delegate: prisma.contribution as unknown as ModuleConfig["delegate"],
     model: "contribution",
@@ -529,9 +534,9 @@ async function resolveModerationTarget(
   let targetId = contentId;
   if (model) {
     const modelDelegate = tx[model];
-    // Reviews and recommendations are nested under a parent, so a bare row id
-    // would link nowhere: they have no page of their own, and the composite
-    // id is what resolves their parent section anchor.
+    // Reviews, recommendations, and question answers are nested under a parent,
+    // so a bare row id would link nowhere: they have no page of their own, and
+    // the composite id is what resolves their parent section anchor.
     const nestedFk =
       contentType === "recommendation"
         ? "supervisorId"
@@ -543,10 +548,23 @@ async function resolveModerationTarget(
       select: {
         authorId: true,
         ...(nestedFk ? { [nestedFk]: true } : {}),
+        ...(contentType === "examQuestionAnswer"
+          ? { question: { select: { slug: true } } }
+          : {}),
       },
-    })) as Record<string, string | null> | null;
+    })) as
+      | (Record<string, unknown> & {
+          authorId?: string | null;
+          question?: { slug: string } | null;
+        })
+      | null;
     recipientId = result?.authorId ?? null;
-    const nestedParentId = nestedFk ? result?.[nestedFk] : null;
+    const nestedParentId =
+      contentType === "examQuestionAnswer"
+        ? (result?.question?.slug ?? null)
+        : nestedFk
+          ? ((result?.[nestedFk] as string | null) ?? null)
+          : null;
     if (nestedParentId) {
       targetId = `${nestedParentId}/${contentId}`;
     }
@@ -1226,7 +1244,11 @@ export async function moderateContent(
               ? { supervisorId: true, rating: true }
               : contentType === "journalReview"
                 ? { journalId: true, rating: true }
-                : {}),
+                : contentType === "examQuestionAnswer"
+                  ? { questionId: true, question: { select: { slug: true } } }
+                  : contentType === "examQuestion"
+                    ? { subjectId: true, unitId: true, paperId: true }
+                    : {}),
           },
         })) as {
           id: string;
@@ -1236,6 +1258,11 @@ export async function moderateContent(
           supervisorId?: string;
           journalId?: string;
           rating?: number;
+          questionId?: string;
+          question?: { slug: string } | null;
+          subjectId?: string;
+          unitId?: string | null;
+          paperId?: string | null;
         } | null;
         moderatedAuthorId = full?.authorId ?? moderatedAuthorId;
         if (!full) throw new Error("Content not found");
@@ -1280,6 +1307,28 @@ export async function moderateContent(
                 ratingSum: { decrement: full.rating ?? 0 },
               },
             });
+          } else if (contentType === "examQuestionAnswer" && full.questionId) {
+            await tx.examQuestion.update({
+              where: { id: full.questionId },
+              data: { totalAnswers: { decrement: 1 } },
+            });
+          } else if (contentType === "examQuestion" && full.subjectId) {
+            await tx.examSubject.update({
+              where: { id: full.subjectId },
+              data: { questionCount: { decrement: 1 } },
+            });
+            if (full.unitId) {
+              await tx.examSyllabusUnit.update({
+                where: { id: full.unitId },
+                data: { questionCount: { decrement: 1 } },
+              });
+            }
+            if (full.paperId) {
+              await tx.examPaper.update({
+                where: { id: full.paperId },
+                data: { questionCount: { decrement: 1 } },
+              });
+            }
           }
         }
 
@@ -1304,7 +1353,9 @@ export async function moderateContent(
               ? `${(full as { supervisorId?: string }).supervisorId}/${contentId}`
               : contentType === "journalReview" && (full as { journalId?: string }).journalId
                 ? `${(full as { journalId?: string }).journalId}/${contentId}`
-                : undefined;
+                : contentType === "examQuestionAnswer" && full.question?.slug
+                  ? `${full.question.slug}/${contentId}`
+                  : undefined;
           await hideContentActivity(
               tx,
               contentModuleKey,
@@ -1356,7 +1407,11 @@ export async function moderateContent(
               ? { supervisorId: true, rating: true }
               : contentType === "journalReview"
                 ? { journalId: true, rating: true }
-                : {}),
+                : contentType === "examQuestionAnswer"
+                  ? { questionId: true, question: { select: { slug: true } } }
+                  : contentType === "examQuestion"
+                    ? { subjectId: true, unitId: true, paperId: true }
+                    : {}),
           },
         })) as {
           id: string;
@@ -1366,6 +1421,11 @@ export async function moderateContent(
           supervisorId?: string;
           journalId?: string;
           rating?: number;
+          questionId?: string;
+          question?: { slug: string } | null;
+          subjectId?: string;
+          unitId?: string | null;
+          paperId?: string | null;
         } | null;
         moderatedAuthorId = full?.authorId ?? moderatedAuthorId;
         if (!full) throw new Error("Content not found");
@@ -1409,6 +1469,28 @@ export async function moderateContent(
                 ratingSum: { increment: full.rating ?? 0 },
               },
             });
+          } else if (contentType === "examQuestionAnswer" && full.questionId) {
+            await tx.examQuestion.update({
+              where: { id: full.questionId },
+              data: { totalAnswers: { increment: 1 } },
+            });
+          } else if (contentType === "examQuestion" && full.subjectId) {
+            await tx.examSubject.update({
+              where: { id: full.subjectId },
+              data: { questionCount: { increment: 1 } },
+            });
+            if (full.unitId) {
+              await tx.examSyllabusUnit.update({
+                where: { id: full.unitId },
+                data: { questionCount: { increment: 1 } },
+              });
+            }
+            if (full.paperId) {
+              await tx.examPaper.update({
+                where: { id: full.paperId },
+                data: { questionCount: { increment: 1 } },
+              });
+            }
           }
         }
 
@@ -1430,7 +1512,9 @@ export async function moderateContent(
               ? `${(full as { supervisorId?: string }).supervisorId}/${contentId}`
               : contentType === "journalReview" && (full as { journalId?: string }).journalId
                 ? `${(full as { journalId?: string }).journalId}/${contentId}`
-                : undefined;
+                : contentType === "examQuestionAnswer" && full.question?.slug
+                  ? `${full.question.slug}/${contentId}`
+                  : undefined;
           await restoreContentActivity(
             tx,
             recoverContentModuleKey,

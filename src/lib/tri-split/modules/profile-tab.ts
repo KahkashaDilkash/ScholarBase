@@ -441,7 +441,7 @@ export async function revalidateBookmarkersForDeletedContent(
   entityId: string,
 ): Promise<void> {
   const config = ENTITY_CONFIG[moduleName];
-  if (!config) return;
+  if (!config || !config.bookmarkModel) return;
 
   try {
     const bookmarkTable = config.bookmarkModel.charAt(0).toUpperCase() + config.bookmarkModel.slice(1);

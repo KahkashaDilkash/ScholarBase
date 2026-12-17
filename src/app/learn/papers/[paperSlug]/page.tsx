@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import prisma from "@/lib/db";
 import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES } from "@/constants/seo";
+import { resolveLearnBackLink, withReturnTo } from "@/lib/exam-prep/navigation";
 import { plainText } from "@/lib/schema";
 
 export async function generateMetadata({
@@ -33,10 +34,15 @@ export async function generateMetadata({
 
 export default async function SolvedPaperHubPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ paperSlug: string }>;
+  searchParams: Promise<{ returnTo?: string }>;
 }) {
-  const { paperSlug } = await params;
+  const [{ paperSlug }, { returnTo }] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const paper = await prisma.examPaper.findUnique({
     where: { slug: paperSlug, isPublished: true },
     include: {
@@ -58,23 +64,30 @@ export default async function SolvedPaperHubPage({
 
   if (!paper) notFound();
 
+  const backLink = resolveLearnBackLink(
+    returnTo,
+    `/learn/subjects/${paper.subject.slug}`,
+    paper.subject.name,
+  );
+  const currentPaperUrl = withReturnTo(`/learn/papers/${paper.slug}`, returnTo);
+
   return (
     <main className="mx-auto w-full max-w-4xl space-y-6 py-6 sm:py-8">
       <header className="space-y-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
         <Link
-          href={`/learn/subjects/${paper.subject.slug}`}
-          className="text-xs font-semibold text-slate-500 hover:underline"
+          href={backLink.href}
+          className="text-xs font-semibold text-slate-500 hover:underline dark:text-slate-400"
           prefetch={false}
         >
-          ← {paper.subject.name}
+          ← {backLink.label}
         </Link>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="wrap-anywhere text-2xl font-bold text-slate-950 dark:text-white sm:text-3xl">
               {paper.title}
             </h1>
-            <p className="mt-1 text-xs text-slate-500">
-              {paper.questions.length} Questions · {paper.durationMinutes} Minutes ·{" "}
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {paper.questionCount || paper.questions.length} Questions · {paper.durationMinutes} Minutes ·{" "}
               {paper.totalMarks} Marks · {paper.attemptCount} Ranked CBT Attempts
             </p>
           </div>
@@ -96,7 +109,7 @@ export default async function SolvedPaperHubPage({
           {paper.questions.map((q, idx) => (
             <Link
               key={q.id}
-              href={`/learn/questions/${q.slug}`}
+              href={withReturnTo(`/learn/questions/${q.slug}`, currentPaperUrl)}
               className="flex items-start justify-between gap-4 p-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
               prefetch={false}
             >

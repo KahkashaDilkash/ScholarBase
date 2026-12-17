@@ -24,7 +24,6 @@ vi.mock("@/components/interactions/AuthModal", () => ({
 }));
 
 import { JournalFinder } from "@/components/journals/JournalFinder";
-import { JournalFilterProvider } from "@/components/journals/JournalFilterContext";
 import {
   JournalFinderResultsProvider,
   useJournalFinderResults,
@@ -66,11 +65,9 @@ describe("Journal Finder abstract draft", () => {
     await act(async () => {
       root.render(
         <JournalFinderResultsProvider>
-          <JournalFilterProvider initialValues={{}}>
-            <JournalFinderTabs />
-            <JournalFinder />
-            <ResultsProbe />
-          </JournalFilterProvider>
+          <JournalFinderTabs />
+          <JournalFinder />
+          <ResultsProbe />
         </JournalFinderResultsProvider>,
       );
     });
@@ -227,5 +224,69 @@ describe("Journal Finder abstract draft", () => {
     expect(container.textContent).not.toContain("Trending");
     expect(getJournalCardsByIds).toHaveBeenCalledWith(["journal-1"]);
     expect(container.textContent).not.toContain("Potential journal matches");
+  });
+
+  it("renders the Find journals button inline in the matcher filter row", async () => {
+    await renderFinder();
+
+    const filterGroup = container.querySelector('[role="group"][aria-label="Filters"]');
+    const submitButton = container.querySelector('button[type="submit"]');
+    expect(filterGroup).toBeTruthy();
+    expect(submitButton).toBeTruthy();
+    expect(container.querySelector("form")?.contains(filterGroup)).toBe(true);
+    expect(filterGroup!.contains(submitButton)).toBe(true);
+    expect(filterGroup!.className).toContain("sm:flex-nowrap");
+  });
+
+  it("sends matcher filter selections independently without mutating the page URL", async () => {
+    getJournalCardsByIds.mockResolvedValue([{ id: "journal-1", title: "Journal of Research" }]);
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        results: [{ id: "journal-1" }],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const initialSearch = window.location.search;
+    await renderFinder();
+
+    const scopusChip = Array.from(container.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.includes("Scopus"),
+    );
+    expect(scopusChip).toBeTruthy();
+    await act(async () => scopusChip!.click());
+
+    const indexedCheckbox = Array.from(
+      container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ).find((input) => input.closest("label")?.textContent?.includes("Indexed"));
+    expect(indexedCheckbox).toBeTruthy();
+    await act(async () => indexedCheckbox!.click());
+
+    expect(window.location.search).toBe(initialSearch);
+
+    const textarea = container.querySelector<HTMLTextAreaElement>(
+      "#journal-finder-abstract",
+    )!;
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!;
+    await act(async () => {
+      setValue.call(textarea, "A sufficiently long abstract for matching.".repeat(4));
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await act(async () => {
+      container
+        .querySelector("form")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body.filters).toEqual({ scopus: ["VERIFIED"] });
   });
 });

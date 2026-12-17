@@ -46,6 +46,7 @@ export type ReportModule =
   | "COURSE"
   | "EXAM"
   | "EXAM_QUESTION"
+  | "EXAM_QUESTION_ANSWER"
   | "CONTRIBUTION"
   | "HELP_POST"
   | "CALL_FOR_PAPER"

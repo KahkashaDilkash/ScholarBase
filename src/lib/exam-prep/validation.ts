@@ -2,8 +2,7 @@ import { z } from "zod";
 import type { QuestionAnswerStatus } from "@prisma/client";
 import { stripHtmlTags } from "@/lib/html";
 import {
-  MAX_CORRECTION_REASON,
-  MAX_CORRECTION_TEXT,
+  MAX_QUESTION_ANSWER,
   MAX_QUESTION_EXPLANATION,
   MAX_QUESTION_STEM,
   MAX_QUESTION_TOPIC,
@@ -45,9 +44,11 @@ export const createExamQuestionSchema = z.object({
   stem: z.string().trim().min(10).max(MAX_QUESTION_STEM * 4),
   imageUrl: z.string().url().optional().nullable(),
   imageAlt: z.string().max(256).optional().nullable(),
-  options: z.array(questionOptionSchema).min(2).max(8),
-  correctOptionIds: z.array(z.string().min(1)).max(8),
-  answerStatus: z.enum(["SINGLE", "MULTIPLE", "DROPPED"]).default("SINGLE"),
+  options: z.array(questionOptionSchema).max(8),
+  correctOptionIds: z.array(z.string().min(1)).max(8).default([]),
+  answerStatus: z
+    .enum(["SINGLE", "MULTIPLE", "DROPPED", "UNANSWERED"])
+    .default("SINGLE"),
   explanation: z.string().trim().max(MAX_QUESTION_EXPLANATION * 4).optional().nullable(),
   sourceNotes: z.string().trim().max(512).optional().nullable(),
 });
@@ -56,12 +57,16 @@ export const updateExamQuestionSchema = createExamQuestionSchema.extend({
   questionId: z.string().min(1),
 });
 
-export const submitCorrectionSchema = z.object({
+export const createQuestionAnswerSchema = z.object({
   questionId: z.string().min(1),
-  field: z.enum(["ANSWER_KEY", "STEM", "OPTIONS", "EXPLANATION", "UNIT_TAG", "OTHER"]),
-  suggestedAnswerIds: z.array(z.string().min(1)).max(8).default([]),
-  suggestedText: z.string().trim().max(MAX_CORRECTION_TEXT).optional().nullable(),
-  reason: z.string().trim().min(8).max(MAX_CORRECTION_REASON),
+  content: z.string().trim().min(10).max(MAX_QUESTION_ANSWER * 4),
+  proposedOptionIds: z.array(z.string().min(1).max(32)).max(8).default([]),
+});
+
+export const updateQuestionAnswerSchema = z.object({
+  answerId: z.string().min(1),
+  content: z.string().trim().min(10).max(MAX_QUESTION_ANSWER * 4),
+  proposedOptionIds: z.array(z.string().min(1).max(32)).max(8).default([]),
 });
 
 export const startMockAttemptSchema = z.object({
@@ -133,6 +138,57 @@ export function normalizeQuestionOptions(raw: unknown): QuestionOption[] {
 }
 
 /**
+ * Validate question options + answer key consistency uniformly across create
+ * and update flows:
+ * - `UNANSWERED` allows open conceptual questions (`0` options) or unkeyed
+ *   MCQs (`>= 2` options) with `correctOptionIds = []`.
+ * - Keyed questions (`SINGLE` / `MULTIPLE` / `DROPPED`) require `>= 2` options
+ *   and (unless `DROPPED`) at least one valid matching `correctOptionIds`.
+ */
+export function validateQuestionOptionsAndKey(
+  rawOptions: unknown,
+  correctOptionIds: readonly string[],
+  answerStatus: QuestionAnswerStatus,
+):
+  | { ok: true; options: QuestionOption[]; correctOptionIds: string[] }
+  | { ok: false; error: string } {
+  const options = normalizeQuestionOptions(rawOptions);
+  if (answerStatus === "UNANSWERED") {
+    if (options.length === 1) {
+      return {
+        ok: false,
+        error:
+          "Provide at least 2 options for an MCQ, or leave options blank for an open question.",
+      };
+    }
+    return { ok: true, options, correctOptionIds: [] };
+  }
+
+  if (options.length < 2) {
+    return { ok: false, error: "Provide at least 2 valid answer options." };
+  }
+  if (answerStatus === "DROPPED") {
+    return { ok: true, options, correctOptionIds: [] };
+  }
+
+  const uniqueKeys = [...new Set(correctOptionIds.filter(Boolean))];
+  if (uniqueKeys.length === 0) {
+    return {
+      ok: false,
+      error: "Mark at least one option as the official answer.",
+    };
+  }
+  const optionIds = new Set(options.map((option) => option.id));
+  if (!uniqueKeys.every((id) => optionIds.has(id))) {
+    return {
+      ok: false,
+      error: "The correct option must match one of the answer options.",
+    };
+  }
+  return { ok: true, options, correctOptionIds: uniqueKeys };
+}
+
+/**
  * Strict SEO indexing gate: prevents thin MCQs from polluting the sitemap.
  * Requires complete stem, >= 2 options, verified/dropped answer state,
  * substantive original explanation (>= 80 chars), and no canonical duplicate.
@@ -148,7 +204,12 @@ export function isQuestionIndexable(input: {
   explanation?: string | null;
   unitId?: string | null;
 }): boolean {
-  if (input.isDeleted || input.isFrozen || input.canonicalQuestionId) {
+  if (
+    input.isDeleted ||
+    input.isFrozen ||
+    input.canonicalQuestionId ||
+    input.answerStatus === "UNANSWERED"
+  ) {
     return false;
   }
   if (stripHtmlTags(input.stem).trim().length < 20) return false;
@@ -206,6 +267,15 @@ export function gradeSingleResponse(
       attempted: uniqueSelected.length > 0,
       isCorrect: true,
       awardedMarks: question.marks,
+    };
+  }
+
+  if (question.answerStatus === "UNANSWERED") {
+    return {
+      questionId: question.id,
+      attempted: uniqueSelected.length > 0,
+      isCorrect: false,
+      awardedMarks: 0,
     };
   }
 

@@ -30,19 +30,24 @@ describe("Learning Zone filter specs", () => {
   it("lists every subject with its question count", () => {
     const spec = buildExamQuestionFilterSpec(subjects);
 
-    expect(spec.map((field) => field.key)).toEqual(["subject", "unit"]);
+    expect(spec.map((field) => field.key)).toEqual(["subject", "unit", "status"]);
     // No live counts in the labels: they came from a per-request `_count`.
     expect(spec[0].options.map((option) => option.label)).toEqual([
       "General Paper",
       "Commerce",
     ]);
     expect(spec[1].options).toEqual([]);
+    expect(spec[2].options.map((option) => option.value)).toEqual([
+      "answered",
+      "unanswered",
+      "no-answers",
+    ]);
   });
 
   it("adds the active subject's units to the unit chip", () => {
     const spec = buildExamQuestionFilterSpec(subjects, "commerce");
 
-    expect(spec.map((field) => field.key)).toEqual(["subject", "unit"]);
+    expect(spec.map((field) => field.key)).toEqual(["subject", "unit", "status"]);
     expect(spec[1].options.map((option) => option.label)).toEqual([
       "Unit 1: Accounting",
     ]);
@@ -51,7 +56,7 @@ describe("Learning Zone filter specs", () => {
   it("keeps an empty unit field for an unknown subject so stale URLs are parsed away", () => {
     const spec = buildExamQuestionFilterSpec(subjects, "missing");
 
-    expect(spec.map((field) => field.key)).toEqual(["subject", "unit"]);
+    expect(spec.map((field) => field.key)).toEqual(["subject", "unit", "status"]);
     expect(spec[1].options).toEqual([]);
   });
 

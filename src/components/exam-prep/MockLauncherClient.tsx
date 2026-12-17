@@ -15,6 +15,7 @@ import { useListSearch } from "@/hooks/useListSearch";
 import { listEmptyMessage } from "@/lib/list-search";
 import { serializeFilterValues } from "@/lib/list-filters/parse";
 import type { FilterValues } from "@/lib/list-filters/types";
+import { withReturnTo } from "@/lib/exam-prep/navigation";
 import { buildExamSubjectFilterSpec } from "@/lib/exam-prep/filters";
 import { EXAM_LIST_PAGE_SIZE } from "@/lib/exam-prep/pagination";
 import { getExamPaperPage } from "@/app/actions/exam-prep";
@@ -76,6 +77,13 @@ export function MockLauncherClient({
     () => ["examPapers", appliedQuery, appliedFilterKey],
     [appliedFilterKey, appliedQuery],
   );
+  const currentMocksUrl = useMemo(() => {
+    const qs = new URLSearchParams({ tab: "mocks" });
+    if (appliedQuery) qs.set("q", appliedQuery);
+    const subj = appliedValues.subject?.[0];
+    if (subj) qs.set("subject", subj);
+    return `/learn?${qs.toString()}`;
+  }, [appliedQuery, appliedValues.subject]);
   const isFetching = useIsFetching({ queryKey, exact: true }) > 0;
 
   const handleLaunchCustom = (e: React.FormEvent) => {
@@ -165,7 +173,7 @@ export function MockLauncherClient({
         <div className="mt-4 flex justify-end">
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-950 px-5 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-950 px-5 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-slate-200"
           >
             <Play className="h-3.5 w-3.5" />
             Launch Timed CBT Drill
@@ -239,7 +247,11 @@ export function MockLauncherClient({
                   ) : null}
                 </div>
                 <h3 className="text-base font-bold text-slate-950 dark:text-white">
-                  <Link href={`/learn/papers/${paper.slug}`} className="hover:underline" prefetch={false}>
+                  <Link
+                    href={withReturnTo(`/learn/papers/${paper.slug}`, currentMocksUrl)}
+                    className="hover:underline"
+                    prefetch={false}
+                  >
                     {paper.title}
                   </Link>
                 </h3>
@@ -263,7 +275,7 @@ export function MockLauncherClient({
                   Attempt CBT
                 </Link>
                 <Link
-                  href={`/learn/papers/${paper.slug}`}
+                  href={withReturnTo(`/learn/papers/${paper.slug}`, currentMocksUrl)}
                   className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                   prefetch={false}
                 >

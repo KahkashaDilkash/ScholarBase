@@ -22,33 +22,17 @@ import { validateExternalUrl } from "@/lib/external-url";
 import {
   COMMENT_PAGE_SIZE,
   MAX_RESEARCH_GRANT_DESCRIPTION,
-  MAX_RESEARCH_GRANT_DEADLINE_LABEL,
-  MAX_RESEARCH_GRANT_ELIGIBILITY,
 } from "@/lib/constants";
 import { VISIBLE_PARENT_COMMENT_WHERE } from "@/lib/comment-visibility";
 
-/** Parses the optional last date; throws on a malformed value. */
-function parseGrantDeadline(raw: string | null): Date | null {
-  if (!raw?.trim()) return null;
+/** Parses the optional last date; returns null for rolling grants or throws on malformed input. */
+function parseGrantDeadline(raw: string | null, isRolling: boolean): Date | null {
+  if (isRolling || !raw?.trim()) return null;
   const deadline = new Date(raw);
   if (Number.isNaN(deadline.getTime())) {
     throw new Error("Last date to apply is not a valid date.");
   }
   return deadline;
-}
-
-/** Trims an optional grant field and enforces its bound. */
-function parseGrantText(
-  raw: string | null,
-  max: number,
-  label: string,
-): string | null {
-  const value = raw?.trim();
-  if (!value) return null;
-  if (value.length > max) {
-    throw new Error(`${label} must be ${max} characters or fewer.`);
-  }
-  return value;
 }
 
 export async function createResearchGrant(formData: FormData) {
@@ -64,25 +48,14 @@ export async function createResearchGrant(formData: FormData) {
   assertRichTextWithinLimit(description, MAX_RESEARCH_GRANT_DESCRIPTION, "Description");
   const applyLink = readFormValue(formData, "applyLink");
   const infoLink = readFormValue(formData, "infoLink");
+  const isRolling = formData.get("isRolling") === "on";
   let safeApplyLink: string | null;
   let safeInfoLink: string | null;
   let deadline: Date | null;
-  let deadlineLabel: string | null;
-  let eligibility: string | null;
   try {
     safeApplyLink = validateExternalUrl(applyLink, "Apply link", undefined, true);
     safeInfoLink = validateExternalUrl(infoLink, "Information link");
-    deadline = parseGrantDeadline(readOptionalFormValue(formData, "deadline"));
-    deadlineLabel = parseGrantText(
-      readOptionalFormValue(formData, "deadlineLabel"),
-      MAX_RESEARCH_GRANT_DEADLINE_LABEL,
-      "Deadline note",
-    );
-    eligibility = parseGrantText(
-      readOptionalFormValue(formData, "eligibility"),
-      MAX_RESEARCH_GRANT_ELIGIBILITY,
-      "Eligibility",
-    );
+    deadline = parseGrantDeadline(readOptionalFormValue(formData, "deadline"), isRolling);
   } catch (err) {
     return { success: false, message: err instanceof Error ? err.message : "Invalid URL." };
   }
@@ -96,8 +69,7 @@ export async function createResearchGrant(formData: FormData) {
         applyLink: safeApplyLink,
         infoLink: safeInfoLink,
         deadline,
-        deadlineLabel,
-        eligibility,
+        isRolling,
         authorId: user.id,
       },
       include: {
@@ -162,25 +134,14 @@ export async function updateResearchGrant(formData: FormData, grantId: string) {
   assertRichTextWithinLimit(description, MAX_RESEARCH_GRANT_DESCRIPTION, "Description");
   const applyLink = readFormValue(formData, "applyLink");
   const infoLink = readFormValue(formData, "infoLink");
+  const isRolling = formData.get("isRolling") === "on";
   let safeApplyLink: string | null;
   let safeInfoLink: string | null;
   let deadline: Date | null;
-  let deadlineLabel: string | null;
-  let eligibility: string | null;
   try {
     safeApplyLink = validateExternalUrl(applyLink, "Apply link", undefined, true);
     safeInfoLink = validateExternalUrl(infoLink, "Information link");
-    deadline = parseGrantDeadline(readOptionalFormValue(formData, "deadline"));
-    deadlineLabel = parseGrantText(
-      readOptionalFormValue(formData, "deadlineLabel"),
-      MAX_RESEARCH_GRANT_DEADLINE_LABEL,
-      "Deadline note",
-    );
-    eligibility = parseGrantText(
-      readOptionalFormValue(formData, "eligibility"),
-      MAX_RESEARCH_GRANT_ELIGIBILITY,
-      "Eligibility",
-    );
+    deadline = parseGrantDeadline(readOptionalFormValue(formData, "deadline"), isRolling);
   } catch (err) {
     return { success: false, message: err instanceof Error ? err.message : "Invalid URL." };
   }
@@ -206,8 +167,9 @@ export async function updateResearchGrant(formData: FormData, grantId: string) {
       applyLink: safeApplyLink,
       infoLink: safeInfoLink,
       deadline,
-      deadlineLabel,
-      eligibility,
+      isRolling,
+      deadlineLabel: null,
+      eligibility: null,
       editedAt: new Date(),
     },
   });
@@ -312,8 +274,8 @@ export const getResearchGrantById = cache(
         applyLink: true,
         infoLink: true,
         deadline: true,
+        isRolling: true,
         deadlineLabel: true,
-        eligibility: true,
         createdAt: true,
         updatedAt: true,
         editedAt: true,

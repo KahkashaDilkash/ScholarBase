@@ -62,6 +62,8 @@ export function ExtractionMatrixTab({
   } | null>(null);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
   const cancelBatchRef = useRef(false);
+  const localPdfInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingPdfPaperRef = useRef<WorkspacePaperDTO | null>(null);
   const [inspectCell, setInspectCell] = useState<{
     paperId: string;
     paperTitle: string;
@@ -365,6 +367,21 @@ export function ExtractionMatrixTab({
 
   return (
     <div className="space-y-4">
+      <input
+        ref={localPdfInputRef}
+        type="file"
+        accept=".pdf,.docx,.txt,.md"
+        className="hidden"
+        onChange={(e) => {
+          const targetPaper = pendingPdfPaperRef.current;
+          const file = e.target.files?.[0];
+          pendingPdfPaperRef.current = null;
+          e.currentTarget.value = "";
+          if (targetPaper) {
+            void handleLocalPdfUpload(targetPaper, file);
+          }
+        }}
+      />
       {/* Toolbar */}
       <div className="flex flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white/90 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/85">
         <div>
@@ -593,20 +610,20 @@ export function ExtractionMatrixTab({
                         {activeMode === "oa_pdf" ? "Extracting..." : "Parse OA PDF"}
                       </button>
                     )}
-                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white dark:bg-sky-600 sm:text-sm">
-                      <input
-                        type="file"
-                        accept=".pdf,.docx,.txt,.md"
-                        className="sr-only"
-                        onChange={(e) =>
-                          handleLocalPdfUpload(paper, e.target.files?.[0])
-                        }
-                      />
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        pendingPdfPaperRef.current = paper;
+                        localPdfInputRef.current?.click();
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60 dark:bg-sky-600 sm:text-sm"
+                    >
                       {activeMode === "local_pdf" && (
                         <Loader2 className="h-3 w-3 animate-spin" />
                       )}
                       Drop Library PDF
-                    </label>
+                    </button>
                     {paper.work.abstract && (
                       <button
                         type="button"
@@ -768,22 +785,22 @@ export function ExtractionMatrixTab({
                               OA PDF
                             </button>
                           )}
-                          <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-900 px-2 py-1 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm">
-                            <input
-                              type="file"
-                              accept=".pdf,.docx,.txt,.md"
-                              className="sr-only"
-                              onChange={(e) =>
-                                handleLocalPdfUpload(paper, e.target.files?.[0])
-                              }
-                            />
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => {
+                              pendingPdfPaperRef.current = paper;
+                              localPdfInputRef.current?.click();
+                            }}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-900 px-2 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm"
+                          >
                             {activeMode === "local_pdf" ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
                             ) : (
                               <UploadCloud className="h-3 w-3" />
                             )}
                             Local PDF
-                          </label>
+                          </button>
                           {paper.work.abstract && (
                             <button
                               type="button"

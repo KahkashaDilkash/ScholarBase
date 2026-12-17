@@ -101,6 +101,7 @@ const CARD_RELATIONS_BY_MODULE = {
   JOURNAL_REVIEW: {
     journal: { select: { id: true, title: true } },
   },
+  EXAM_QUESTION_ANSWER: {},
 } as const satisfies Record<ModuleKey, Record<string, unknown>>;
 
 type CardRelationsFor<M extends ModuleKey> = {

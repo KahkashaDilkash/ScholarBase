@@ -490,6 +490,74 @@ export async function approveProofAction(
   return { success: true, message: "Final proof approved. The editorial office has been notified." };
 }
 
+/**
+ * Editorial desk sends an explicit reminder to the author of an accepted
+ * manuscript to upload the final non-anonymous PDF and DOCX production source.
+ */
+export async function sendProductionReminderAction(
+  _previous: ManuscriptActionResult,
+  formData: FormData,
+): Promise<ManuscriptActionResult> {
+  const auth = await getActiveUser("Log in to remind the author.");
+  if (auth.frozen) return fail(auth.message);
+
+  const limit = await enforceRateLimit({
+    namespace: "manuscript:production-reminder",
+    key: auth.user.id,
+    limit: 20,
+    window: "1 h",
+  });
+  if (!limit.allowed) return { success: false, message: limit.error };
+
+  const manuscriptId = readFormValue(formData, "manuscriptId");
+  if (!manuscriptId) return fail("Choose a manuscript first.");
+
+  const manuscript = await prisma.manuscript.findUnique({
+    where: { id: manuscriptId },
+    select: {
+      id: true,
+      title: true,
+      authorId: true,
+      status: true,
+      venueId: true,
+      venue: { select: { name: true } },
+    },
+  });
+  if (!manuscript) return fail("That manuscript no longer exists.");
+  if (
+    manuscript.status !== "ACCEPTED_JOURNAL" &&
+    manuscript.status !== "ACCEPTED_PROCEDINGS"
+  ) {
+    return fail("Production reminders apply only to accepted manuscripts.");
+  }
+
+  const [isAdmin, role] = await Promise.all([
+    isUserAdmin(auth.user.id),
+    prisma.editorialRole.findFirst({
+      where: { userId: auth.user.id, venueId: manuscript.venueId },
+      select: { roleTitle: true },
+    }),
+  ]);
+  if (!isAdmin && !role) {
+    return fail("Only an editor of this venue can send a production reminder.");
+  }
+
+  await notifyUserById({
+    recipientId: manuscript.authorId,
+    actorId: auth.user.id,
+    type: "manuscript-status-update",
+    targetType: "manuscript",
+    targetId: manuscript.id,
+    title: `Action needed for publication: ${manuscript.title}`,
+    body: `${manuscript.venue.name}: Upload your final non-anonymous PDF and DOCX source on your submission page so the editorial desk can publish your paper.`,
+  });
+
+  return {
+    success: true,
+    message: "Reminder sent to the author to upload their final PDF and DOCX package.",
+  };
+}
+
 class RevisionConflict extends Error {}
 
 /**

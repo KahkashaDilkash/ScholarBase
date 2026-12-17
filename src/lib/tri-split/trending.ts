@@ -131,7 +131,7 @@ export function createContentTrending(args: {
         {
           row: pascal(config.model),
           vote: pascal(config.voteModel),
-          bookmark: pascal(config.bookmarkModel),
+          bookmark: config.bookmarkModel ? pascal(config.bookmarkModel) : null,
           rowFk: config.parentFk,
           counterKeys: TRENDING_COUNTER_KEYS,
           stateKeys: MODERATION_STATE_KEYS,

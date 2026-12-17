@@ -32,6 +32,20 @@ describe("formatNotificationPreview", () => {
     expect(formatNotificationPreview("")).toBe("");
     expect(formatNotificationPreview(" <p> </p> ")).toBe("");
   });
+
+  it("strips truncated trailing HTML tags left by raw-HTML slicing", () => {
+    expect(
+      formatNotificationPreview(
+        "<p><strong>one two</strong></p><h1>never before.</h1",
+      ),
+    ).toBe("one two never before.");
+    expect(
+      formatNotificationPreview("<p>one two</p><p>five six</h"),
+    ).toBe("one two five six");
+    expect(
+      formatNotificationPreview("<p>hello</p><strong"),
+    ).toBe("hello");
+  });
 });
 
 describe("canonicalizeActorPrefix", () => {

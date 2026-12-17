@@ -38,15 +38,18 @@ export interface QuestionComposerInitial {
   stem: string;
   options: Array<{ id: string; label: string; text: string }>;
   correctOptionIds: string[];
+  answerStatus?: "SINGLE" | "MULTIPLE" | "DROPPED" | "UNANSWERED";
   explanation?: string | null;
 }
 
 export function QuestionComposer({
   subjects,
   initialQuestion,
+  cancelHref,
 }: {
   subjects: SubjectOption[];
   initialQuestion?: QuestionComposerInitial;
+  cancelHref?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -74,9 +77,7 @@ export function QuestionComposer({
         ],
   );
   const [correctOptionIds, setCorrectOptionIds] = useState<string[]>(
-    initialQuestion?.correctOptionIds?.length
-      ? initialQuestion.correctOptionIds
-      : ["1"],
+    initialQuestion?.correctOptionIds ?? [],
   );
   const [explanation, setExplanation] = useState(initialQuestion?.explanation ?? "");
   const [submitting, setSubmitting] = useState(false);
@@ -107,6 +108,9 @@ export function QuestionComposer({
     // ProseMirror stem entirely.
     const stemLength = getRichTextLength(stem);
     const filledOptions = options.filter((o) => o.text.trim().length > 0);
+    const validCorrectIds = correctOptionIds.filter((id) =>
+      filledOptions.some((o) => o.id === id),
+    );
     const nextErrors: typeof errors = {};
 
     if (stemLength < 10) {
@@ -114,10 +118,9 @@ export function QuestionComposer({
     } else if (stemLength > MAX_QUESTION_STEM) {
       nextErrors.stem = `Question stem exceeds ${MAX_QUESTION_STEM} characters.`;
     }
-    if (filledOptions.length < 2) {
-      nextErrors.options = "Provide at least 2 answer options.";
-    } else if (!correctOptionIds.some((id) => filledOptions.some((o) => o.id === id))) {
-      nextErrors.correct = "Mark one of the filled options as the correct answer.";
+    if (filledOptions.length === 1) {
+      nextErrors.options =
+        "Provide at least 2 options for an MCQ, or leave options blank to ask an open question.";
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -129,6 +132,13 @@ export function QuestionComposer({
       }
       return;
     }
+
+    const answerStatus: "SINGLE" | "MULTIPLE" | "UNANSWERED" =
+      filledOptions.length < 2 || validCorrectIds.length === 0
+        ? "UNANSWERED"
+        : validCorrectIds.length > 1
+          ? "MULTIPLE"
+          : "SINGLE";
 
     setErrors({});
     setSubmitting(true);
@@ -143,8 +153,8 @@ export function QuestionComposer({
         topic: topic.trim() || null,
         stem,
         options: filledOptions,
-        correctOptionIds,
-        answerStatus: correctOptionIds.length > 1 ? "MULTIPLE" : "SINGLE",
+        correctOptionIds: answerStatus === "UNANSWERED" ? [] : validCorrectIds,
+        answerStatus,
         explanation: getRichTextLength(explanation) > 0 ? explanation : null,
       };
       const res = initialQuestion
@@ -284,9 +294,23 @@ export function QuestionComposer({
       </div>
 
       <div className="space-y-3" ref={optionsFieldRef}>
-        <FieldLabel tip="Click the option badge (1–4) to mark the correct official answer.">
-          Answer Options
-        </FieldLabel>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <FieldLabel
+            optional
+            tip="Add MCQ options and click a badge (1–4) to mark the official answer, or leave unmarked/blank to ask the community for an answer."
+          >
+            Answer Options
+          </FieldLabel>
+          {correctOptionIds.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setCorrectOptionIds([])}
+              className="text-xs font-semibold text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-400 dark:hover:text-slate-100"
+            >
+              Clear answer key (ask community)
+            </button>
+          ) : null}
+        </div>
         {options.map((opt) => {
           const isCorrect = correctOptionIds.includes(opt.id);
           return (
@@ -294,7 +318,9 @@ export function QuestionComposer({
               <button
                 type="button"
                 onClick={() => {
-                  setCorrectOptionIds([opt.id]);
+                  setCorrectOptionIds((prev) =>
+                    prev.includes(opt.id) ? [] : [opt.id],
+                  );
                   if (errors.correct) {
                     setErrors((prev) => ({ ...prev, correct: undefined }));
                   }
@@ -324,12 +350,18 @@ export function QuestionComposer({
                     setErrors((prev) => ({ ...prev, options: undefined }));
                   }
                 }}
-                placeholder={`Option (${opt.label}) text`}
+                placeholder={`Option (${opt.label}) text (optional)`}
                 className="sb-input min-w-0 flex-1"
               />
             </div>
           );
         })}
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {correctOptionIds.length > 0 &&
+          options.filter((o) => o.text.trim().length > 0).length >= 2
+            ? `Answer key marked: Option (${correctOptionIds.join(", ")}) — eligible for CBT mocks & drills.`
+            : "No answer key selected — publishes as “Needs Answer” for peer solutions (excluded from CBT mocks)."}
+        </p>
         {errors.options ? (
           <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
             {errors.options}
@@ -370,7 +402,7 @@ export function QuestionComposer({
           href={
             initialQuestion
               ? `/learn/questions/${initialQuestion.slug}`
-              : "/learn?tab=questions"
+              : cancelHref ?? "/learn?tab=questions"
           }
         />
         <SubmitBtnWithAuth

@@ -12,6 +12,7 @@ import { useListFilters } from "@/hooks/useListFilters";
 import { listEmptyMessage } from "@/lib/list-search";
 import { serializeFilterValues } from "@/lib/list-filters/parse";
 import type { FilterValues } from "@/lib/list-filters/types";
+import { withReturnTo } from "@/lib/exam-prep/navigation";
 import {
   buildExamQuestionFilterSpec,
   type ExamSubjectFilterSource,
@@ -65,6 +66,29 @@ export function ExamQuestionList({
 
   const appliedFilterKey = serializeFilterValues(appliedValues);
   const initialFilterKey = serializeFilterValues(initialFilterValues);
+  const currentQuestionBankUrl = useMemo(() => {
+    const qs = new URLSearchParams({ tab: "questions" });
+    if (appliedQuery) qs.set("q", appliedQuery);
+    const subj = appliedValues.subject?.[0];
+    const unit = appliedValues.unit?.[0];
+    const status = appliedValues.status?.[0];
+    if (subj) qs.set("subject", subj);
+    if (unit) qs.set("unit", unit);
+    if (status) qs.set("status", status);
+    if (paperSlug) qs.set("paper", paperSlug);
+    return `/learn?${qs.toString()}`;
+  }, [appliedQuery, appliedValues.subject, appliedValues.unit, appliedValues.status, paperSlug]);
+
+  const activeSubject = subjects.find((s) => s.slug === appliedValues.subject?.[0]);
+  const activeUnit = activeSubject?.units?.find(
+    (u) => u.slug === appliedValues.unit?.[0],
+  );
+  const totalScopedCount = !appliedQuery && !paperSlug && !appliedValues.status?.length
+    ? activeUnit?.questionCount ??
+      activeSubject?.questionCount ??
+      subjects.reduce((acc, s) => acc + (s.questionCount ?? 0), 0)
+    : null;
+
   const queryKey = useMemo(
     () => ["examQuestions", appliedQuery, appliedFilterKey, paperSlug ?? ""],
     [appliedFilterKey, appliedQuery, paperSlug],
@@ -94,15 +118,23 @@ export function ExamQuestionList({
         onClearAll={clearAll}
         className="mb-4"
         trailing={
-          syllabusHref ? (
-            <Link
-              href={syllabusHref}
-              className="text-xs font-semibold text-emerald-700 underline-offset-4 hover:underline dark:text-emerald-400"
-              prefetch={false}
-            >
-              Syllabus Hub →
-            </Link>
-          ) : null
+          <div className="flex flex-wrap items-center gap-3">
+            {totalScopedCount !== null && totalScopedCount > 0 ? (
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                {totalScopedCount.toLocaleString("en-US")}{" "}
+                {totalScopedCount === 1 ? "question" : "questions"}
+              </span>
+            ) : null}
+            {syllabusHref ? (
+              <Link
+                href={withReturnTo(syllabusHref, currentQuestionBankUrl)}
+                className="text-xs font-semibold text-emerald-700 underline-offset-4 hover:underline dark:text-emerald-400"
+                prefetch={false}
+              >
+                Syllabus Hub →
+              </Link>
+            ) : null}
+          </div>
         }
       />
 
@@ -125,6 +157,7 @@ export function ExamQuestionList({
             subjectSlug: appliedValues.subject?.[0],
             unitSlug: appliedValues.unit?.[0],
             paperSlug,
+            status: appliedValues.status?.[0],
             limit: EXAM_LIST_PAGE_SIZE,
             cursor,
           }) as unknown as Promise<ExamQuestionCardData[]>
@@ -134,6 +167,7 @@ export function ExamQuestionList({
             key={question.id}
             question={question}
             currentUserId={currentUserId}
+            returnTo={currentQuestionBankUrl}
           />
         )}
         className="flex flex-col gap-5"

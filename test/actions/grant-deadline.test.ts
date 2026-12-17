@@ -1,9 +1,9 @@
 /**
- * Research grant deadline, deadline note, and eligibility.
+ * Research grant deadline and rolling option.
  *
- * The grant form collects a last date, an optional free-text note for vague
- * deadlines, and eligibility. A form can be bypassed, so the server must parse
- * the date, store empty values as NULL, and enforce the declared bounds.
+ * The grant form collects a last date or a rolling-applications toggle. A form
+ * can be bypassed, so the server must parse the date, clear the date when
+ * rolling is checked, and store empty values as NULL.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -70,7 +70,7 @@ const baseFields = (overrides: Record<string, string> = {}) => ({
   ...overrides,
 });
 
-describe("research grant deadline and eligibility", () => {
+describe("research grant deadline and rolling", () => {
   beforeEach(() => {
     resetFakeDb();
     mockCurrentUser = { id: AUTHOR };
@@ -85,13 +85,11 @@ describe("research grant deadline and eligibility", () => {
     ]);
   });
 
-  it("stores the parsed last date, note, and eligibility", async () => {
+  it("stores the parsed last date when not rolling", async () => {
     const result = await createResearchGrant(
       formOf(
         baseFields({
           deadline: "2030-01-15",
-          deadlineLabel: "Rolling",
-          eligibility: "  PhD holders  ",
         }),
       ),
     );
@@ -99,8 +97,23 @@ describe("research grant deadline and eligibility", () => {
     expect(result.success).toBe(true);
     const [row] = fakeDb.rows("researchGrant");
     expect(row.deadline).toEqual(new Date("2030-01-15"));
-    expect(row.deadlineLabel).toBe("Rolling");
-    expect(row.eligibility).toBe("PhD holders");
+    expect(row.isRolling).toBe(false);
+  });
+
+  it("stores isRolling=true and clears deadline when rolling is checked", async () => {
+    const result = await createResearchGrant(
+      formOf(
+        baseFields({
+          deadline: "2030-01-15",
+          isRolling: "on",
+        }),
+      ),
+    );
+
+    expect(result.success).toBe(true);
+    const [row] = fakeDb.rows("researchGrant");
+    expect(row.isRolling).toBe(true);
+    expect(row.deadline).toBeNull();
   });
 
   it("stores an omitted last date as null", async () => {
@@ -108,22 +121,12 @@ describe("research grant deadline and eligibility", () => {
 
     const [row] = fakeDb.rows("researchGrant");
     expect(row.deadline).toBeNull();
-    expect(row.deadlineLabel).toBeNull();
-    expect(row.eligibility).toBeNull();
+    expect(row.isRolling).toBe(false);
   });
 
   it("rejects a malformed last date without writing", async () => {
     const result = await createResearchGrant(
       formOf(baseFields({ deadline: "not-a-date" })),
-    );
-
-    expect(result.success).toBe(false);
-    expect(fakeDb.rows("researchGrant")).toHaveLength(0);
-  });
-
-  it("rejects eligibility past the declared limit", async () => {
-    const result = await createResearchGrant(
-      formOf(baseFields({ eligibility: "x".repeat(513) })),
     );
 
     expect(result.success).toBe(false);

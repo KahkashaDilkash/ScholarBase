@@ -8,7 +8,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { sanitizeRichHtml } from "@/lib/sanitize";
-import { extractImageUrlsFromHtml, linkifyUrlsInHtml } from "@/lib/html";
+import { extractImageUrlsFromHtml, linkifyUrlsInHtml, stripHtmlTags } from "@/lib/html";
 import {
   linkifyMentionsInHtml,
   linkifyMentionsInMarkdown,
@@ -176,6 +176,14 @@ export function RichContent({
   const imageUrls = useMemo(() => extractImageUrlsFromHtml(safeHtml), [safeHtml]);
 
   if (!normalized) {
+    return null;
+  }
+
+  if (
+    isHtml &&
+    stripHtmlTags(normalized).length === 0 &&
+    !/<(img|hr|table|pre)\b/i.test(normalized)
+  ) {
     return null;
   }
 

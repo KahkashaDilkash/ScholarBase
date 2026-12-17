@@ -18,6 +18,7 @@ import { allowSearchRequest } from "@/lib/search-rate-limit";
 
 import { COMMENT_PAGE_SIZE, MAX_SOCIAL_POST_CONTENT } from "@/lib/constants";
 import { getRichTextLength } from "@/lib/html";
+import { formatNotificationPreview } from "@/lib/notification-text";
 import { VISIBLE_PARENT_COMMENT_WHERE } from "@/lib/comment-visibility";
 import {
   handleVoteTransaction,
@@ -309,6 +310,8 @@ export async function createSocialPost(formData: FormData) {
     publishedImageUrl = promoted.coverUrl;
   }
 
+  const plainPreview = formatNotificationPreview(content);
+
   const post = await prisma.$transaction(async (tx) => {
     const newPost = await tx.socialPost.create({
       data: {
@@ -327,7 +330,7 @@ export async function createSocialPost(formData: FormData) {
         action: "PUBLISHED",
         moduleType: "SOCIAL_POST",
         entityId: newPost.id,
-        entityTitle: content.substring(0, 100),
+        entityTitle: plainPreview.slice(0, 100),
       },
     });
 
@@ -346,7 +349,7 @@ export async function createSocialPost(formData: FormData) {
       targetType: "post",
       targetId: post.id,
       title: `${user.name || user.email?.split("@")[0] || "Someone"} posted an update`,
-      body: content.slice(0, 120),
+      body: plainPreview.slice(0, 120),
     }),
     notifyMentionedUsers({
       actorId: authUser.id,
@@ -355,7 +358,7 @@ export async function createSocialPost(formData: FormData) {
       targetType: "post",
       targetId: post.id,
       titleFactory: (handle) => `@${handle} mentioned you in a post`,
-      bodyFactory: () => content.slice(0, 120),
+      bodyFactory: () => plainPreview.slice(0, 120),
       mentions,
     }),
   ]);

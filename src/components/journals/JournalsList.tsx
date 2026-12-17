@@ -3,15 +3,17 @@
 import { useMemo } from "react";
 import { useIsFetching } from "@tanstack/react-query";
 import { useListSearch } from "@/hooks/useListSearch";
+import { useListFilters } from "@/hooks/useListFilters";
 import { listEmptyMessage } from "@/lib/list-search";
+import { JOURNAL_FILTER_SPEC } from "@/lib/list-filters/journal";
 import { serializeFilterValues } from "@/lib/list-filters/parse";
 import type { FilterValues } from "@/lib/list-filters/types";
 import { SearchInput } from "@/components/ui/SearchInput";
+import { ListFilterBar } from "@/components/ui/filters/ListFilterBar";
 import { JournalCard } from "./JournalCard";
 import type { JournalWithAuthor } from "@/types/cards";
 import { CacheBackedList } from "@/components/layout/CacheBackedList";
 import { getJournals } from "@/app/actions/journals";
-import { useJournalFilters } from "./JournalFilterContext";
 import { useJournalFinderResults } from "./JournalFinderResultsContext";
 
 export function JournalsList({
@@ -29,7 +31,11 @@ export function JournalsList({
     "/journal-finder",
     initialQuery,
   );
-  const { appliedValues, appliedCount, clearAll } = useJournalFilters();
+  const { values, appliedValues, appliedCount, toggle, clearAll } = useListFilters(
+    JOURNAL_FILTER_SPEC,
+    "/journal-finder",
+    initialFilters,
+  );
   const { results, setResults } = useJournalFinderResults();
   const filterKey = serializeFilterValues(appliedValues);
   // Client-side search: the key tracks the applied term and filters, so a new
@@ -108,6 +114,13 @@ export function JournalsList({
               className="mb-4"
             />
           </form>
+          <ListFilterBar
+            spec={JOURNAL_FILTER_SPEC}
+            values={values}
+            onToggle={toggle}
+            onClearAll={clearAll}
+            className="mb-4"
+          />
           <CacheBackedList<JournalWithAuthor>
             queryKey={queryKey}
             initialItems={isServerQuery ? journals : undefined}

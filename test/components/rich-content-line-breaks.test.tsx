@@ -49,3 +49,11 @@ it("collapses them to spaces by default", () => {
   expect(container.querySelector("br")).toBeNull();
   expect(container.textContent).toContain("A. First\nB. Second\nC. Third");
 });
+
+it("preserves empty paragraphs between content while hiding completely empty HTML", () => {
+  draw("<p>First</p><p></p><p>Second</p>", false);
+  expect(container.querySelectorAll("p")).toHaveLength(3);
+
+  draw("<p></p>", false);
+  expect(container.innerHTML).toBe("");
+});

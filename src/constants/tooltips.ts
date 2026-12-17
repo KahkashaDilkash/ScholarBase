@@ -92,7 +92,7 @@ export const EVENT_APPLY_LINK_TIP = "URL to the submission portal / registration
 // ACADEMIC POSITIONS MODULE
 // -----------------------------------------------------------------------------
 export const POSITION_TYPE_TIP = "Choose the kind of appointment: postdoctoral, research fellow, research staff, faculty, PhD researcher, or other.";
-export const EMPLOYMENT_TYPE_TIP = "The nature of the appointment: permanent, contractual, adhoc, visiting, guest faculty, or other.";
+export const EMPLOYMENT_TYPE_TIP = "The nature of the appointment: permanent, tenure-track, contractual, adhoc, visiting, guest faculty, or other.";
 export const POSITION_TITLE_TIP = "The official position title or designation.";
 export const POSITION_INSTITUTION_TIP = "The name of the institution or organization hiring.";
 export const POSITION_DEPARTMENT_TIP = "The hiring department or unit (e.g., Department of Physics). Optional.";
@@ -131,9 +131,8 @@ export const GRANT_AMOUNT_TIP = "The funding amount or fellowship details (e.g.,
 export const GRANT_APPLY_LINK_TIP = "URL to the grant application portal or an email address for applications.";
 export const GRANT_INFO_LINK_TIP = "URL to detailed information about the grant.";
 export const GRANT_DESCRIPTION_TIP = "Eligibility criteria, application process, and required documents.";
-export const GRANT_DEADLINE_TIP = "Last date to apply. Leave empty when the grant is rolling.";
-export const GRANT_DEADLINE_LABEL_TIP = "Optional short text shown instead of the date, e.g. \"Rolling\" or \"Open until filled\".";
-export const GRANT_ELIGIBILITY_TIP = "Who can apply: degree, experience, institution, or other requirements.";
+export const GRANT_DEADLINE_TIP = "The last date to submit the application.";
+export const GRANT_ROLLING_TIP = "Use this when applications are reviewed continuously and the funder has not published a fixed closing date.";
 
 // -----------------------------------------------------------------------------
 // SUPERVISORS MODULE

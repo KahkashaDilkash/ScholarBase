@@ -15,3 +15,32 @@ export function isStaleServerActionError(error: unknown): boolean {
     message.includes("Failed to find Server Action")
   );
 }
+
+/**
+ * Wraps a form Server Action invocation on the client so unexpected transport
+ * or stale-deploy errors return an inline `{ success: false, message }` object
+ * without unmounting the form or losing user input, while letting Next.js
+ * navigation/redirect errors propagate normally.
+ */
+export async function runResilientFormAction<T extends { success: boolean; message: string }>(
+  invoke: () => Promise<T>,
+  messages: { stale: string; fallback: string },
+): Promise<T | { success: false; message: string }> {
+  try {
+    return await invoke();
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "digest" in error &&
+      typeof (error as { digest?: unknown }).digest === "string" &&
+      (error as { digest: string }).digest.startsWith("NEXT_REDIRECT")
+    ) {
+      throw error;
+    }
+    return {
+      success: false,
+      message: isStaleServerActionError(error) ? messages.stale : messages.fallback,
+    };
+  }
+}

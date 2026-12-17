@@ -292,6 +292,20 @@ export const ENTITY_CONFIG = {
     parentFk: 'journalReviewId',
     commentFk: 'journalReviewId',
   },
+  EXAM_QUESTION_ANSWER: {
+    model: 'examQuestionAnswer' as const,
+    voteModel: 'examQuestionAnswerVote' as const,
+    bookmarkModel: null,
+    commentModel: null,
+    commentVoteModel: null,
+    get parent() { return (prisma as any)[this.model] },
+    get vote() { return (prisma as any)[this.voteModel] },
+    get comment() { return undefined },
+    get commentVote() { return undefined },
+    titleField: 'content',
+    parentFk: 'answerId',
+    commentFk: 'answerId',
+  },
 } as const
 
 export const VOTE_CONFIG = ENTITY_CONFIG
@@ -303,9 +317,9 @@ export function getDelegates(moduleKey: ModuleKey, client: any) {
   return {
     parent: client[config.model] as AnyDelegate,
     vote: client[config.voteModel] as AnyDelegate,
-    bookmark: client[config.bookmarkModel] as AnyDelegate,
-    comment: client[config.commentModel] as AnyDelegate,
-    commentVote: client[config.commentVoteModel] as AnyDelegate,
+    bookmark: (config.bookmarkModel ? client[config.bookmarkModel] : undefined) as AnyDelegate,
+    comment: (config.commentModel ? client[config.commentModel] : undefined) as AnyDelegate,
+    commentVote: (config.commentVoteModel ? client[config.commentVoteModel] : undefined) as AnyDelegate,
     config,
   }
 }
@@ -321,6 +335,7 @@ const MODULE_VOTE_TARGET_TYPE: Record<ModuleKey, string> = {
   JOURNAL: 'journal',
   EXAM: 'exam',
   EXAM_QUESTION: 'examQuestion',
+  EXAM_QUESTION_ANSWER: 'examQuestionAnswer',
   RESEARCH_SURVEY: 'survey',
   CALL_FOR_PAPER: 'callForPaper',
   ADMISSION: 'admission',
@@ -416,6 +431,9 @@ export async function handleBookmarkTransaction(
 
   return prisma.$transaction(async (tx) => {
     const { parent, bookmark } = getDelegates(moduleKey, tx)
+    if (!bookmark) {
+      throw new Error(`Bookmarks are not enabled for module: ${module}`)
+    }
 
     // Sequential, not `Promise.all`: every `tx` query runs on the single
     // connection the transaction checked out, so `pg` cannot execute two at
@@ -560,6 +578,15 @@ export async function handleVoteTransaction(
       if (review?.journalId) {
         nestedTargetId = `${review.journalId}/${entityId}`
       }
+    } else if (module === 'EXAM_QUESTION_ANSWER') {
+      const answer = await (tx.examQuestionAnswer as unknown as AnyDelegate).findUnique({
+        where: { id: entityId },
+        select: { question: { select: { slug: true } } },
+      })
+      const qSlug = (answer as { question?: { slug?: string } } | null)?.question?.slug
+      if (qSlug) {
+        nestedTargetId = `${qSlug}/${entityId}`
+      }
     }
 
     await tx.userActivity.create({
@@ -612,6 +639,9 @@ export async function handleCommentVoteTransaction(
   return prisma.$transaction(async (tx) => {
     // Dynamically bind delegates to the transaction context (tx)
     const { parent, comment: commentModel, commentVote } = getDelegates(moduleKey, tx)
+    if (!commentModel || !commentVote) {
+      throw new Error(`Comments are not enabled for module: ${moduleKey}`)
+    }
 
     // Sequential for the same reason as the vote path: one transaction holds
     // one pooled client, so parallel `tx` queries only queue.
@@ -713,6 +743,9 @@ export async function createCommentTransaction(
 
   return prisma.$transaction(async (tx) => {
     const { parent, comment: commentModel } = getDelegates(moduleName, tx)
+    if (!commentModel) {
+      throw new Error(`Comments are not enabled for module: ${moduleName}`)
+    }
 
     const parentEntity = await parent.findUnique({
       where: { id: entityId },
@@ -853,6 +886,9 @@ export async function deleteCommentTransaction(
 
   return prisma.$transaction(async (tx) => {
     const { parent, comment: commentModel } = getDelegates(moduleName, tx)
+    if (!commentModel) {
+      throw new Error(`Comments are not enabled for module: ${moduleName}`)
+    }
 
     const comment = await commentModel.findUnique({
       where: { id: commentId },
@@ -988,6 +1024,12 @@ export async function resolveNestedNotificationTargetId(
       select: { journalId: true },
     });
     if (review?.journalId) return `${review.journalId}/${targetId}`;
+  } else if (moduleKey === "EXAM_QUESTION_ANSWER") {
+    const answer = await (tx as any).examQuestionAnswer.findUnique({
+      where: { id: targetId },
+      select: { question: { select: { slug: true } } },
+    });
+    if (answer?.question?.slug) return `${answer.question.slug}/${targetId}`;
   }
   return targetId;
 }

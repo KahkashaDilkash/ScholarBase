@@ -13,11 +13,13 @@ describe("Learning Zone add-question route", () => {
     ).toBe(false);
 
     expect(read("src/app/learn/add/page.tsx")).toContain(
-      'redirect("/login?next=/learn/add")',
+      'withReturnTo("/learn/add", returnTo)',
     );
-    expect(read("src/app/learn/page.tsx")).toContain('addHref="/learn/add"');
+    expect(read("src/app/learn/page.tsx")).toContain(
+      'addHref={withReturnTo("/learn/add", currentTabUrl)}',
+    );
     expect(read("src/components/exam-prep/LeaderboardsView.tsx")).toContain(
-      'href="/learn/add"',
+      'href={withReturnTo("/learn/add", currentLeaderboardUrl)}',
     );
   });
 

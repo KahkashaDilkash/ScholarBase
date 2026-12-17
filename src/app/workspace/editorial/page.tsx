@@ -173,7 +173,7 @@ export default async function EditorialPage({
               venueId: { in: deskVenueIds },
               status: { in: ["SUBMITTED", "UNDER_REVIEW", "REVISION_REQUIRED"] },
             },
-            orderBy: { createdAt: "asc" },
+            orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
             select: {
               id: true,
               title: true,

@@ -1,20 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createExamQuestion,
+  createExamQuestionAnswer,
+  deleteExamQuestion,
+  deleteExamQuestionAnswer,
   getExamPaperPage,
   getExamPrepLeaderboards,
   getExamSubjectsWithUnits,
   startMockAttempt,
   submitMockAttempt,
-  submitQuestionCorrection,
   updateExamQuestion,
+  updateExamQuestionAnswer,
 } from "@/app/actions/exam-prep";
+import { notifyUserById } from "@/lib/notifications";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 const { mockPrisma } = vi.hoisted(() => {
   const client = {
-    examSubject: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn() },
-    examSyllabusUnit: { findFirst: vi.fn(), upsert: vi.fn() },
+    examSubject: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn(), update: vi.fn() },
+    examSyllabusUnit: { findFirst: vi.fn(), upsert: vi.fn(), update: vi.fn() },
     examPaper: { findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     examQuestion: {
       create: vi.fn(),
@@ -22,7 +26,13 @@ const { mockPrisma } = vi.hoisted(() => {
       findMany: vi.fn(),
       update: vi.fn(),
     },
-    questionCorrection: { create: vi.fn() },
+    examQuestionAnswer: {
+      create: vi.fn(),
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      update: vi.fn(),
+    },
     mockAttempt: { create: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     mockResponse: { createMany: vi.fn() },
     user: { findMany: vi.fn(), update: vi.fn() },
@@ -41,6 +51,7 @@ vi.mock("@/lib/db", () => ({ default: mockPrisma }));
 let isFrozen = false;
 let rateAllowed = true;
 let isAdmin = false;
+let isAuthorized = false;
 
 vi.mock("@/lib/auth", () => ({
   getActiveUser: vi.fn(async () => ({
@@ -50,7 +61,7 @@ vi.mock("@/lib/auth", () => ({
   getCurrentUser: vi.fn(async () => ({ id: "user-1", isAdmin })),
   requireCurrentUser: vi.fn(async () => ({ id: "user-1", isAdmin, isFrozen })),
   isUserAdmin: vi.fn(async () => isAdmin),
-  isAuthorizedOrAdmin: vi.fn(async () => false),
+  isAuthorizedOrAdmin: vi.fn(async () => isAuthorized),
 }));
 
 vi.mock("@/lib/rate-limit", () => ({
@@ -73,8 +84,15 @@ vi.mock("@/lib/tri-split/modules/profile-tab", () => ({
   revalidateBookmarkersForDeletedContent: vi.fn(),
   revalidateProfileContent: vi.fn(),
 }));
+vi.mock("@/lib/activity", () => ({
+  hideContentActivity: vi.fn(),
+}));
+vi.mock("@/lib/deletion", () => ({
+  resolvePostDeletePermission: vi.fn(async () => "AUTHOR"),
+}));
 vi.mock("@/lib/notifications", () => ({
   notifyFollowersOfActivity: vi.fn(),
+  notifyUserById: vi.fn(),
   deleteAllNotificationsForContent: vi.fn(),
 }));
 vi.mock("next/cache", () => ({
@@ -96,6 +114,7 @@ describe("exam-prep server actions", () => {
     isFrozen = false;
     rateAllowed = true;
     isAdmin = false;
+    isAuthorized = false;
     mockPrisma.mockAttempt.findFirst.mockResolvedValue(null);
     mockPrisma.examPaper.findMany.mockResolvedValue([]);
     mockAllowSearchRequest.mockClear();
@@ -144,6 +163,81 @@ describe("exam-prep server actions", () => {
       where: { id: "user-1" },
       data: { examQuestionCount: { increment: 1 } },
     });
+    expect(mockPrisma.examSubject.update).toHaveBeenCalledWith({
+      where: { id: "subj-1" },
+      data: { questionCount: { increment: 1 } },
+    });
+    expect(mockPrisma.examSyllabusUnit.update).toHaveBeenCalledWith({
+      where: { id: "unit-5" },
+      data: { questionCount: { increment: 1 } },
+    });
+  });
+
+  it("allows posting an unanswered question without options or key and keeps it noindex", async () => {
+    mockPrisma.examSubject.findUnique.mockResolvedValue({
+      id: "subj-1",
+      slug: "ugc-net-commerce",
+    });
+    mockPrisma.examQuestion.create.mockResolvedValue({
+      id: "q-open-1",
+      slug: "ugc-net-commerce-open-question",
+      stem: "Why does Kruskal-Wallis require ranked independent samples?",
+    });
+
+    const res = await createExamQuestion({
+      subjectId: "subj-1",
+      stem: "Why does Kruskal-Wallis require ranked independent samples?",
+      options: [],
+      correctOptionIds: [],
+      answerStatus: "UNANSWERED",
+    });
+
+    expect(res.success).toBe(true);
+    expect(mockPrisma.examQuestion.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          isIndexable: false,
+          reviewStatus: "NEEDS_REVIEW",
+          answerStatus: "UNANSWERED",
+          correctOptionIds: [],
+          options: [],
+        }),
+      }),
+    );
+  });
+
+  it("decrements materialized subject, unit, and paper counters on deleteExamQuestion", async () => {
+    mockPrisma.examQuestion.findUnique.mockResolvedValue({
+      id: "q-1",
+      authorId: "user-1",
+      totalVotes: 3,
+      isDeleted: false,
+      subjectId: "subj-1",
+      unitId: "unit-5",
+      paperId: "paper-1",
+    });
+
+    const res = await deleteExamQuestion("q-1");
+    expect(res.success).toBe(true);
+    expect(mockPrisma.examSubject.update).toHaveBeenCalledWith({
+      where: { id: "subj-1" },
+      data: { questionCount: { decrement: 1 } },
+    });
+    expect(mockPrisma.examSyllabusUnit.update).toHaveBeenCalledWith({
+      where: { id: "unit-5" },
+      data: { questionCount: { decrement: 1 } },
+    });
+    expect(mockPrisma.examPaper.update).toHaveBeenCalledWith({
+      where: { id: "paper-1" },
+      data: { questionCount: { decrement: 1 } },
+    });
+    expect(mockPrisma.user.update).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      data: {
+        examQuestionCount: { decrement: 1 },
+        reputation: { decrement: 3 },
+      },
+    });
   });
 
   it("never exposes correctOptionIds or explanation when starting an active CBT mock", async () => {
@@ -176,6 +270,18 @@ describe("exam-prep server actions", () => {
     });
 
     expect(res.success).toBe(true);
+    expect(mockPrisma.examQuestion.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          isDeleted: false,
+          answerStatus: { not: "UNANSWERED" },
+          OR: [
+            { answerStatus: "DROPPED" },
+            { correctOptionIds: { isEmpty: false } },
+          ],
+        }),
+      }),
+    );
     if (res.success && res.data) {
       const q = res.data.questions[0] as Record<string, unknown>;
       expect(q.correctOptionIds).toBeUndefined();
@@ -272,21 +378,123 @@ describe("exam-prep server actions", () => {
     expect(mockPrisma.examPaper.update).toHaveBeenCalled();
   });
 
-  it("creates a QuestionCorrection without touching Report", async () => {
+  it("creates a community answer, updates counters, and notifies the question author", async () => {
     mockPrisma.examQuestion.findUnique.mockResolvedValue({
       id: "q-1",
+      slug: "q-1-slug",
+      stem: "Which test compares two independent samples?",
+      authorId: "author-2",
+      options: [
+        { id: "1", label: "1", text: "Mann-Whitney" },
+        { id: "3", label: "3", text: "Kruskal-Wallis" },
+      ],
       isDeleted: false,
       isFrozen: false,
     });
-    mockPrisma.questionCorrection.create.mockResolvedValue({ id: "corr-1" });
-
-    const res = await submitQuestionCorrection({
-      questionId: "q-1",
-      field: "ANSWER_KEY",
-      suggestedAnswerIds: ["3"],
-      reason: "Official NTA Final Answer Key changed option 2 to 3.",
+    mockPrisma.examQuestionAnswer.findFirst.mockResolvedValue(null);
+    mockPrisma.examQuestionAnswer.create.mockResolvedValue({
+      id: "ans-1",
+      content: "<p>Official NTA Final Answer Key changed option 2 to 3.</p>",
+      proposedOptionIds: ["3"],
+      totalVotes: 0,
+      isFrozen: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      editedAt: null,
+      authorId: "user-1",
+      author: { id: "user-1", name: "Test Scholar", handle: null, avatarUrl: null },
     });
+
+    const res = await createExamQuestionAnswer({
+      questionId: "q-1",
+      content: "<p>Official NTA Final Answer Key changed option 2 to 3.</p>",
+      proposedOptionIds: ["3"],
+    });
+
     expect(res.success).toBe(true);
+    expect(mockPrisma.examQuestion.update).toHaveBeenCalledWith({
+      where: { id: "q-1" },
+      data: { totalAnswers: { increment: 1 } },
+    });
+    expect(mockPrisma.user.update).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      data: { examQuestionAnswerCount: { increment: 1 } },
+    });
+    expect(notifyUserById).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipientId: "author-2",
+        targetType: "examQuestionAnswer",
+        targetId: "q-1-slug/ans-1",
+      }),
+    );
+  });
+
+  it("enforces one active community answer per scholar per question", async () => {
+    mockPrisma.examQuestion.findUnique.mockResolvedValue({
+      id: "q-1",
+      slug: "q-1-slug",
+      stem: "Sample question stem?",
+      authorId: "author-2",
+      options: [{ id: "1", label: "1", text: "Option A" }],
+      isDeleted: false,
+      isFrozen: false,
+    });
+    mockPrisma.examQuestionAnswer.findFirst.mockResolvedValue({ id: "ans-existing" });
+
+    const res = await createExamQuestionAnswer({
+      questionId: "q-1",
+      content: "<p>Trying to post a second answer for the same question.</p>",
+      proposedOptionIds: ["1"],
+    });
+
+    expect(res.success).toBe(false);
+    expect(mockPrisma.examQuestionAnswer.create).not.toHaveBeenCalled();
+  });
+
+  it("updates and soft-deletes a community answer while keeping counters in sync", async () => {
+    isAuthorized = true;
+    mockPrisma.examQuestionAnswer.findUnique
+      .mockResolvedValueOnce({
+        id: "ans-1",
+        authorId: "user-1",
+        questionId: "q-1",
+        isDeleted: false,
+        isFrozen: false,
+        question: {
+          options: [{ id: "1", label: "1", text: "Option A" }],
+          isDeleted: false,
+        },
+      })
+      .mockResolvedValueOnce({
+        id: "ans-1",
+        questionId: "q-1",
+        authorId: "user-1",
+        totalVotes: 2,
+        isDeleted: false,
+        question: { slug: "q-1-slug" },
+      });
+    mockPrisma.examQuestionAnswer.update.mockResolvedValue({ id: "ans-1" });
+
+    const updated = await updateExamQuestionAnswer({
+      answerId: "ans-1",
+      content: "<p>Updated step-by-step derivation for option 1.</p>",
+      proposedOptionIds: ["1"],
+    });
+    expect(updated.success).toBe(true);
+
+    const deleted = await deleteExamQuestionAnswer("ans-1");
+    expect(deleted.success).toBe(true);
+    expect(mockPrisma.examQuestion.update).toHaveBeenCalledWith({
+      where: { id: "q-1" },
+      data: { totalAnswers: { decrement: 1 } },
+    });
+    expect(mockPrisma.user.update).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      data: {
+        examQuestionAnswerCount: { decrement: 1 },
+        reputation: { decrement: 2 },
+      },
+    });
   });
 
   it("auto-seeds syllabus subjects and units when DB is empty", async () => {
@@ -390,6 +598,8 @@ describe("exam-prep server actions", () => {
       isDeleted: false,
       isFrozen: false,
       canonicalQuestionId: null,
+      subjectId: "subj-1",
+      unitId: null,
     });
     mockPrisma.examSubject.findUnique.mockResolvedValue({ id: "subj-1" });
     mockPrisma.examQuestion.update.mockResolvedValue({
@@ -436,6 +646,8 @@ describe("exam-prep server actions", () => {
       isDeleted: false,
       isFrozen: false,
       canonicalQuestionId: null,
+      subjectId: "subj-2",
+      unitId: null,
     });
 
     const res = await updateExamQuestion({

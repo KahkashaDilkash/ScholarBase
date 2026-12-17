@@ -29,6 +29,7 @@ enum PositionType {
 
 enum EmploymentType {
   PERMANENT
+  TENURE_TRACK
   CONTRACTUAL
   ADHOC
   VISITING
@@ -95,11 +96,13 @@ model ResearchGrant {
   description     String
   applyLink       String?
   infoLink        String?
-  /// Last date to apply. Orderable; `deadlineLabel` overrides its display.
+  /// Last date to apply. Null when `isRolling` is true or no closing date is set.
   deadline        DateTime?
-  /// Free-text override for vague deadlines ("Rolling", "Open until filled").
+  /// True when applications are accepted on a rolling basis with no fixed date.
+  isRolling       Boolean   @default(false)
+  /// Deprecated free-text override kept for legacy rows.
   deadlineLabel   String?
-  /// Who can apply, in plain text.
+  /// Deprecated plain-text eligibility field kept for legacy rows.
   eligibility     String?
   authorId        String
   createdAt       DateTime  @default(now())

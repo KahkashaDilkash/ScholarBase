@@ -29,6 +29,7 @@ type NetnoKitDraft = {
   maxComments: string;
   includeReplies: boolean;
   anonymize: boolean;
+  order: "relevance" | "time";
 };
 
 export default function NetnoKitStudio() {
@@ -44,6 +45,7 @@ export default function NetnoKitStudio() {
       maxComments: "1000",
       includeReplies: false,
       anonymize: true,
+      order: "relevance",
     },
   );
   const url = draftFields.url;
@@ -52,12 +54,14 @@ export default function NetnoKitStudio() {
   const maxComments = draftFields.maxComments;
   const includeReplies = draftFields.includeReplies;
   const anonymize = draftFields.anonymize;
+  const order = draftFields.order ?? "relevance";
   const setUrl = (value: string) => updateDraftField("url", value);
   const setProvider = (value: NetnoKitDraft["provider"]) => updateDraftField("provider", value);
   const setApiKey = (value: string) => updateDraftField("apiKey", value);
   const setMaxComments = (value: string) => updateDraftField("maxComments", value);
   const setIncludeReplies = (value: boolean) => updateDraftField("includeReplies", value);
   const setAnonymize = (value: boolean) => updateDraftField("anonymize", value);
+  const setOrder = (value: NetnoKitDraft["order"]) => updateDraftField("order", value);
   const [studySalt] = useState(() => crypto.randomUUID());
   const [collecting, setCollecting] = useState(false);
   const [exporting, setExporting] = useState<"csv" | "xlsx" | null>(null);
@@ -101,6 +105,7 @@ export default function NetnoKitStudio() {
           maxComments: parsedMaxComments,
           includeReplies,
           anonymize,
+          order,
           studySalt,
         }),
       });
@@ -243,31 +248,45 @@ export default function NetnoKitStudio() {
           <div className="mb-4" />
 
           {platform === "youtube" && (
-            <div className="mb-3 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setProvider("youtube-shared")}
-                className={clsx(
-                  "min-h-10 rounded-xl px-4 py-2 text-sm font-semibold transition-all",
-                  provider === "youtube-shared"
-                    ? "bg-slate-950 text-white dark:bg-slate-100 dark:text-slate-950"
-                    : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-                )}
-              >
-                ScholarBase key
-              </button>
-              <button
-                type="button"
-                onClick={() => setProvider("youtube-byok")}
-                className={clsx(
-                  "min-h-10 rounded-xl px-4 py-2 text-sm font-semibold transition-all",
-                  provider === "youtube-byok"
-                    ? "bg-slate-950 text-white dark:bg-slate-100 dark:text-slate-950"
-                    : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-                )}
-              >
-                My own key
-              </button>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setProvider("youtube-shared")}
+                  className={clsx(
+                    "min-h-10 rounded-xl px-4 py-2 text-sm font-semibold transition-all",
+                    provider === "youtube-shared"
+                      ? "bg-slate-950 text-white dark:bg-slate-100 dark:text-slate-950"
+                      : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+                  )}
+                >
+                  ScholarBase key
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProvider("youtube-byok")}
+                  className={clsx(
+                    "min-h-10 rounded-xl px-4 py-2 text-sm font-semibold transition-all",
+                    provider === "youtube-byok"
+                      ? "bg-slate-950 text-white dark:bg-slate-100 dark:text-slate-950"
+                      : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+                  )}
+                >
+                  My own key
+                </button>
+              </div>
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+                Sort
+                <select
+                  aria-label="YouTube comment sort order"
+                  value={order}
+                  onChange={(e) => setOrder(e.target.value as NetnoKitDraft["order"])}
+                  className="sb-select min-h-10 rounded-xl px-3 py-1.5 text-sm"
+                >
+                  <option value="relevance">Top comments</option>
+                  <option value="time">Newest first</option>
+                </select>
+              </label>
             </div>
           )}
 
@@ -418,7 +437,9 @@ export default function NetnoKitStudio() {
                   <article key={comment.commentId} className="rounded-xl border border-slate-200/80 bg-white/55 p-3 dark:border-slate-800 dark:bg-slate-900/50">
                     <p className="text-sm leading-6 text-slate-700 dark:text-slate-300">{comment.cleanedText || comment.text}</p>
                     <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                      {comment.parentId ? "Reply · " : ""}
                       {comment.authorDisplayName || comment.authorUsername || comment.authorId || "Anonymous author"} · {comment.likeCount} likes
+                      {comment.replyCount > 0 ? ` · ${comment.replyCount} replies` : ""}
                     </p>
                   </article>
                 ))}

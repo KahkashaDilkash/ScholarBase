@@ -59,7 +59,7 @@ function seedCommentTree(moduleKey: ModuleKey, opts: {
     isFrozen: opts.rootFrozen ?? false,
   })
 
-  fakeDb.seed(config.commentModel, {
+  fakeDb.seed(config.commentModel!, {
     id: PARENT_COMMENT_ID,
     [config.commentFk]: ENTITY_ID,
     authorId: COMMENT_AUTHOR,
@@ -72,7 +72,7 @@ function seedCommentTree(moduleKey: ModuleKey, opts: {
   })
 
   if (opts.parentHasReplies) {
-    fakeDb.seed(config.commentModel, {
+    fakeDb.seed(config.commentModel!, {
       id: REPLY_COMMENT_ID,
       [config.commentFk]: ENTITY_ID,
       authorId: REPLY_AUTHOR,
@@ -135,7 +135,7 @@ describe("RULE 4 & RULE 3: Comment creation transactions", () => {
 
         expect(result.parentId).toBe(PARENT_COMMENT_ID)
 
-        const parentComment = fakeDb.rows(config.commentModel).find((c) => c.id === PARENT_COMMENT_ID)!
+        const parentComment = fakeDb.rows(config.commentModel!).find((c) => c.id === PARENT_COMMENT_ID)!
         expect(parentComment.totalReplies).toBe(1)
 
         const rootEntity = fakeDb.rows(config.model)[0]
@@ -191,7 +191,7 @@ describe("RULE 4 & RULE 3: Comment deletion mechanics (tombstones & reputation r
         expect(result.showTombstone).toBe(false)
         expect(result.deletedByType).toBe(DeletedByType.AUTHOR)
 
-        const comment = fakeDb.rows(config.commentModel).find((c) => c.id === PARENT_COMMENT_ID)!
+        const comment = fakeDb.rows(config.commentModel!).find((c) => c.id === PARENT_COMMENT_ID)!
         expect(comment.isDeleted).toBe(true)
         expect(comment.deletedById).toBe(COMMENT_AUTHOR)
 
@@ -210,7 +210,7 @@ describe("RULE 4 & RULE 3: Comment deletion mechanics (tombstones & reputation r
         expect(result.showTombstone).toBe(true)
         expect(result.deletedByType).toBe(DeletedByType.AUTHOR)
 
-        const comment = fakeDb.rows(config.commentModel).find((c) => c.id === PARENT_COMMENT_ID)!
+        const comment = fakeDb.rows(config.commentModel!).find((c) => c.id === PARENT_COMMENT_ID)!
         expect(comment.isDeleted).toBe(true)
         expect(comment.totalReplies).toBe(1)
 
@@ -227,7 +227,7 @@ describe("RULE 4 & RULE 3: Comment deletion mechanics (tombstones & reputation r
         expect(result.parentId).toBe(PARENT_COMMENT_ID)
         expect(result.deletedByType).toBe(DeletedByType.AUTHOR)
 
-        const parentComment = fakeDb.rows(config.commentModel).find((c) => c.id === PARENT_COMMENT_ID)!
+        const parentComment = fakeDb.rows(config.commentModel!).find((c) => c.id === PARENT_COMMENT_ID)!
         expect(parentComment.totalReplies).toBe(0)
 
         const replyAuthor = fakeDb.rows("user").find((u) => u.id === REPLY_AUTHOR)!
@@ -240,7 +240,7 @@ describe("RULE 4 & RULE 3: Comment deletion mechanics (tombstones & reputation r
         const result = await deleteCommentTransaction(moduleKey, PARENT_COMMENT_ID, POST_AUTHOR)
 
         expect(result.deletedByType).toBe(DeletedByType.POST_AUTHOR)
-        const comment = fakeDb.rows(config.commentModel).find((c) => c.id === PARENT_COMMENT_ID)!
+        const comment = fakeDb.rows(config.commentModel!).find((c) => c.id === PARENT_COMMENT_ID)!
         expect(comment.deletedByType).toBe(DeletedByType.POST_AUTHOR)
         expect(comment.deletedById).toBe(POST_AUTHOR)
       })

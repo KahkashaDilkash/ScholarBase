@@ -45,6 +45,7 @@ export async function getMyContentFreezeContext(
     COURSE: "course",
     EXAM: "exam",
     EXAM_QUESTION: "examQuestion",
+    EXAM_QUESTION_ANSWER: "examQuestionAnswer",
     MESSAGES: "conversation",
     CONTRIBUTION: "contribution",
     HELP_POST: "helpPost",

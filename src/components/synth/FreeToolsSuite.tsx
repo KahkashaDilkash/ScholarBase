@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -130,6 +130,7 @@ export function FreeToolsSuite({
   const [duplicatesSkipped, setDuplicatesSkipped] = useState(0);
   const [tagging, setTagging] = useState(false);
   const [taggerFilters, setTaggerFilters] = useState<FilterValues>({});
+  const taggerFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // --- Tool 2: PRISMA-S Boolean Query Builder & OpenAlex Live Preview ---
   const [framework, setFramework] = useState<SynthFramework>("PICO");
@@ -383,14 +384,23 @@ export function FreeToolsSuite({
 
       {activeTool === "tagger" ? (
         <div className="space-y-4">
-          <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-4 py-7 text-center transition hover:border-sky-500 hover:bg-sky-50/40 dark:border-slate-700 dark:bg-slate-950/50 dark:hover:border-sky-500 dark:hover:bg-sky-950/30">
-            <input
-              type="file"
-              accept=".ris,.bib,.csv,.txt"
-              multiple
-              className="sr-only"
-              onChange={(e) => handleFileUpload(e.target.files)}
-            />
+          <input
+            ref={taggerFileInputRef}
+            type="file"
+            accept=".ris,.bib,.csv,.txt"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              void handleFileUpload(e.target.files);
+              e.currentTarget.value = "";
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => taggerFileInputRef.current?.click()}
+            disabled={tagging}
+            className="flex w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-4 py-7 text-center transition hover:border-sky-500 hover:bg-sky-50/40 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950/50 dark:hover:border-sky-500 dark:hover:bg-sky-950/30"
+          >
             {tagging ? (
               <Loader2 className="h-8 w-8 animate-spin text-sky-600" />
             ) : (
@@ -406,7 +416,7 @@ export function FreeToolsSuite({
               Supports multiple <code>.ris</code>, <code>.bib</code>, <code>.csv</code>, or{" "}
               <code>.txt</code> files · Deduplicates &amp; tags ABDC A*/A, Scopus Q1–Q4 &amp; WoS in seconds
             </p>
-          </label>
+          </button>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-950">
             <label

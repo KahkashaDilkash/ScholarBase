@@ -50,6 +50,7 @@ export const CONTENT_TABLES = [
   "Journal",
   "Exam",
   "ExamQuestion",
+  "ExamQuestionAnswer",
   "ResearchSurvey",
   "CallForPaper",
   "Admission",

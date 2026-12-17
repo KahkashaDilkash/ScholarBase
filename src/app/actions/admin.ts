@@ -62,6 +62,7 @@ export async function toggleContentFreeze(
     help: prisma.helpPost,
     exam: prisma.exam,
     examQuestion: prisma.examQuestion,
+    examQuestionAnswer: prisma.examQuestionAnswer,
     contribution: prisma.contribution,
     supervisor: prisma.supervisor,
     recommendation: prisma.recommendation,
@@ -169,6 +170,8 @@ export async function getAdminStats() {
         'AcademicPosition',
         'HelpPost',
         'Exam',
+        'ExamQuestion',
+        'ExamQuestionAnswer',
         'Contribution',
         'Supervisor',
         'Recommendation',
@@ -737,6 +740,7 @@ export async function getAdminAppeals(
     course: prisma.course,
     exam: prisma.exam,
     examQuestion: prisma.examQuestion,
+    examQuestionAnswer: prisma.examQuestionAnswer,
     contribution: prisma.contribution,
     help: prisma.helpPost,
     event: prisma.callForPaper,
@@ -1163,12 +1167,13 @@ export async function getAdminContent(
         case "journal": href = `/journal-finder/${parentId}`; break;
         case "researchTool": href = `/research-tools/${parentId}`; break;
         case "researchGrant": href = `/grants/${parentId}`; break;
-        case "course": href = `/learn/${parentId}`; break;
+        case "course": href = `/courses/${parentId}`; break;
         case "admission": href = `/admissions/${parentId}`; break;
         case "callForPaper": href = `/call-for-papers/${parentId}`; break;
         case "academicPosition": href = `/academic-positions/${parentId}`; break;
         case "helpPost": href = `/help/${parentId}`; break;
         case "exam": href = examHref(parentId); break;
+        case "examQuestion": href = `/learn/questions/${parentId}`; break;
         case "contribution": href = `/contributions/${parentId}`; break;
         case "supervisor": href = `/supervisor/${parentId}`; break;
         case "researchSurvey": href = `/surveys/${parentId}`; break;
@@ -1213,7 +1218,7 @@ export async function getAdminContent(
       },
       courses: {
         model: prisma.course,
-        detailHref: (item) => `/learn/${item.id}`,
+        detailHref: (item) => `/courses/${item.id}`,
       },
       admissions: {
         model: prisma.admission,

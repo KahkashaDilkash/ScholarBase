@@ -26,6 +26,7 @@ enum QuestionAnswerStatus {
   SINGLE
   MULTIPLE
   DROPPED
+  UNANSWERED
 }
 
 enum QuestionReviewStatus {
@@ -33,21 +34,6 @@ enum QuestionReviewStatus {
   AUTO_EXTRACTED
   VERIFIED
   NEEDS_REVIEW
-}
-
-enum CorrectionField {
-  ANSWER_KEY
-  STEM
-  OPTIONS
-  EXPLANATION
-  UNIT_TAG
-  OTHER
-}
-
-enum CorrectionStatus {
-  PENDING
-  APPROVED
-  REJECTED
 }
 
 enum MockAttemptMode {
@@ -69,9 +55,11 @@ model ExamSubject {
   code        String
   name        String
   slug        String        @unique
-  description String?
-  isActive    Boolean       @default(true)
-  createdAt   DateTime      @default(now())
+  description   String?
+  isActive      Boolean       @default(true)
+  questionCount Int           @default(0)
+  paperCount    Int           @default(0)
+  createdAt     DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
   units        ExamSyllabusUnit[]
@@ -90,9 +78,10 @@ model ExamSyllabusUnit {
   code        String
   title       String
   slug        String
-  topics      String[]
-  description String?
-  createdAt   DateTime @default(now())
+  topics        String[]
+  description   String?
+  questionCount Int      @default(0)
+  createdAt     DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   subject      ExamSubject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
@@ -121,6 +110,7 @@ model ExamPaper {
   isMockOnly      Boolean       @default(false)
   durationMinutes Int           @default(120)
   totalMarks      Int           @default(200)
+  questionCount   Int           @default(0)
   isPublished     Boolean       @default(false)
   attemptCount    Int           @default(0)
   createdAt       DateTime      @default(now())
@@ -209,6 +199,7 @@ model ExamQuestion {
   totalVotes     Int   @default(0)
   totalBookmarks Int   @default(0)
   totalComments  Int   @default(0)
+  totalAnswers   Int   @default(0)
   trendingScore  Float @default(0)
   attemptCount   Int   @default(0)
   correctCount   Int   @default(0)
@@ -223,7 +214,7 @@ model ExamQuestion {
   votes             ExamQuestionVote[]
   bookmarks         ExamQuestionBookmark[]
   comments          ExamQuestionComment[]
-  corrections       QuestionCorrection[]
+  answers           ExamQuestionAnswer[]
   mockResponses     MockResponse[]
 
   @@index([createdAt(sort: Desc)])
@@ -232,6 +223,8 @@ model ExamQuestion {
   @@index([subjectId, unitId, createdAt(sort: Desc)])
   @@index([paperId, questionNumber])
   @@index([isDeleted, isIndexable, createdAt(sort: Desc)])
+  @@index([isDeleted, answerStatus, createdAt(sort: Desc)])
+  @@index([isDeleted, totalAnswers, createdAt(sort: Desc)])
   @@index([externalQuestionId])
 }
 
@@ -305,28 +298,48 @@ model ExamQuestionCommentVote {
   @@unique([commentId, userId])
 }
 
-model QuestionCorrection {
-  id                 String           @id @default(cuid())
-  questionId         String
-  userId             String
-  field              CorrectionField  @default(ANSWER_KEY)
-  suggestedAnswerIds String[]
-  suggestedText      String?          @db.Text
-  reason             String           @db.Text
-  status             CorrectionStatus @default(PENDING)
-  reviewedById       String?
-  reviewedAt         DateTime?
-  reviewNote         String?          @db.Text
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
+model ExamQuestionAnswer {
+  id                String         @id @default(cuid())
+  questionId        String
+  authorId          String
+  content           String         @db.Text
+  proposedOptionIds String[]       @default([])
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  editedAt          DateTime?
+  isFrozen          Boolean        @default(false)
+  hasActiveAppeal   Boolean        @default(false)
+  isDeleted         Boolean        @default(false)
+  deletedByType     DeletedByType?
+  deletedById       String?
+  reportCount       Int            @default(0)
 
-  question   ExamQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
-  user       User         @relation("QuestionCorrectionAuthor", fields: [userId], references: [id], onDelete: Cascade)
-  reviewedBy User?        @relation("QuestionCorrectionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  // ZERO-COMPUTE COUNTERS
+  totalVotes    Int   @default(0)
+  trendingScore Float @default(0)
 
-  @@index([questionId, status])
-  @@index([status, createdAt(sort: Desc)])
-  @@index([userId, createdAt(sort: Desc)])
+  question ExamQuestion             @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  author   User                     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  votes    ExamQuestionAnswerVote[]
+
+  // 1 active answer per (author, question) is enforced in SQL via a partial
+  // unique index (`WHERE "isDeleted" = false`) so deleted answers can be re-submitted.
+  @@index([questionId, isDeleted, totalVotes(sort: Desc), createdAt(sort: Asc)])
+  @@index([questionId, authorId])
+  @@index([authorId, createdAt(sort: Desc)])
+}
+
+model ExamQuestionAnswerVote {
+  id        String   @id @default(cuid())
+  answerId  String
+  userId    String
+  voteType  VoteType
+  createdAt DateTime @default(now())
+
+  answer ExamQuestionAnswer @relation(fields: [answerId], references: [id], onDelete: Cascade)
+  user   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([answerId, userId])
 }
 
 model MockAttempt {

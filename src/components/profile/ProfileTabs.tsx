@@ -952,8 +952,17 @@ const ACTIVITY_META: Record<
     },
   },
   RESEARCH_SURVEY: { label: "survey", href: (id) => `/surveys/${id}` },
-  COURSE: { label: "course", href: (id) => `/learn/${id}` },
+  COURSE: { label: "course", href: (id) => `/courses/${id}` },
   EXAM_QUESTION: { label: "practice question", href: (id) => `/learn/questions/${id}` },
+  EXAM_QUESTION_ANSWER: {
+    label: "community answer",
+    href: (id) => {
+      const [qSlug, answerId] = id.split("/");
+      return qSlug
+        ? `/learn/questions/${qSlug}${answerId ? `#answer-${answerId}` : ""}`
+        : undefined;
+    },
+  },
   RESEARCH_GRANT: { label: "research grant", href: (id) => `/grants/${id}` },
   USER: { label: "scholar", href: (id) => `/scholars/${id}` },
   SOCIAL_POST_COMMENT: { label: "comment" },
@@ -994,6 +1003,7 @@ const MODULE_ROUTE: Record<string, string> = {
   RESEARCH_GRANT: "/grants",
   COURSE: "/courses",
   EXAM_QUESTION: "/learn/questions",
+  EXAM_QUESTION_ANSWER: "/learn/questions",
   ADMISSION: "/admissions",
   CALL_FOR_PAPER: "/call-for-papers",
   ACADEMIC_POSITION: "/academic-positions",

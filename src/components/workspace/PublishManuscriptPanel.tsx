@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import {
   publishManuscriptAction,
+  sendProductionReminderAction,
   type ManuscriptActionResult,
 } from "@/app/actions/manuscripts";
 import { ActionResultMessage } from "@/components/workspace/ActionResultMessage";
@@ -67,12 +69,13 @@ function Field({
 
 function PublishForm({ candidate }: { candidate: PublishCandidate }) {
   const [state, formAction] = useActionState(publishManuscriptAction, EMPTY_RESULT);
+  const [remindState, remindAction] = useActionState(sendProductionReminderAction, EMPTY_RESULT);
   const [firstPage, setFirstPage] = useState("");
   const [lastPage, setLastPage] = useState("");
   const productionReady = candidate.hasCameraReady && candidate.hasProductionSource;
 
   return (
-    <form action={formAction} className="mt-3 space-y-3">
+    <div className="mt-3 space-y-3">
       {!productionReady ? (
         <div className="rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200">
           <p className="font-semibold">
@@ -83,10 +86,28 @@ function PublishForm({ candidate }: { candidate: PublishCandidate }) {
             {candidate.hasCameraReady ? "✓ final non-anonymous PDF" : "final non-anonymous PDF (missing)"}{" "}
             and{" "}
             {candidate.hasProductionSource ? "✓ DOCX production source" : "DOCX production source (missing)"}{" "}
-            from their submission page.
+            from their submission page, or an editor can upload the galley package directly.
           </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-3">
+            <form action={remindAction}>
+              <input type="hidden" name="manuscriptId" value={candidate.id} />
+              <SubmitBtn className="sb-button-soft py-1 text-xs" loadingText="Sending…">
+                Remind author
+              </SubmitBtn>
+            </form>
+            <Link
+              href={`/workspace/editorial/manuscripts/${candidate.id}`}
+              prefetch={false}
+              className="font-semibold underline underline-offset-2 hover:text-amber-950 dark:hover:text-amber-100"
+            >
+              Open manuscript / upload galley →
+            </Link>
+          </div>
+          <ActionResultMessage className="mt-2" state={remindState} />
         </div>
       ) : null}
+
+      <form action={formAction} className="space-y-3">
       <input type="hidden" name="manuscriptId" value={candidate.id} />
       {candidate.editionId ? <input type="hidden" name="editionId" value={candidate.editionId} /> : null}
 
@@ -195,6 +216,7 @@ function PublishForm({ candidate }: { candidate: PublishCandidate }) {
 
       <ActionResultMessage className="mt-3" state={state} />
     </form>
+    </div>
   );
 }
 

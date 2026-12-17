@@ -789,27 +789,32 @@ export async function submitReviewReportAction(
     return fail(`Keep the report under ${MAX_REVIEW_COMMENTS} characters.`);
   }
 
-  await prisma.reviewTask.update({
-    where: { id: assignment.id },
-    data: {
-      score,
-      decision,
-      // The stored shape is a list of anchored notes; a whole-report comment has
-      // no page anchor, so the anchor fields are omitted rather than faked.
-      inlineComments: [{ body }],
-      isCompleted: true,
-      completedAt: new Date(),
-    },
-  });
+  try {
+    await prisma.reviewTask.update({
+      where: { id: assignment.id },
+      data: {
+        score,
+        decision,
+        // The stored shape is a list of anchored notes; a whole-report comment has
+        // no page anchor, so the anchor fields are omitted rather than faked.
+        inlineComments: [{ body }],
+        isCompleted: true,
+        completedAt: new Date(),
+      },
+    });
 
-  await prisma.manuscriptEvent.create({
-    data: {
-      manuscriptId,
-      // No actor: the author timeline must not identify the reviewer.
-      type: "REVIEW_SUBMITTED",
-      note: `A reviewer submitted a report recommending ${decision.replace(/_/g, " ").toLowerCase()}.`,
-    },
-  });
+    await prisma.manuscriptEvent.create({
+      data: {
+        manuscriptId,
+        // No actor: the author timeline must not identify the reviewer.
+        type: "REVIEW_SUBMITTED",
+        note: `A reviewer submitted a report recommending ${decision.replace(/_/g, " ").toLowerCase()}.`,
+      },
+    });
+  } catch (error) {
+    console.error("[submitReviewReportAction] database write failed:", error);
+    return fail("Could not save your review report. Please try again.");
+  }
 
   const recipients = (await deskRecipients(manuscript.venueId)).filter(
     (recipientId) => recipientId !== auth.user.id,
@@ -987,7 +992,8 @@ export async function decideManuscriptAction(
     if (error instanceof DecisionConflict) {
       return fail("This manuscript changed in another session. Reload and retry.");
     }
-    throw error;
+    console.error("[decideManuscriptAction] database write failed:", error);
+    return fail("Could not record the decision right now. Please try again.");
   }
 
   const isStatusNoticeOnly = toStatus === "UNDER_REVIEW";

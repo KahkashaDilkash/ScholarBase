@@ -136,6 +136,9 @@ function Facts({
     ["Starting year", sinceYear ? String(sinceYear) : null],
     ["Language", venue.language],
     ["Peer review", REVIEW_MODEL_LABELS[venue.reviewModel]],
+    ...(venue.type === "JOURNAL"
+      ? [["Submissions", "Open year-round (rolling)"] as [string, string]]
+      : []),
     ["Author charges", "None (Diamond OA)"],
     ["Licence", licenceLabel(venue.licenseUrl)],
     ["Editor-in-chief", venue.editorName],

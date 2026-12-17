@@ -23,6 +23,10 @@ function actorMarkerIndex(text: string) {
  */
 const ROLLUP_SUFFIX = /\s+and\s+\d+\s+others?(?=\s|$)/;
 
+const HTML_TAG_RE = /<\/?[a-z][^>]*>/i;
+const TRUNCATED_TRAILING_TAG_RE =
+  /<\/(?:[a-z][a-z0-9-]*)?$|<(?:p|div|span|strong|em|b|i|u|s|sup|sub|h[1-6]|ul|ol|li|blockquote|pre|code|a|img|br|hr|table|thead|tbody|tr|th|td)(?:\s[^>]*)?$/i;
+
 /**
  * Notification bodies are denormalized previews, but several producers store
  * the rich-text HTML of the content they point at. Strip the markup and
@@ -30,10 +34,14 @@ const ROLLUP_SUFFIX = /\s+and\s+\d+\s+others?(?=\s|$)/;
  */
 export function formatNotificationPreview(value: string) {
   const text = value ?? "";
-  // Only treat the value as markup when it actually contains a tag. Plain
-  // prose can legitimately contain comparison operators ("score < 10 > 5"),
+  // Only treat the value as markup when it actually contains a tag (or a tag
+  // clipped mid-element at the end of a truncated preview like "...text</h1").
+  // Plain prose can legitimately contain comparison operators ("score < 10 > 5"),
   // and stripping those would silently delete words.
-  const plain = /<\/?[a-z][^>]*>/i.test(text) ? stripHtmlTags(text) : text;
+  const hasHtml = HTML_TAG_RE.test(text) || TRUNCATED_TRAILING_TAG_RE.test(text);
+  const plain = hasHtml
+    ? stripHtmlTags(text.replace(TRUNCATED_TRAILING_TAG_RE, ""))
+    : text;
   return plain.replace(/\s+/g, " ").trim();
 }
 

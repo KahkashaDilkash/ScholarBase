@@ -151,7 +151,7 @@ export async function sendAdminScholarInviteAction(
     }),
     ctaLabel: data.ctaLabel,
     inviteUrl: getSiteUrl(),
-    senderName: data.senderName || senderName || "ScholarBase",
+    senderName: data.senderName || senderName || "ScholarBase Team",
     senderRole: data.senderRole,
     footerText: data.footerText,
   });

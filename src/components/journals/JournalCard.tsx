@@ -16,12 +16,12 @@ import { RichContent } from "@/components/content/RichContent";
 import { SafeExternalLink } from "@/components/ui/SafeExternalLink";
 import type { JournalWithAuthor } from "@/types/cards";
 import { stripHtmlTags } from "@/lib/html";
-
-const CHIP_BASE = "rounded-full px-3 py-1 text-xs font-semibold";
-const CHIP_BLUE = `${CHIP_BASE} bg-blue-100 text-blue-700`;
-const CHIP_GREEN = `${CHIP_BASE} bg-green-100 text-green-700`;
-const CHIP_AMBER = `${CHIP_BASE} bg-amber-100 text-amber-700`;
-const CHIP_PURPLE = `${CHIP_BASE} bg-purple-100 text-purple-700`;
+import {
+  METADATA_CHIP_AMBER as CHIP_AMBER,
+  METADATA_CHIP_BLUE as CHIP_BLUE,
+  METADATA_CHIP_GREEN as CHIP_GREEN,
+  METADATA_CHIP_PURPLE as CHIP_PURPLE,
+} from "@/components/cards/chipStyles";
 
 export function JournalCard({
   journal,

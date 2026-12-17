@@ -162,8 +162,9 @@ model User {
   surveyCount              Int @default(0)
   surveyParticipationCount Int @default(0)
   researchGrantCount       Int @default(0)
-  courseCount              Int @default(0)
-  examQuestionCount        Int @default(0)
+  courseCount             Int @default(0)
+  examQuestionCount       Int @default(0)
+  examQuestionAnswerCount Int @default(0)
 
   articles                  Article[]
   articleComments           ArticleComment[]
@@ -256,14 +257,14 @@ model User {
   examComments     ExamComment[]
   examCommentVotes ExamCommentVote[]
 
-  examQuestions               ExamQuestion[]
-  examQuestionVotes           ExamQuestionVote[]
-  examQuestionBookmarks       ExamQuestionBookmark[]
-  examQuestionComments        ExamQuestionComment[]
-  examQuestionCommentVotes    ExamQuestionCommentVote[]
-  questionCorrections         QuestionCorrection[]     @relation("QuestionCorrectionAuthor")
-  questionCorrectionsReviewed QuestionCorrection[]     @relation("QuestionCorrectionReviewer")
-  mockAttempts                MockAttempt[]
+  examQuestions            ExamQuestion[]
+  examQuestionVotes        ExamQuestionVote[]
+  examQuestionBookmarks    ExamQuestionBookmark[]
+  examQuestionComments     ExamQuestionComment[]
+  examQuestionCommentVotes ExamQuestionCommentVote[]
+  examQuestionAnswers      ExamQuestionAnswer[]
+  examQuestionAnswerVotes  ExamQuestionAnswerVote[]
+  mockAttempts             MockAttempt[]
 
   // Digest email frequency control (Notification Digest system)
   //

@@ -11,6 +11,7 @@ import { FrozenUserProvider } from "./FrozenUserProvider";
 import { PushActivitySignal } from "@/components/push/PushActivitySignal";
 import { PushNotificationProvider } from "@/components/push/PushNotificationProvider";
 import { PwaInstallProvider } from "@/components/pwa/PwaInstallProvider";
+import { attachHorizontalWheelScroll } from "@/lib/horizontal-wheel-scroll";
 
 // Exact message thrown by Next.js's Server Action client when the response is
 // neither an RSC payload nor a redirect.
@@ -84,6 +85,8 @@ export function AppProviders({
       registerSW();
     }
   }, []);
+
+  useEffect(() => attachHorizontalWheelScroll(), []);
 
   return (
     <QueryClientProvider client={queryClient}>

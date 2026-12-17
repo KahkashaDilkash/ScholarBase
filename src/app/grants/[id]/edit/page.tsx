@@ -31,8 +31,8 @@ export default async function EditResearchGrantPage({
       applyLink: true,
       infoLink: true,
       deadline: true,
+      isRolling: true,
       deadlineLabel: true,
-      eligibility: true,
       authorId: true,
     },
   });
@@ -57,11 +57,14 @@ export default async function EditResearchGrantPage({
           description: grant.description,
           applyLink: grant.applyLink ?? "",
           infoLink: grant.infoLink ?? "",
-          deadline: grant.deadline
-            ? grant.deadline.toISOString().slice(0, 10)
-            : "",
-          deadlineLabel: grant.deadlineLabel ?? "",
-          eligibility: grant.eligibility ?? "",
+          deadline:
+            grant.isRolling || !grant.deadline
+              ? ""
+              : grant.deadline.toISOString().slice(0, 10),
+          isRolling:
+            grant.isRolling ||
+            (!grant.deadline &&
+              grant.deadlineLabel?.trim().toLowerCase() === "rolling"),
         }}
       />
     </CreateOrEditPageShell>

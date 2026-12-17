@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import { SubmitBtn } from "@/components/ui/SubmitBtn";
 import { useFormDraft, useResetDraftOnSuccess } from "@/hooks/useFormDraft";
+import { runResilientFormAction } from "@/lib/server-action-error";
 import {
   MAX_REVIEW_COMMENTS,
   MAX_REVIEW_SCORE,
@@ -50,7 +51,19 @@ export function ReviewReportForm({
     isCompleted: boolean;
   };
 }) {
-  const [state, formAction] = useActionState(submitReviewReportAction, EMPTY);
+  const [state, formAction] = useActionState(
+    (prev: ReviewActionResult, formData: FormData) =>
+      runResilientFormAction(
+        () => submitReviewReportAction(prev, formData),
+        {
+          stale:
+            "The app updated while this tab was open. Your draft is saved locally — reload the page and click submit again.",
+          fallback:
+            "Could not submit your report right now. Your draft is saved locally — please try again.",
+        },
+      ),
+    EMPTY,
+  );
   // An already completed report is an edit: its values come from the database.
   // An in-progress one is a create, so typed text survives a rejected submit or
   // a remount until it is actually saved.

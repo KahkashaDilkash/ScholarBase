@@ -16,6 +16,12 @@ import { SafeExternalLink } from "@/components/ui/SafeExternalLink";
 import type { CourseWithAuthor } from "@/types/cards";
 import { formatCoursePrice } from "@/lib/course-currency";
 import { formatCourseDuration } from "@/lib/course-duration";
+import {
+  METADATA_CHIP_AMBER,
+  METADATA_CHIP_BLUE,
+  METADATA_CHIP_GREEN,
+  METADATA_CHIP_PURPLE,
+} from "@/components/cards/chipStyles";
 
 export function CourseCard({
   course,
@@ -33,8 +39,9 @@ export function CourseCard({
   const priceLabel = formatCoursePrice(course.price, course.currency);
   const pricingLabel =
     course.pricing === "PAID" ? "Paid" : course.pricing === "FREE" ? "Free" : null;
+  const durationLabel = formatCourseDuration(course.durationValue, course.durationUnit);
 
-  const details = [
+  const shareDetails = [
     ["Provider", course.provider],
     ["Instructor", course.instructor],
     ["Language", course.language],
@@ -42,12 +49,24 @@ export function CourseCard({
     ["Level", course.level],
     ["Pricing", pricingLabel],
     ["Price", course.price != null && course.price > 0 ? priceLabel : null],
-    ["Duration", formatCourseDuration(course.durationValue, course.durationUnit)],
+    ["Duration", durationLabel],
   ].filter(([, value]) => Boolean(value)) as [string, string][];
+
+  // Only high-signal facts (provider, pricing, level) stay as chips above
+  // the title; the rest render as readable text below, matching JournalCard.
+  const metadataLine = [
+    course.language ? `Language: ${course.language}` : null,
+    course.format ? `Format: ${course.format}` : null,
+    course.price != null && course.price > 0 && priceLabel ? `Price: ${priceLabel}` : null,
+    durationLabel ? `Duration: ${durationLabel}` : null,
+  ]
+    .filter((item): item is string => Boolean(item))
+    .join(" · ");
+
   // Share payload: title + the same detail line the card renders.
   const shareTitle = course.title;
   const shareText =
-    details.map(([label, value]) => `${label}: ${value}`).join(" · ") ||
+    shareDetails.map(([label, value]) => `${label}: ${value}`).join(" · ") ||
     `Course on ScholarBase: ${course.title}.`;
 
   return (
@@ -145,20 +164,43 @@ export function CourseCard({
       }
     >
       <Link href={`/courses/${course.id}`} prefetch={false} className="block group">
+        {(course.provider || pricingLabel || course.level) && (
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            {course.provider && (
+              <span className={`${METADATA_CHIP_BLUE} max-w-full wrap-anywhere`}>
+                {course.provider}
+              </span>
+            )}
+            {pricingLabel && (
+              <span
+                className={
+                  course.pricing === "FREE"
+                    ? METADATA_CHIP_GREEN
+                    : METADATA_CHIP_AMBER
+                }
+              >
+                {pricingLabel}
+              </span>
+            )}
+            {course.level && (
+              <span className={`${METADATA_CHIP_PURPLE} max-w-full wrap-anywhere`}>
+                {course.level}
+              </span>
+            )}
+          </div>
+        )}
         <h2 className="mb-2 wrap-anywhere text-lg font-semibold leading-tight text-slate-950 dark:text-slate-50">
           {course.title}
         </h2>
-        {details.length > 0 && (
-          <div className="mb-3 flex flex-wrap gap-2 text-xs">
-            {details.map(([label, value]) => (
-              <span
-                key={label}
-                className="max-w-full rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-slate-700 wrap-anywhere dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-              >
-                <span className="font-semibold">{label}:</span> {value}
-              </span>
-            ))}
-          </div>
+        {course.instructor && (
+          <p className="mb-1 text-sm text-slate-600 dark:text-slate-400 wrap-anywhere">
+            Instructor: {course.instructor}
+          </p>
+        )}
+        {metadataLine && (
+          <p className="mb-2 text-xs leading-5 text-slate-500 dark:text-slate-400 wrap-anywhere">
+            {metadataLine}
+          </p>
         )}
         <RichContent
           content={course.description}

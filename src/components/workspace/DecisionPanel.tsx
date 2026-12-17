@@ -11,6 +11,7 @@ import { ActionResultMessage } from "@/components/workspace/ActionResultMessage"
 import { TextField } from "@/components/ui/TextField";
 import { SubmitBtn } from "@/components/ui/SubmitBtn";
 import { useFormDraft, useResetDraftOnSuccess } from "@/hooks/useFormDraft";
+import { runResilientFormAction } from "@/lib/server-action-error";
 import { MAX_DECISION_NOTE } from "@/lib/publishing/constants";
 import { MANUSCRIPT_STATUS_LABELS } from "@/lib/publishing/labels";
 
@@ -34,7 +35,19 @@ export function DecisionPanel({
   options: ManuscriptStatus[];
   reviewSnippets?: string[];
 }) {
-  const [state, formAction] = useActionState(decideManuscriptAction, EMPTY);
+  const [state, formAction] = useActionState(
+    (prev: ReviewActionResult, formData: FormData) =>
+      runResilientFormAction(
+        () => decideManuscriptAction(prev, formData),
+        {
+          stale:
+            "The app updated while this tab was open. Your decision letter draft is saved locally — reload the page and submit again.",
+          fallback:
+            "Could not record the decision right now. Your letter draft is saved locally — please try again.",
+        },
+      ),
+    EMPTY,
+  );
   const [pending, setPending] = useState<ManuscriptStatus | null>(null);
   const [draft, updateDraftField, resetDraft] = useFormDraft<DecisionDraft>(
     `draft_decision_letter_${manuscriptId}`,

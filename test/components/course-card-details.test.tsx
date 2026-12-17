@@ -148,12 +148,14 @@ describe("CourseCard details", () => {
   it("shows language, paid pricing and a decimal amount", async () => {
     await draw(makeCourse());
 
-    expect(container.textContent).toContain("Language:");
-    expect(container.textContent).toContain("English");
-    expect(container.textContent).toContain("Pricing:");
+    expect(container.textContent).toContain("Language: English");
+    expect(container.textContent).toContain("Format: Video");
     expect(container.textContent).toContain("Paid");
-    expect(container.textContent).toContain("$9.99");
-    expect(container.textContent).toContain("1.5 hours");
+    expect(container.textContent).toContain("Price: $9.99");
+    expect(container.textContent).toContain("Duration: 1.5 hours");
+    expect(container.textContent).toContain(
+      "Instructor: Prof. Shalabh (IIT Kanpur) and Prof. Prashant Jha (NIT Sikkim)",
+    );
   });
 
   it("says Free without inventing a price amount", async () => {
@@ -168,8 +170,45 @@ describe("CourseCard details", () => {
     );
 
     expect(container.textContent).toContain("Free");
-    expect(container.textContent).toContain("Hindi");
+    expect(container.textContent).toContain("Language: Hindi");
     expect(container.textContent).not.toContain("Price:");
+  });
+
+  it("keeps only high-signal chips matching JournalCard colors and renders the rest as normal text", async () => {
+    await draw(makeCourse({ pricing: "FREE", price: null }));
+
+    const visibleBody = container.querySelector('a[href="/courses/course-1"]');
+    expect(visibleBody).not.toBeNull();
+    const chips = Array.from(visibleBody!.querySelectorAll("span.rounded-full"));
+    // Only Provider, Pricing, and Level stay as chips (not Instructor/Language/Format/Duration).
+    expect(chips.map((el) => el.textContent)).toEqual([
+      "YouTube",
+      "Free",
+      "Beginner",
+    ]);
+    expect(chips[0].className).toContain("bg-blue-100 text-blue-700");
+    expect(chips[1].className).toContain("bg-green-100 text-green-700");
+    expect(chips[2].className).toContain("bg-purple-100 text-purple-700");
+
+    const html = container.innerHTML;
+    expect(html.indexOf("YouTube")).toBeLessThan(
+      html.indexOf("Research Methodology 101"),
+    );
+    expect(html.indexOf("Research Methodology 101")).toBeLessThan(
+      html.indexOf("Instructor:"),
+    );
+    expect(html.indexOf("Research Methodology 101")).toBeLessThan(
+      html.indexOf("Language: English"),
+    );
+  });
+
+  it("uses amber chip styling for Paid courses", async () => {
+    await draw(makeCourse());
+
+    const paidChip = Array.from(container.querySelectorAll("span.rounded-full")).find(
+      (el) => el.textContent === "Paid",
+    );
+    expect(paidChip?.className).toContain("bg-amber-100 text-amber-700");
   });
 
   it("uses the same CTA label as the detail page", async () => {

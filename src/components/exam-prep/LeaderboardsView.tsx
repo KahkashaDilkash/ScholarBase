@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Award, Medal, Play, Sparkles, Trophy } from "lucide-react";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
+import { withReturnTo } from "@/lib/exam-prep/navigation";
 import { LeaderboardPaperSelector } from "./LeaderboardPaperSelector";
 import { ExamFilterBar } from "./ExamFilterBar";
 import { buildExamSubjectFilterSpec } from "@/lib/exam-prep/filters";
@@ -89,6 +90,13 @@ export function LeaderboardsView({
   viewerId?: string | null;
   contributorRankings: ContributorLeaderboardEntry[];
 }) {
+  const currentLeaderboardUrl = (() => {
+    const qs = new URLSearchParams({ tab: "leaderboards" });
+    if (activeSubjectSlug) qs.set("subject", activeSubjectSlug);
+    if (selectedPaper) qs.set("paper", selectedPaper.id);
+    return `/learn?${qs.toString()}`;
+  })();
+
   return (
     <div className="space-y-8">
       {/* Paper / CBT Leaderboard */}
@@ -109,15 +117,15 @@ export function LeaderboardsView({
           {selectedPaper ? (
             <div className="flex flex-wrap gap-2">
               <Link
-                href={`/learn/papers/${selectedPaper.slug}`}
-                className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:text-slate-200"
+                href={withReturnTo(`/learn/papers/${selectedPaper.slug}`, currentLeaderboardUrl)}
+                className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 prefetch={false}
               >
                 Review Paper
               </Link>
               <Link
                 href={`/learn/mock/${selectedPaper.id}`}
-                className="inline-flex items-center gap-1 rounded-xl bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950"
+                className="inline-flex items-center gap-1 rounded-xl bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-slate-200"
                 prefetch={false}
               >
                 <Play className="h-3.5 w-3.5" />
@@ -188,7 +196,7 @@ export function LeaderboardsView({
             </p>
             <Link
               href={`/learn/mock/${selectedPaper.id}`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-slate-200"
               prefetch={false}
             >
               <Play className="h-3.5 w-3.5" />
@@ -271,8 +279,8 @@ export function LeaderboardsView({
             </div>
           </div>
           <Link
-            href="/learn/add"
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:text-slate-200"
+            href={withReturnTo("/learn/add", currentLeaderboardUrl)}
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             prefetch={false}
           >
             <Sparkles className="h-3.5 w-3.5" />

@@ -2,9 +2,17 @@
 
 import { useRef, useState } from "react";
 import { Check, Copy, Download, FileCode2 } from "lucide-react";
-import { buildPrismaMethodsParagraph } from "@/lib/synth/prisma";
+import {
+  buildPrismaMethodsParagraph,
+  summarizeExclusionReasons,
+} from "@/lib/synth/prisma";
 import type { Prisma2020Counts } from "@/lib/synth/types";
 import { triggerBlobDownload } from "./clientExports";
+
+function formatReasonLine(reason: string): string {
+  const clean = reason.trim();
+  return clean.length > 34 ? `${clean.slice(0, 32)}…` : clean;
+}
 
 export function PrismaDiagram({
   projectTitle,
@@ -29,6 +37,27 @@ export function PrismaDiagram({
     searchLogs,
   });
 
+  const topTitleAbstractReasons = summarizeExclusionReasons(
+    counts.titleAbstractExclusionReasons,
+    5,
+  );
+  const topFullTextReasons = summarizeExclusionReasons(
+    counts.fullTextExclusionReasons,
+    5,
+  );
+
+  // Dynamically size exclusion boxes so every category sums cleanly to `n`
+  // without overflowing or colliding with downstream boxes.
+  const box4Height = Math.max(76, 62 + topTitleAbstractReasons.length * 16);
+  const row3Y = 138 + Math.max(68, box4Height) + 18;
+  const row4Y = row3Y + 58 + 20;
+  const box8Height = Math.max(92, 54 + Math.max(1, topFullTextReasons.length) * 17);
+  const row5Y = row4Y + Math.max(60, box8Height) + 18;
+  const totalHeight = row5Y + 84 + 22;
+  const screeningBandHeight = row4Y + Math.max(60, box8Height) - 132 + 6;
+  const screeningMidY = 132 + screeningBandHeight / 2;
+  const includedMidY = row5Y + 42;
+
   const downloadSvg = () => {
     if (!svgRef.current) return;
     const serializer = new XMLSerializer();
@@ -46,7 +75,7 @@ export function PrismaDiagram({
     img.onload = () => {
       const canvas = document.createElement("canvas");
       canvas.width = 1440;
-      canvas.height = 1040;
+      canvas.height = totalHeight * 2;
       const ctx = canvas.getContext("2d");
       if (ctx) {
         ctx.fillStyle = "#ffffff";
@@ -70,9 +99,6 @@ export function PrismaDiagram({
     setCopiedMethods(true);
     setTimeout(() => setCopiedMethods(false), 2000);
   };
-
-  const topFullTextReasons = counts.fullTextExclusionReasons.slice(0, 4);
-  const topTitleAbstractReasons = counts.titleAbstractExclusionReasons.slice(0, 2);
 
   return (
     <div className="space-y-4">
@@ -108,7 +134,7 @@ export function PrismaDiagram({
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800">
         <svg
           ref={svgRef}
-          viewBox="0 0 720 520"
+          viewBox={`0 0 720 ${totalHeight}`}
           className="mx-auto w-full min-w-180 max-w-240"
           role="img"
           aria-label="PRISMA 2020 Flow Diagram"
@@ -133,13 +159,29 @@ export function PrismaDiagram({
             IDENTIFY
           </text>
 
-          <rect x="12" y="132" width="28" height="236" rx="6" fill="#e0f2fe" />
-          <text x="26" y="250" textAnchor="middle" transform="rotate(-90 26 250)" fontSize="13" fontWeight="700" fill="#0c4a6e">
+          <rect x="12" y="132" width="28" height={screeningBandHeight} rx="6" fill="#e0f2fe" />
+          <text
+            x="26"
+            y={screeningMidY}
+            textAnchor="middle"
+            transform={`rotate(-90 26 ${screeningMidY})`}
+            fontSize="13"
+            fontWeight="700"
+            fill="#0c4a6e"
+          >
             SCREENING
           </text>
 
-          <rect x="12" y="388" width="28" height="100" rx="6" fill="#dcfce7" />
-          <text x="26" y="438" textAnchor="middle" transform="rotate(-90 26 438)" fontSize="13" fontWeight="700" fill="#14532d">
+          <rect x="12" y={row5Y - 10} width="28" height="100" rx="6" fill="#dcfce7" />
+          <text
+            x="26"
+            y={includedMidY}
+            textAnchor="middle"
+            transform={`rotate(-90 26 ${includedMidY})`}
+            fontSize="13"
+            fontWeight="700"
+            fill="#14532d"
+          >
             INCLUDED
           </text>
 
@@ -177,7 +219,7 @@ export function PrismaDiagram({
           </text>
 
           {/* Box 4: Excluded Title/Abstract */}
-          <rect x="392" y="138" width="308" height="90" rx="8" fill="#fef2f2" stroke="#991b1b" strokeWidth="1.5" />
+          <rect x="392" y="138" width="308" height={box4Height} rx="8" fill="#fef2f2" stroke="#991b1b" strokeWidth="1.5" />
           <text x="406" y="164" fontSize="13" fontWeight="700" fill="#7f1d1d">
             Records excluded (Title/Abstract)
           </text>
@@ -186,73 +228,73 @@ export function PrismaDiagram({
           </text>
           {topTitleAbstractReasons.map((r, idx) => (
             <text key={r.reason} x="406" y={204 + idx * 16} fontSize="12" fill="#991b1b">
-              • {r.reason.slice(0, 38)} (n = {r.count})
+              • {formatReasonLine(r.reason)} (n = {r.count})
             </text>
           ))}
 
           <line x1="338" y1="172" x2="390" y2="172" stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
-          <line x1="198" y1="206" x2="198" y2="230" stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
+          <line x1="198" y1="206" x2="198" y2={row3Y - 2} stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
 
           {/* Box 5: Reports sought */}
-          <rect x="58" y="232" width="280" height="58" rx="8" fill="#f8fafc" stroke="#334155" strokeWidth="1.5" />
-          <text x="72" y="256" fontSize="13" fontWeight="700" fill="#0f172a">
+          <rect x="58" y={row3Y} width="280" height="58" rx="8" fill="#f8fafc" stroke="#334155" strokeWidth="1.5" />
+          <text x="72" y={row3Y + 24} fontSize="13" fontWeight="700" fill="#0f172a">
             Reports sought for retrieval
           </text>
-          <text x="72" y="276" fontSize="13" fill="#334155">
+          <text x="72" y={row3Y + 44} fontSize="13" fill="#334155">
             n = {counts.reportsSought}
           </text>
 
           {/* Box 6: Not retrieved */}
-          <rect x="392" y="232" width="308" height="58" rx="8" fill="#fef2f2" stroke="#991b1b" strokeWidth="1.5" />
-          <text x="406" y="256" fontSize="13" fontWeight="700" fill="#7f1d1d">
+          <rect x="392" y={row3Y} width="308" height="58" rx="8" fill="#fef2f2" stroke="#991b1b" strokeWidth="1.5" />
+          <text x="406" y={row3Y + 24} fontSize="13" fontWeight="700" fill="#7f1d1d">
             Reports not retrieved
           </text>
-          <text x="406" y="276" fontSize="13" fill="#7f1d1d">
+          <text x="406" y={row3Y + 44} fontSize="13" fill="#7f1d1d">
             n = {counts.reportsNotRetrieved}
           </text>
 
-          <line x1="338" y1="261" x2="390" y2="261" stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
-          <line x1="198" y1="290" x2="198" y2="310" stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
+          <line x1="338" y1={row3Y + 29} x2="390" y2={row3Y + 29} stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
+          <line x1="198" y1={row3Y + 58} x2="198" y2={row4Y - 2} stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
 
           {/* Box 7: Reports assessed */}
-          <rect x="58" y="312" width="280" height="60" rx="8" fill="#f8fafc" stroke="#334155" strokeWidth="1.5" />
-          <text x="72" y="336" fontSize="13" fontWeight="700" fill="#0f172a">
+          <rect x="58" y={row4Y} width="280" height="60" rx="8" fill="#f8fafc" stroke="#334155" strokeWidth="1.5" />
+          <text x="72" y={row4Y + 24} fontSize="13" fontWeight="700" fill="#0f172a">
             Reports assessed for eligibility
           </text>
-          <text x="72" y="356" fontSize="13" fill="#334155">
+          <text x="72" y={row4Y + 44} fontSize="13" fill="#334155">
             n = {counts.reportsAssessed}
           </text>
 
           {/* Box 8: Excluded Full Text with reasons */}
-          <rect x="392" y="312" width="308" height="106" rx="8" fill="#fef2f2" stroke="#991b1b" strokeWidth="1.5" />
-          <text x="406" y="334" fontSize="13" fontWeight="700" fill="#7f1d1d">
+          <rect x="392" y={row4Y} width="308" height={box8Height} rx="8" fill="#fef2f2" stroke="#991b1b" strokeWidth="1.5" />
+          <text x="406" y={row4Y + 22} fontSize="13" fontWeight="700" fill="#7f1d1d">
             Reports excluded (Full-Text): n = {counts.excludedFullText}
           </text>
           {topFullTextReasons.length === 0 ? (
-            <text x="406" y="358" fontSize="13" fill="#991b1b">
+            <text x="406" y={row4Y + 46} fontSize="13" fill="#991b1b">
               No full-text exclusions recorded
             </text>
           ) : (
             topFullTextReasons.map((r, idx) => (
-              <text key={r.reason} x="406" y={356 + idx * 17} fontSize="13" fill="#7f1d1d">
-                • {r.reason.slice(0, 36)} (n = {r.count})
+              <text key={r.reason} x="406" y={row4Y + 44 + idx * 17} fontSize="12" fill="#7f1d1d">
+                • {formatReasonLine(r.reason)} (n = {r.count})
               </text>
             ))
           )}
 
-          <line x1="338" y1="342" x2="390" y2="342" stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
-          <line x1="198" y1="372" x2="198" y2="396" stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
+          <line x1="338" y1={row4Y + 30} x2="390" y2={row4Y + 30} stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
+          <line x1="198" y1={row4Y + 60} x2="198" y2={row5Y - 2} stroke="#334155" strokeWidth="1.5" markerEnd="url(#prisma-arrow)" />
 
           {/* Box 9: Studies included */}
-          <rect x="58" y="398" width="280" height="84" rx="8" fill="#f0fdf4" stroke="#166534" strokeWidth="2" />
-          <text x="72" y="424" fontSize="13" fontWeight="700" fill="#14532d">
+          <rect x="58" y={row5Y} width="280" height="84" rx="8" fill="#f0fdf4" stroke="#166534" strokeWidth="2" />
+          <text x="72" y={row5Y + 26} fontSize="13" fontWeight="700" fill="#14532d">
             Studies included in review
           </text>
-          <text x="72" y="448" fontSize="16" fontWeight="700" fill="#15803d">
+          <text x="72" y={row5Y + 50} fontSize="16" fontWeight="700" fill="#15803d">
             n = {counts.studiesIncluded}
           </text>
           {counts.cohensKappa !== null && (
-            <text x="72" y="468" fontSize="13" fill="#166534">
+            <text x="72" y={row5Y + 70} fontSize="13" fill="#166534">
               Cohen&apos;s κ = {counts.cohensKappa} ({counts.agreementPercent}% agreement)
             </text>
           )}

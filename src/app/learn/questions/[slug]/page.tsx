@@ -23,6 +23,11 @@ import { isUserAdmin, getCurrentUser } from "@/lib/auth";
 import { QuestionPracticeClient } from "@/components/exam-prep/QuestionPracticeClient";
 import RelatedContent from "@/components/content/RelatedContent";
 import { getRelatedExamQuestions } from "@/lib/exam-prep/related";
+import {
+  resolveLearnBackLink,
+  sanitizeLearnReturnTo,
+  withReturnTo,
+} from "@/lib/exam-prep/navigation";
 
 export async function generateMetadata({
   params,
@@ -70,10 +75,18 @@ export async function generateMetadata({
 
 export default async function ExamQuestionDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ returnTo?: string }>;
 }) {
-  const { slug } = await params;
+  const [{ slug }, { returnTo: rawReturnTo }] = await Promise.all([params, searchParams]);
+  const returnTo = sanitizeLearnReturnTo(rawReturnTo);
+  const backLink = resolveLearnBackLink(
+    returnTo,
+    "/learn?tab=questions",
+    "Back to Question Bank",
+  );
   const user = await getCurrentUser();
 
   const question = await getExamQuestionBySlugOrId(slug, user?.id).catch(
@@ -85,8 +98,8 @@ export default async function ExamQuestionDetailPage({
     if (!removed) notFound();
     return (
       <RemovedContentNotice
-        backHref="/learn?tab=questions"
-        backLabel="Back to Question Bank"
+        backHref={backLink.href}
+        backLabel={backLink.label}
         entityId={removed.id}
         module="EXAM_QUESTION"
         ownerId={removed.authorId}
@@ -103,17 +116,34 @@ export default async function ExamQuestionDetailPage({
   const isAdmin = user && !isOwner ? await isUserAdmin(user.id) : false;
   const relatedQuestions = await getRelatedExamQuestions(question);
   const examLabel = EXAM_TYPE_LABELS[question.examType];
+  const answerList = question.answers ?? [];
+  const topCommunityAnswer = answerList[0];
   const answerSummary =
     question.explanation ??
+    topCommunityAnswer?.content ??
     (question.answerStatus === "DROPPED"
       ? "Dropped question by official final answer key."
       : `Correct Option: (${question.correctOptionIds.join(", ")})`);
+  const suggestedAnswers =
+    answerList.length > 0
+      ? answerList.slice(0, 5).map((a) => ({
+          text: a.content,
+          upvoteCount: a.totalVotes,
+          authorName: a.author?.name,
+          dateCreated: a.createdAt,
+        }))
+      : question.comments.slice(0, 3).map((c) => ({
+          text: c.content,
+          upvoteCount: c.totalVotes,
+          authorName: c.author?.name,
+          dateCreated: c.createdAt,
+        }));
 
   async function handleDelete() {
     "use server";
     const res = await deleteExamQuestion(question!.id);
     if (!res.success) return res;
-    return { redirect: "/learn?tab=questions" };
+    return { redirect: backLink.href };
   }
 
   return (
@@ -126,15 +156,10 @@ export default async function ExamQuestionDetailPage({
               questionText: question.stem,
               answerText: answerSummary,
               upvoteCount: question.totalVotes,
-              answerCount: Math.max(1, question.totalComments),
+              answerCount: Math.max(1, question.totalAnswers + question.totalComments),
               dateCreated: question.createdAt,
               authorName: question.author?.name,
-              suggestedAnswers: question.comments.slice(0, 3).map((c) => ({
-                text: c.content,
-                upvoteCount: c.totalVotes,
-                authorName: c.author?.name,
-                dateCreated: c.createdAt,
-              })),
+              suggestedAnswers,
             }),
             buildBreadcrumbList([
               { name: "Learning Zone", path: "/learn" },
@@ -166,8 +191,8 @@ export default async function ExamQuestionDetailPage({
       frozenEntityType="POST"
       frozenOwnerId={question.author?.id ?? question.authorId}
       frozenHasActiveAppeal={question.hasActiveAppeal}
-      backHref="/learn?tab=questions"
-      backLabel="Back to Question Bank"
+      backHref={backLink.href}
+      backLabel={backLink.label}
       authorHref={`/scholars/${question.author?.id ?? question.authorId}`}
       authorName={question.author?.name || "Scholar"}
       authorHandle={question.author?.handle || undefined}
@@ -185,7 +210,7 @@ export default async function ExamQuestionDetailPage({
       managementControls={
         isOwner || isAdmin ? (
           <OwnerActionsDropdown
-            editHref={`/learn/questions/${question.slug}/edit`}
+            editHref={withReturnTo(`/learn/questions/${question.slug}/edit`, returnTo)}
             editLabel="Edit"
             onDelete={handleDelete}
             isOwner={isOwner}
@@ -279,9 +304,14 @@ export default async function ExamQuestionDetailPage({
         <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-slate-500 dark:border-slate-700">
           {QUESTION_TYPE_LABELS[question.questionType]}
         </span>
+        {question.answerStatus === "UNANSWERED" ? (
+          <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+            Needs Answer
+          </span>
+        ) : null}
       </div>
 
-      <QuestionPracticeClient question={question} />
+      <QuestionPracticeClient question={question} returnTo={returnTo} />
     </DetailPageCardShell>
   );
 }

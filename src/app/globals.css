@@ -1042,6 +1042,9 @@ html[data-theme="dark"] {
 .sb-rich-content p {
   margin: 0.5em 0;
 }
+.sb-rich-content p:empty::before {
+  content: "\00a0";
+}
 .sb-rich-content p:first-child {
   margin-top: 0;
 }
@@ -1056,15 +1059,14 @@ html[data-theme="dark"] {
 .sb-rich-content h5,
 .sb-rich-content h6 {
   font-weight: 700;
-  line-height: 1.3;
   margin: 0.75em 0 0.375em;
 }
-.sb-rich-content h1 { font-size: 1.35em; }
-.sb-rich-content h2 { font-size: 1.2em; }
-.sb-rich-content h3 { font-size: 1.1em; }
-.sb-rich-content h4,
+.sb-rich-content h1 { font-size: 2.15em; line-height: 1.15; }
+.sb-rich-content h2 { font-size: 1.5em; line-height: 1.3; }
+.sb-rich-content h3 { font-size: 1.25em; line-height: 1.45; }
+.sb-rich-content h4 { font-size: 1.1em; line-height: 1.5; }
 .sb-rich-content h5,
-.sb-rich-content h6 { font-size: 1em; }
+.sb-rich-content h6 { font-size: 1em; line-height: 1.5; }
 
 .sb-rich-content strong,
 .sb-rich-content b {

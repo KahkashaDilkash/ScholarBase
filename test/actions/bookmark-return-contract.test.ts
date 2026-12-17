@@ -66,7 +66,7 @@ const MODULES = Object.keys(ENTITY_CONFIG).filter(
 const entityRow = (moduleKey: ModuleKey) =>
   fakeDb.rows(ENTITY_CONFIG[moduleKey].model)[0];
 const bookmarkRows = (moduleKey: ModuleKey) =>
-  fakeDb.rows(ENTITY_CONFIG[moduleKey].bookmarkModel);
+  fakeDb.rows(ENTITY_CONFIG[moduleKey].bookmarkModel!);
 
 const seedEntity = (moduleKey: ModuleKey) => {
   const config = ENTITY_CONFIG[moduleKey];

@@ -21,6 +21,7 @@ import { ExamQuestionList } from "@/components/exam-prep/ExamQuestionList";
 import { MockLauncherClient } from "@/components/exam-prep/MockLauncherClient";
 import { LeaderboardsView } from "@/components/exam-prep/LeaderboardsView";
 import { buildExamQuestionFilterSpec } from "@/lib/exam-prep/filters";
+import { withReturnTo } from "@/lib/exam-prep/navigation";
 import { EXAM_LIST_PAGE_SIZE } from "@/lib/exam-prep/pagination";
 import { parseFilterParams } from "@/lib/list-filters/parse";
 import type { FilterValues } from "@/lib/list-filters/types";
@@ -50,6 +51,7 @@ export default async function LearningZonePage({
     subject?: string;
     unit?: string;
     paper?: string;
+    status?: string;
   }>;
 }) {
   const params = await searchParams;
@@ -71,21 +73,31 @@ export default async function LearningZonePage({
   const questionFilters = parseFilterParams(questionFilterSpec, params);
   const subjectSlug = questionFilters.subject?.[0];
   const unitSlug = questionFilters.unit?.[0];
+  const statusFilter = questionFilters.status?.[0];
   const paperSlug =
     typeof params.paper === "string" ? params.paper : undefined;
   const filterValues: FilterValues = {
     ...(subjectSlug ? { subject: [subjectSlug] } : {}),
     ...(unitSlug ? { unit: [unitSlug] } : {}),
+    ...(statusFilter ? { status: [statusFilter] } : {}),
   };
   const subjectFilterValues: FilterValues = subjectSlug
     ? { subject: [subjectSlug] }
     : {};
 
+  const currentTabParams = new URLSearchParams({ tab: activeTab });
+  if (q) currentTabParams.set("q", q);
+  if (subjectSlug) currentTabParams.set("subject", subjectSlug);
+  if (unitSlug && activeTab === "questions") currentTabParams.set("unit", unitSlug);
+  if (statusFilter && activeTab === "questions") currentTabParams.set("status", statusFilter);
+  if (paperSlug) currentTabParams.set("paper", paperSlug);
+  const currentTabUrl = `/learn?${currentTabParams.toString()}`;
+
   return (
     <ListPageShell
       title="Learning Zone"
       description="Free UGC-NET, SET & BET preparation hub — attempt timed CBT mocks and practice unit-wise PYQs with peer explanations."
-      addHref="/learn/add"
+      addHref={withReturnTo("/learn/add", currentTabUrl)}
       addLabel="+ Post Question"
       tab={activeTab === "trending" ? "trending" : "all"}
       enableTrending={true}
@@ -108,7 +120,11 @@ export default async function LearningZonePage({
           }}
         >
           {({ items, userId }) => (
-            <TrendingList items={items} currentUserId={userId ?? ""} />
+            <TrendingList
+              items={items}
+              currentUserId={userId ?? ""}
+              returnTo="/learn?tab=trending"
+            />
           )}
         </AsyncListRegion>
       }
@@ -164,7 +180,7 @@ export default async function LearningZonePage({
         ) : (
           <div className="space-y-6">
             <AsyncListRegion
-              key={`questions-${q}-${subjectSlug ?? ""}-${unitSlug ?? ""}-${paperSlug ?? ""}`}
+              key={`questions-${q}-${subjectSlug ?? ""}-${unitSlug ?? ""}-${statusFilter ?? ""}-${paperSlug ?? ""}`}
               fetcher={async () => {
                 const user = await getCurrentUser();
                 const questions = await getExamQuestions({
@@ -172,6 +188,7 @@ export default async function LearningZonePage({
                   subjectSlug,
                   unitSlug,
                   paperSlug,
+                  status: statusFilter,
                   limit: EXAM_LIST_PAGE_SIZE,
                 });
                 return { questions, userId: user?.id };
