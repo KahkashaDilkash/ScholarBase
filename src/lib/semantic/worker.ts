@@ -7,7 +7,7 @@
  *
  * Claim protocol:
  *   1. select due jobs with `FOR UPDATE SKIP LOCKED`, setting `lockedAt`
- *   2. load content, embed the whole batch in one model call
+ *   2. load content, embed the batch in bounded model sub-batches
  *   3. write vectors with raw SQL, then delete the exact job version
  *
  * A content edit bumps `EmbeddingJob.version`, so a worker that embedded older

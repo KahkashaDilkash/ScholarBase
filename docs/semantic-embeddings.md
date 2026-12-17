@@ -60,6 +60,12 @@ a table, enum value, index, trigger, or watched column drifts from it.
 - Inputs are capped at 2,000 characters per model call item. MiniLM truncates at
   256 tokens; journal profiles and Journal Finder abstracts are therefore split
   into bounded chunks and averaged so later topics are represented too.
+- `embedTexts` splits any input list into sub-batches of at most 16 items per
+  ONNX call and disposes each output tensor after copying its rows. The ONNX
+  CPU memory arena is disabled (`enableCpuMemArena: false`), so variable
+  sequence lengths across cron runs cannot retain progressively larger native
+  buffers. This keeps the single Node process's RSS bounded even when a cron
+  run claims the worker maximum of 100 jobs.
 - Vectors are mean-pooled and L2-normalized by the pipeline, then stored with
   cosine distance (`<=>`).
 - Model loading is lazy. A missing network or a failed download leaves jobs
@@ -112,7 +118,8 @@ The worker (`src/lib/semantic/worker.ts`):
 - claims at most `limit` due jobs (default 20, max 100) with
   `FOR UPDATE SKIP LOCKED`
 - loads all claimed rows, skipping rows that were deleted or are missing
-- makes one model call for the batch
+- embeds the batch in bounded ONNX sub-batches (at most 16 inputs per call),
+  then concatenates the vectors in job order
 - writes each vector with a parameterized `UPDATE ... SET "embedding" = $1::vector`
 - deletes only the exact `(id, version)` it embedded, so an edit during
   inference leaves the newer job queued
@@ -341,5 +348,7 @@ LIMIT 20;
 - `test/semantic/embedding-vector.test.ts` — pgvector literal formatting and
   dimension checks.
 - `test/semantic/embedding-worker.test.ts` — batch limits and retry backoff.
+- `test/semantic/model.test.ts` — corrupt-cache retry, bounded inference
+  sub-batches, output ordering, and tensor disposal.
 - `test/search/trgm-index-coverage.test.ts` — search indexes stay independent of
   embeddings.
