@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import prisma from "@/lib/db";
 import { FROZEN_ACTION_MESSAGE, getCurrentUser } from "@/lib/auth";
 import { notifyUserById } from "@/lib/notifications";
@@ -82,7 +84,7 @@ export async function toggleFollow(
 
     return { success: true, isFollowing: isNowFollowing };
   } catch (error) {
-    console.error("Error in toggleFollow:", error);
+    reportError("Error in toggleFollow:", error);
     return {
       success: false,
       isFollowing: false,

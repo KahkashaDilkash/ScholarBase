@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { getCurrentUser } from "@/lib/auth";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -115,7 +117,7 @@ export async function POST(request: NextRequest) {
     }));
     return jsonResponse({ success: true, results });
   } catch (error) {
-    console.error("[api/journal-finder/find-by-abstract]", error);
+    reportError("[api/journal-finder/find-by-abstract]", error);
     if (error instanceof JournalFinderEmbeddingError) {
       return jsonResponse(
         {

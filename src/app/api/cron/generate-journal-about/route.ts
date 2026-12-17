@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyCronSecret } from "@/lib/cron";
@@ -44,7 +46,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(result);
   } catch (error) {
-    console.error("[cron/generate-journal-about]", error);
+    reportError("[cron/generate-journal-about]", error);
     if (error instanceof JournalAboutProviderError) {
       return NextResponse.json(
         {

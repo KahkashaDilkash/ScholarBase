@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import {
   handleVoteTransaction,
   handleCommentVoteTransaction,
@@ -72,12 +74,12 @@ export async function voteOnContent(
         targetId: notification.targetId,
         title: "New Upvote",
         body: notification.body,
-      }).catch((error) => console.error("QStash vote notification error:", error));
+      }).catch((error) => reportError("QStash vote notification error:", error));
     }
 
     return { success: true, data: { totalVotes, userVote } };
   } catch (error) {
-    console.error(`Error voting on ${module} (${entityId}):`, error);
+    reportError(`Error voting on ${module} (${entityId}):`, error);
     // Pass friendly guard errors (self-vote, frozen) through to the toast
     // instead of swallowing them behind a generic message.
     if (error instanceof Error && /own content|frozen/i.test(error.message)) {
@@ -129,7 +131,7 @@ export async function toggleCommentVote(
 
     return { success: true, data: { totalVotes, userVote } };
   } catch (error) {
-    console.error(`Error voting on comment (${commentId}):`, error);
+    reportError(`Error voting on comment (${commentId}):`, error);
     if (error instanceof Error && /own comment|frozen/i.test(error.message)) {
       return { success: false, error: error.message };
     }

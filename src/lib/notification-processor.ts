@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/db";
 import { getModuleNoun } from "@/lib/notification-links";
@@ -280,7 +282,7 @@ export async function processNotificationPayload(payload: NotificationPayload) {
     // to the unique index above.
     if (!exhausted && cursor) {
       void queueNotification({ ...payload, cursor }).catch((error) => {
-        console.error("QStash fan-out continuation error:", error);
+        reportError("QStash fan-out continuation error:", error);
       });
     }
 

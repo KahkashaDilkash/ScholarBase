@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import { useMemo, useState, type ReactNode } from "react";
 import {
   CheckCircle2,
@@ -200,7 +202,7 @@ export function AdminInviteScholarForm() {
         toast(result.error, "error");
       }
     } catch (error) {
-      console.error("Admin scholar outreach failed:", error);
+      reportError("Admin scholar outreach failed:", error);
       toast("The email could not be sent. Please try again.", "error");
     } finally {
       setIsSending(false);

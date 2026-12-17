@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { Prisma } from "@prisma/client";
 import type { ModuleKey } from "@/lib/transactions";
 import {
@@ -98,7 +100,7 @@ export async function notifyUserById(params: NotifyUserByIdParams) {
       type: ROLLUP_TYPES[params.type] ?? params.type,
     });
   } catch (error) {
-    console.error("QStash targeted notification error:", error);
+    reportError("QStash targeted notification error:", error);
   }
 }
 
@@ -147,7 +149,7 @@ export async function notifyMentionedUsers(params: NotifyMentionedUsersParams): 
         : params.titleFactory(user.handle),
       body: params.bodyFactory(user.handle),
     }).catch((error) => {
-      console.error("QStash mention notification error:", error);
+      reportError("QStash mention notification error:", error);
     });
   }
   return mentionedUsers;
@@ -186,7 +188,7 @@ export async function notifyFollowersOfActivity(
     // Notification delivery must not roll back the content mutation. Callers
     // that await this helper still receive a successful content response while
     // enqueue failures remain visible in server logs.
-    console.error("QStash fan-out notification error:", error);
+    reportError("QStash fan-out notification error:", error);
   }
 }
 

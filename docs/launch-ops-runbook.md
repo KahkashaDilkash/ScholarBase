@@ -49,8 +49,114 @@ cannot fix this — it is an edge configuration:
    from a non-Cloudflare network must fail (403) once rule 1 is active; the
    same request via `https://scholarbase.app` (through Cloudflare) works.
 
+Once the origin is locked to Cloudflare, set `TRUST_CLOUDFLARE=true` in the
+Coolify staging and production environments. Unset, `getClientIp()` uses the
+rightmost `x-forwarded-for` hop — behind Cloudflare and Coolify that is the
+edge proxy, so unrelated visitors collapse onto one Upstash rate-limit bucket.
+
 Do NOT try to “fix” this in `rate-limit.ts` — any header check without an
 origin trust decision is spoofable by definition.
+
+## 2a. Cloudflare edge rate-limit rule (public read paths)
+
+The zone has one rate limiting rule, **“Protect Public Read Routes”**
+(Cloudflare dashboard → Security → Security rules → Rate limiting rules).
+Keep it a **denylist** of system/private prefixes plus static-asset
+extensions, never an allowlist of public sections. A new public module
+(`/academic-positions`, `/call-for-papers`, `/journal-finder`, `/synth`, …)
+then needs no rule change, and renamed sections cannot leave stale paths
+behind. The old allowlist still listed `/journals`, `/vacancies`, `/results`
+(now 301 redirects in `next.config.ts`), plus `/blog` and `/events`, which no
+longer exist.
+
+Expression:
+
+```txt
+not starts_with(http.request.uri.path, "/api/")
+and not starts_with(http.request.uri.path, "/_next/")
+and not starts_with(http.request.uri.path, "/cdn-cgi/")
+and not starts_with(http.request.uri.path, "/auth/")
+and not starts_with(http.request.uri.path, "/admin")
+and not starts_with(http.request.uri.path, "/workspace")
+and not starts_with(http.request.uri.path, "/messages")
+and not starts_with(http.request.uri.path, "/notifications")
+and not cf.bot_management.verified_bot
+and not ends_with(http.request.uri.path, ".js")
+and not ends_with(http.request.uri.path, ".mjs")
+and not ends_with(http.request.uri.path, ".css")
+and not ends_with(http.request.uri.path, ".map")
+and not ends_with(http.request.uri.path, ".svg")
+and not ends_with(http.request.uri.path, ".png")
+and not ends_with(http.request.uri.path, ".jpg")
+and not ends_with(http.request.uri.path, ".jpeg")
+and not ends_with(http.request.uri.path, ".gif")
+and not ends_with(http.request.uri.path, ".webp")
+and not ends_with(http.request.uri.path, ".avif")
+and not ends_with(http.request.uri.path, ".ico")
+and not ends_with(http.request.uri.path, ".woff")
+and not ends_with(http.request.uri.path, ".woff2")
+and not ends_with(http.request.uri.path, ".ttf")
+and not ends_with(http.request.uri.path, ".otf")
+and not ends_with(http.request.uri.path, ".eot")
+and not ends_with(http.request.uri.path, ".json")
+and not ends_with(http.request.uri.path, ".webmanifest")
+and not ends_with(http.request.uri.path, ".txt")
+and not ends_with(http.request.uri.path, ".html")
+and not ends_with(http.request.uri.path, ".docx")
+and not ends_with(http.request.uri.path, ".pdf")
+```
+
+Why each line:
+
+- `/api/` — API routes already carry their own Upstash limits
+  (`src/lib/rate-limit.ts`), including crons and QStash jobs.
+- `/_next/` and the asset extensions — static chunks, fonts, images and files
+  served from `public/` must never spend the budget; one page view would
+  otherwise count dozens of requests.
+- `/cdn-cgi/` — Cloudflare-injected endpoints (challenge platform, email
+  decoding).
+- `/auth/` — callback and verify-institution must survive a login burst.
+- `/admin`, `/workspace`, `/messages`, `/notifications` — private sections are
+  already gated by `src/proxy.ts` / layout auth plus per-action limits.
+- `cf.bot_management.verified_bot` — keeps Googlebot and other verified
+  crawlers out of the limit; Cloudflare warns that limiting verified bots can
+  damage SEO. Drop this line if AI-crawler origin load becomes the bigger
+  problem.
+- `.txt`, `.json`, `.webmanifest`, `.html`, `.docx`, `.pdf` — files served from
+  `public/` (`manifest.json`, email templates, publishing templates) and the
+  generated `/robots.txt` metadata route.
+- `.xml` is deliberately **not** excluded: sitemap and RSS routes are dynamic
+  database work and an attacker could hammer them. If feed readers ever show
+  up blocked in Security Events, exclude feed paths
+  (`ends_with(http.request.uri.path, "/feed.xml")`), not every XML route.
+
+Free-plan limits that shape this expression:
+
+- Available rule-expression fields are **path** and **verified bot** only.
+  `http.request.method` needs Business; the `matches` regex operator needs
+  Business or Enterprise. `starts_with()` / `ends_with()` are functions and
+  work on Free. This expression is 1,619 characters (the limit is 4,096).
+- The counting characteristic is **IP only** (counters are per IP and per
+  data center), so a shared campus/office IP can look like one client.
+- One rule; the counting period is fixed at 10 s. A **Block** action lasts
+  the 10 s mitigation period. A **Managed Challenge** uses request throttling
+  on Free/Pro/Business (`mitigation_timeout: 0` via API): the challenge resets
+  the counter instead of applying a fixed block, so passing the challenge lets
+  the visitor straight through.
+- Action: Managed Challenge (least disruptive) or Block. Never a long block
+  on read paths.
+
+Tuning: normal navigation is one request per page — every route `<Link>` is
+`prefetch={false}`, enforced by `test/security/link-prefetch.test.ts` — so
+25 requests / 10 s is generous for a real user. Watch Security Events after
+launch; if shared NAT IPs get challenged, raise **Requests** rather than
+narrowing the expression. On a paid plan, switch the characteristic to
+“IP with NAT support” (Business+) before raising the limit.
+
+Maintenance: change this expression only when a new *private/system* prefix
+appears (`src/app/**/page.tsx` and `src/app/api/**/route.ts` are the
+inventory) or a new asset type is served from `public/`. A new public section
+needs no change.
 
 ## 3. Supabase dashboard (go/no-go, from the launch audit)
 

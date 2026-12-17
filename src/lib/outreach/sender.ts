@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { Redis } from "@upstash/redis";
 
 import prisma from "@/lib/db";
@@ -573,7 +575,7 @@ export async function runOutreachCron(
             : "no_eligible_contact",
     };
   } catch (error) {
-    console.error("[outreach] scheduled run failed:", error);
+    reportError("[outreach] scheduled run failed:", error);
     return {
       ...base,
       success: false,

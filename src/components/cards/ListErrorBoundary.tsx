@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { reportError } from "@/lib/report-error";
 
 type Props = { children: ReactNode };
 type State = { hasError: boolean };
@@ -25,9 +26,9 @@ export class ListErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    // Surface the error to the console so it appears in server/edge logs and
-    // Sentry's server-side SDK picks it up with full context.
-    console.error("[ListErrorBoundary] caught render error:", error, info);
+    // Report explicitly: the Sentry SDK does not capture `console.error`, so
+    // console alone would leave a boundary-caught render error invisible.
+    reportError("[ListErrorBoundary] caught render error:", error, info);
   }
 
   render() {

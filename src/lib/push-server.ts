@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import webPush from "web-push";
 import prisma from "@/lib/db";
 import { MESSAGE_PUSH_TAG_PREFIX, PUSH_BODY_MAX_LENGTH } from "@/lib/push-constants";
@@ -47,7 +49,7 @@ function configureVapid(): boolean {
     vapidConfigured = true;
     return true;
   } catch (error) {
-    console.error("[Push] Invalid VAPID configuration.", error);
+    reportError("[Push] Invalid VAPID configuration.", error);
     return false;
   }
 }
@@ -114,7 +116,7 @@ export async function sendMessagePush(
           return;
         }
         transientFailures += 1;
-        console.error("[Push] sendNotification failed.", error);
+        reportError("[Push] sendNotification failed.", error);
       }
     }),
   );
@@ -125,13 +127,13 @@ export async function sendMessagePush(
         where: { id: { in: deliveredIds } },
         data: { lastUsedAt: new Date() },
       })
-      .catch((error) => console.error("[Push] lastUsedAt update failed.", error));
+      .catch((error) => reportError("[Push] lastUsedAt update failed.", error));
   }
 
   if (expiredIds.length > 0) {
     await prisma.pushSubscription
       .deleteMany({ where: { id: { in: expiredIds } } })
-      .catch((error) => console.error("[Push] stale subscription cleanup failed.", error));
+      .catch((error) => reportError("[Push] stale subscription cleanup failed.", error));
   }
 
   // `transientFailure` lets the QStash worker return 500 so the message is

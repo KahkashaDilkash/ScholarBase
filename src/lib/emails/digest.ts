@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 // src/lib/emails/digest.ts
 // Shared logic for the daily/weekly notification digest cron jobs.
 import { createHmac, timingSafeEqual } from "crypto";
@@ -251,7 +253,7 @@ export async function sendDigestChunk(
   // Returning `success: false` makes QStash retry the identical chunk, and the
   // idempotency key means that retry cannot double-send.
   if (error) {
-    console.error("[digest] batch send failed:", error);
+    reportError("[digest] batch send failed:", error);
     return {
       success: false,
       exhausted: false,
@@ -295,7 +297,7 @@ export async function sendDigestChunk(
       preference,
       afterUserId: lastId,
     }).catch((enqueueError) => {
-      console.error("[digest] continuation enqueue failed:", enqueueError);
+      reportError("[digest] continuation enqueue failed:", enqueueError);
     });
   }
 

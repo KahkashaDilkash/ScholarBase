@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import React, {
   useEffect,
   useState,
@@ -220,7 +222,7 @@ export default function ConversationPage({
         }).catch((error) => {
           // Allow a later retry instead of an unhandled rejection.
           hasMarkedReadRef.current = false;
-          console.error("Failed to mark conversation as read:", error);
+          reportError("Failed to mark conversation as read:", error);
         });
       }
     },
@@ -257,7 +259,7 @@ export default function ConversationPage({
         }
       })
       .catch((error) => {
-        console.error("Failed to catch up on missed messages:", error);
+        reportError("Failed to catch up on missed messages:", error);
       });
   }, [conversationId]);
 
@@ -340,7 +342,7 @@ export default function ConversationPage({
       // A failed read-marker must never break loading the conversation.
       const readResult = await markConversationAsRead(conversationId).catch(
         (error) => {
-          console.error("Failed to mark conversation as read:", error);
+          reportError("Failed to mark conversation as read:", error);
           return undefined;
         },
       );
@@ -536,7 +538,7 @@ export default function ConversationPage({
               blockedMe: Boolean(nextBlockState.blockedMe),
             });
           }).catch((error) => {
-            console.error("Failed to refresh conversation block state:", error);
+            reportError("Failed to refresh conversation block state:", error);
           });
           toast(
             "Messaging is available again in this conversation.",
@@ -712,7 +714,7 @@ export default function ConversationPage({
         );
       })
       .catch((error) => {
-        console.error("Failed to refresh conversation after membership change:", error);
+        reportError("Failed to refresh conversation after membership change:", error);
       });
   }, [conversationId, toast, router]);
 
@@ -772,7 +774,7 @@ export default function ConversationPage({
         );
       }
     } catch (err) {
-      console.error("Failed to update block status:", err);
+      reportError("Failed to update block status:", err);
       toast(
         err instanceof Error ? err.message : "Failed to update block status.",
         "error",

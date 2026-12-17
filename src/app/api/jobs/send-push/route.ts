@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { verifySignatureAppRouter } from "@upstash/qstash/nextjs";
 import { NextResponse } from "next/server";
 import {
@@ -54,7 +56,7 @@ async function handler(request: Request) {
     }
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
-    console.error("QStash message push worker error:", error);
+    reportError("QStash message push worker error:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

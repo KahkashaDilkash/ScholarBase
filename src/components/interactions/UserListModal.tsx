@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import { useEffect, useRef, useTransition, useCallback } from "react";
 import Link from "next/link";
 import { UserAvatar } from "@/components/ui/UserAvatar";
@@ -117,7 +119,7 @@ export function UserListModal({
           // Re-fetch page 1 each time the dialog opens.
           reloadToken={open ? `${userId}:${mode}` : null}
           onLoadError={(error) => {
-            console.error(`Failed to load ${mode}:`, error);
+            reportError(`Failed to load ${mode}:`, error);
             toast(`Failed to load ${mode.toLowerCase()}.`, "error");
           }}
           className="max-h-[60vh] space-y-3 overflow-y-auto"

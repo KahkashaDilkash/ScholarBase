@@ -6,7 +6,14 @@
  */
 import * as Sentry from "@sentry/nextjs";
 
-const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+// Prefer the server-only runtime variable: `NEXT_PUBLIC_*` is inlined into the
+// server bundle at build time, so a DSN configured only in the running
+// container (Coolify) was previously ignored on the server. `SENTRY_DSN` is
+// read at runtime; `NEXT_PUBLIC_SENTRY_DSN` remains the fallback for builds
+// that only bake the public value.
+const dsn = (
+  process.env.SENTRY_DSN ?? process.env.NEXT_PUBLIC_SENTRY_DSN
+)?.trim();
 
 if (dsn) {
   Sentry.init({

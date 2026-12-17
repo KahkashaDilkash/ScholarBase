@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { NextResponse } from "next/server";
 
 import { verifyCronSecret } from "@/lib/cron";
@@ -97,7 +99,7 @@ export async function GET() {
 
     return NextResponse.json({ success: true, checked: tasks.length, reminded });
   } catch (error) {
-    console.error("[cron/review-reminders]", error);
+    reportError("[cron/review-reminders]", error);
     return NextResponse.json(
       { success: false, error: "Review reminder sweep failed" },
       { status: 500 },

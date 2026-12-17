@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import { getActiveUser } from "@/lib/auth";
 import { checkRateLimit, RATE_LIMIT_DEGRADED_ERROR, RATE_LIMIT_ERROR } from "@/lib/rate-limit";
 import { revalidateProfileBookmarks } from "@/lib/tri-split/modules/profile-tab";
@@ -51,7 +53,7 @@ export async function toggleBookmark(entityId: string, module: ModuleKey) {
 
     return { success: true, data: { totalBookmarks, isBookmarked } };
   } catch (error) {
-    console.error(`Error bookmarking ${module} (${entityId}):`, error);
+    reportError(`Error bookmarking ${module} (${entityId}):`, error);
     return { success: false, error: "An unexpected error occurred." };
   }
 }

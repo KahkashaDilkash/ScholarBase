@@ -5,6 +5,7 @@ import { z } from "zod";
 import { checkRateLimit, RATE_LIMIT_DEGRADED_ERROR, RATE_LIMIT_ERROR } from "@/lib/rate-limit";
 import { toCsv } from "@/lib/surveys/export";
 import { writeWorkbook } from "@/lib/surveys/export-xlsx";
+import { recordNetnoKitUsage } from "@/lib/netnokit/usage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -80,6 +81,13 @@ export async function POST(request: Request) {
 
   if (format === "csv") {
     const csv = toCsv(rows);
+    await recordNetnoKitUsage({
+      userId: user.id,
+      kind: "EXPORT",
+      platform: typeof metadata?.platform === "string" ? metadata.platform : null,
+      provider: typeof metadata?.provider === "string" ? metadata.provider : null,
+      commentCount: comments.length,
+    });
     return new NextResponse(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
@@ -97,6 +105,14 @@ export async function POST(request: Request) {
   for (const r of metaRows) metaSheet.addRow(r);
 
   const buffer = await writeWorkbook(workbook);
+
+  await recordNetnoKitUsage({
+    userId: user.id,
+    kind: "EXPORT",
+    platform: typeof metadata?.platform === "string" ? metadata.platform : null,
+    provider: typeof metadata?.provider === "string" ? metadata.provider : null,
+    commentCount: comments.length,
+  });
 
   return new NextResponse(buffer, {
     headers: {

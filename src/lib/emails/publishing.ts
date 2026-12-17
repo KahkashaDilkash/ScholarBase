@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { Resend } from "resend";
 import { requireEnv } from "@/lib/env";
 import {
@@ -78,12 +80,12 @@ async function sendPublishingEmail(params: {
       html,
     });
     if (error) {
-      console.error("[publishing-email] send failed:", error);
+      reportError("[publishing-email] send failed:", error);
       return { success: false };
     }
     return { success: true };
   } catch (error) {
-    console.error("[publishing-email] send error:", error);
+    reportError("[publishing-email] send error:", error);
     return { success: false };
   }
 }

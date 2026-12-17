@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import { headers } from "next/headers";
 import { Resend } from "resend";
 import { z } from "zod";
@@ -162,7 +164,7 @@ export async function sendContactMessage(
       message: "Thank you for your message! We'll get back to you soon.",
     };
   } catch (error) {
-    console.error("Failed to send contact email:", error);
+    reportError("Failed to send contact email:", error);
     return {
       success: false,
       message: "Failed to send message. Please try again.",

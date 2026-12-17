@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { UserAvatar } from "@/components/ui/UserAvatar";
@@ -124,7 +126,7 @@ function ReplyForm({
         setMentionedUsers(mergedMentions);
       }
     } catch (error) {
-      console.error("Failed to read reply draft from localStorage", error);
+      reportError("Failed to read reply draft from localStorage", error);
     }
   }, [draftKey, initialMentionId, initialMentionHandle, initialMentionText]);
 
@@ -143,7 +145,7 @@ function ReplyForm({
       });
       localStorage.setItem(draftKey, draft);
     } catch (error) {
-      console.error("Failed to save reply draft to localStorage", error);
+      reportError("Failed to save reply draft to localStorage", error);
     }
   };
 
@@ -193,7 +195,7 @@ function ReplyForm({
         description: "Failed to post reply. Please try again.",
         variant: "destructive",
       });
-      console.error(error);
+      reportError(error);
     } finally {
       setSubmitting(false);
     }
@@ -703,7 +705,7 @@ export function CommentThread({
         );
       });
     } catch (error) {
-      console.error(error);
+      reportError(error);
       toast({
         title: "Error",
         description: "Failed to load replies.",

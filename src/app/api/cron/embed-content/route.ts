@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { NextRequest, NextResponse } from "next/server";
 
 import { currentHeavyJob, tryAcquireHeavyJob } from "@/lib/background-jobs";
@@ -57,7 +59,7 @@ export async function GET(request: NextRequest) {
     });
 
     if (result.modelUnavailable) {
-      console.error(
+      reportError(
         "[cron/embed-content] embedding model unavailable:",
         result.modelUnavailable,
       );
@@ -74,7 +76,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ success: result.failed === 0, ...result });
   } catch (error) {
-    console.error("[cron/embed-content]", error);
+    reportError("[cron/embed-content]", error);
     return NextResponse.json(
       { success: false, error: "Embedding batch failed" },
       { status: 500 },

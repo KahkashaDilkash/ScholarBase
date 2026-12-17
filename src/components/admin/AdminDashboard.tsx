@@ -33,6 +33,8 @@ import { AdminTable } from "@/components/admin/AdminTable";
 import { InstitutionDomainAdminPanel } from "@/components/admin/InstitutionDomainAdminPanel";
 import { OutreachPanel } from "@/components/admin/OutreachPanel";
 import { ShieldUsagePanel } from "@/components/admin/ShieldUsagePanel";
+import { SynthUsagePanel } from "@/components/admin/SynthUsagePanel";
+import { NetnoKitUsagePanel } from "@/components/admin/NetnoKitUsagePanel";
 import {
   buildContentColumns,
   buildUsersColumns,
@@ -102,6 +104,8 @@ export function AdminDashboard({
   const isInstitutionDomainsTab = activeTab === "institutionDomains";
   const isInviteTab = activeTab === "invites";
   const isShieldTab = activeTab === "shield";
+  const isSynthTab = activeTab === "synth";
+  const isNetnoKitTab = activeTab === "netnokit";
   const isSupervisorsTab = activeTab === "supervisors";
   const isJournalsTab = activeTab === "journals";
   const isReportsTab = activeTab === "reports";
@@ -163,7 +167,12 @@ export function AdminDashboard({
           ),
     staleTime: Infinity,
     gcTime: 30 * 60 * 1000,
-    enabled: !isInstitutionDomainsTab && !isInviteTab && !isShieldTab,
+    enabled:
+      !isInstitutionDomainsTab &&
+      !isInviteTab &&
+      !isShieldTab &&
+      !isSynthTab &&
+      !isNetnoKitTab,
     // SSR-hydrated first page of the default Feed view — zero fetch on mount.
     // Must match the default sort ("reportCount") used by admin/page.tsx.
     initialData:
@@ -358,6 +367,8 @@ export function AdminDashboard({
     (!isInstitutionDomainsTab &&
       !isInviteTab &&
       !isShieldTab &&
+      !isSynthTab &&
+      !isNetnoKitTab &&
       contentQuery.isPending) ||
     statsQuery.isPending ||
     contributionMutation.isPending;
@@ -436,6 +447,14 @@ export function AdminDashboard({
           ) : isShieldTab ? (
             <div ref={tableRef} className="scroll-mt-20">
               <ShieldUsagePanel />
+            </div>
+          ) : isSynthTab ? (
+            <div ref={tableRef} className="scroll-mt-20">
+              <SynthUsagePanel />
+            </div>
+          ) : isNetnoKitTab ? (
+            <div ref={tableRef} className="scroll-mt-20">
+              <NetnoKitUsagePanel />
             </div>
           ) : isReportsTab ? (
             <div ref={tableRef} className="scroll-mt-20">

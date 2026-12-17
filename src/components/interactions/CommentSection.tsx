@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import { useState, useEffect, useRef } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -154,7 +156,7 @@ export function CommentSection({
         setMentionedUsers(savedMentionedUsers || []);
       }
     } catch (error) {
-      console.error("Failed to read draft from localStorage", error);
+      reportError("Failed to read draft from localStorage", error);
     }
   }, [draftKey]);
 
@@ -172,7 +174,7 @@ export function CommentSection({
         JSON.stringify({ content: value, mentionedUsers: currentMentions }),
       );
     } catch (error) {
-      console.error("Failed to save draft to localStorage", error);
+      reportError("Failed to save draft to localStorage", error);
     }
   };
 
@@ -196,7 +198,7 @@ export function CommentSection({
         setHasMore(false);
       }
     } catch (error) {
-      console.error(error);
+      reportError(error);
       toast({ title: "Error", description: "Failed to load comments.", variant: "destructive" });
     } finally {
       setLoadingMore(false);
@@ -263,7 +265,7 @@ export function CommentSection({
       localStorage.removeItem(draftKey);
     } catch (error) {
       toast({ title: "Error", description: "Failed to post comment. Please try again.", variant: "destructive"});
-      console.error(error);
+      reportError(error);
     } finally {
       setSubmitting(false);
     }

@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import 'server-only';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
@@ -97,7 +99,7 @@ export async function GET() {
       supabaseDeletedCount: paths.length,
     });
   } catch (error) {
-    console.error('[Cron] Failed to clean up Supabase Storage assets:', error);
+    reportError('[Cron] Failed to clean up Supabase Storage assets:', error);
     return NextResponse.json(
       { success: false, error: 'Supabase Storage cleanup failed.' },
       { status: 500 },

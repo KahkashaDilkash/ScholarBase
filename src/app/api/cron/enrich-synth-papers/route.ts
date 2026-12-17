@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { NextRequest, NextResponse } from "next/server";
 import { currentHeavyJob, tryAcquireHeavyJob } from "@/lib/background-jobs";
 import { verifyCronSecret } from "@/lib/cron";
@@ -66,7 +68,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(result);
   } catch (err) {
-    console.error("[cron/enrich-synth-papers]", err);
+    reportError("[cron/enrich-synth-papers]", err);
     return NextResponse.json({ success: false, error: "Scholar Synth enrichment cron failed" }, { status: 500 });
   } finally {
     release();

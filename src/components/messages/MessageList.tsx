@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import {
   useEffect,
   useLayoutEffect,
@@ -248,7 +250,7 @@ function MessageThread({
     } catch (error) {
       pendingPrependRef.current = false;
       prependedScrollHeightRef.current = null;
-      console.error("Failed to load more messages", error);
+      reportError("Failed to load more messages", error);
     } finally {
       isLoadingMoreRef.current = false;
       setIsLoadingMore(false);

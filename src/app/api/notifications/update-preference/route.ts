@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { NextResponse, type NextRequest } from "next/server";
 import type { DigestPreference } from "@prisma/client";
 import prisma from "@/lib/db";
@@ -35,7 +37,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.redirect(`${appUrl}/?digest=${pref === "NEVER" ? "unsubscribed" : "weekly"}`);
   } catch (error) {
-    console.error("[notifications/update-preference]", error);
+    reportError("[notifications/update-preference]", error);
     return NextResponse.redirect(`${appUrl}/?digest=error`);
   }
 }

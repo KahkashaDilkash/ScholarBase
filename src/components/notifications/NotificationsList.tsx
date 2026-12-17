@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import { useMemo, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Notification } from "@prisma/client";
@@ -148,7 +150,7 @@ export function NotificationCard({
       }),
     );
     void markNotificationRead(notification.id).catch((error) => {
-      console.error("Failed to mark notification read on open:", error);
+      reportError("Failed to mark notification read on open:", error);
     });
   };
   const content = (
@@ -294,7 +296,7 @@ export function NotificationsList({
           </div>
         }
         onLoadError={(error) => {
-          console.error("Failed to load more notifications:", error);
+          reportError("Failed to load more notifications:", error);
         }}
       />
     </div>

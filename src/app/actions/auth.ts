@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import { headers } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
@@ -411,14 +413,14 @@ async function revokeStaleOAuthIdentities(
     try {
       const { error } = await supabase.auth.unlinkIdentity(identity);
       if (error) {
-        console.error(
+        reportError(
           `Could not unlink the ${identity.provider} identity after an email change:`,
           error.message,
         );
         return false;
       }
     } catch (error) {
-      console.error(
+      reportError(
         `Could not unlink the ${identity.provider} identity after an email change:`,
         error,
       );
@@ -558,7 +560,7 @@ export async function signInWithGoogle(
   try {
     baseUrl = await getBaseUrl();
   } catch (error) {
-    console.error("Cannot build Google sign-in redirect:", error);
+    reportError("Cannot build Google sign-in redirect:", error);
     return {
       success: false,
       error: "Sign-in is temporarily unavailable. Please try again later.",

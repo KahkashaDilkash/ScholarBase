@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import { getActiveUser } from "@/lib/auth";
 import { checkRateLimit, RATE_LIMIT_DEGRADED_ERROR, RATE_LIMIT_ERROR } from "@/lib/rate-limit";
 import prisma from "@/lib/db";
@@ -99,7 +101,7 @@ export async function recordShieldUse(
 
     return { success: true, data: usage };
   } catch (error) {
-    console.error("Error recording Scholar Shield use:", error);
+    reportError("Error recording Scholar Shield use:", error);
     return { success: false, error: "An unexpected error occurred." };
   }
 }

@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import { cache } from "react";
 import prisma from "@/lib/db";
 import { getActiveUser } from "@/lib/auth";
@@ -366,7 +368,7 @@ export async function submitReport(
         message: `You have already reported this ${reportSubject(entityType, mod)}.`,
       };
     }
-    console.error("[SubmitReportAction Error]:", err);
+    reportError("[SubmitReportAction Error]:", err);
     return {
       success: false,
       message: "Failed to submit report. Please try again later.",
@@ -641,7 +643,7 @@ async function notifyModerationTarget(
     title: notice.title,
     body: notice.body,
   }).catch((error) => {
-    console.error("QStash moderation notification error:", error);
+    reportError("QStash moderation notification error:", error);
   });
 }
 
@@ -1532,7 +1534,7 @@ export async function moderateContent(
         recipientEmail: recoveredUser.email,
         recipientName: recoveredUser.name,
       }).catch((error) => {
-        console.error("Account recovery email error:", error);
+        reportError("Account recovery email error:", error);
       });
     }
   }

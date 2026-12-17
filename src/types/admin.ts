@@ -268,15 +268,71 @@ export type AdminShieldUsageItem = {
   } | null;
 };
 
-/** Per-tool usage totals for the summary cards. */
-export type AdminShieldToolSummary = {
+/** Shared total + trailing-7-day shape for admin usage summaries. */
+export type AdminUsageSummary = {
   total: number;
   last7Days: number;
 };
 
+/** Per-tool usage totals for the summary cards. */
+export type AdminShieldToolSummary = AdminUsageSummary;
+
 export type AdminShieldSummary = {
   detector: AdminShieldToolSummary;
   rewriter: AdminShieldToolSummary;
+  total: number;
+};
+
+/** Scholar Synth usage totals for one window (today or trailing 7 days). */
+export type AdminSynthWindowSummary = {
+  extractions: number;
+  syntheses: number;
+  scholars: number;
+};
+
+export type AdminSynthSummary = {
+  today: AdminSynthWindowSummary;
+  last7Days: AdminSynthWindowSummary;
+};
+
+/** One scholar's daily Synth quota row. */
+export type AdminSynthUsageItem = {
+  id: string;
+  dateKey: string;
+  extractionsCount: number;
+  synthesesCount: number;
+  updatedAt: Date;
+  user: {
+    id: string;
+    name: string | null;
+    handle: string | null;
+    email: string | null;
+  } | null;
+};
+
+/** NetnoKit runs shown as the two admin tabs. */
+export type AdminNetnoKitKind = "COLLECT" | "EXPORT";
+
+/** One NetnoKit collect/export run. */
+export type AdminNetnoKitUsageItem = {
+  id: string;
+  kind: AdminNetnoKitKind;
+  platform: string | null;
+  provider: string | null;
+  commentCount: number;
+  createdAt: Date;
+  user: {
+    id: string;
+    name: string | null;
+    handle: string | null;
+    email: string | null;
+  } | null;
+};
+
+/** Per-kind NetnoKit usage totals for the summary cards. */
+export type AdminNetnoKitSummary = {
+  collect: AdminUsageSummary;
+  export: AdminUsageSummary;
   total: number;
 };
 

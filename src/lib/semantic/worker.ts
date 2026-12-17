@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 /**
  * Cron-driven embedding worker.
  *
@@ -133,7 +135,7 @@ async function failJob(job: ClaimedJob, error: unknown): Promise<void> {
   const message = errorMessage(error);
   const attempts = job.attempts + 1;
 
-  console.error(
+  reportError(
     `[embedding-worker] ${job.entityType}:${job.entityId} attempt ${attempts} failed`,
     error,
   );
@@ -266,7 +268,7 @@ export async function runEmbeddingWorker(options?: {
     try {
       await clearEmbedding(job.entityType, job.entityId);
     } catch (error) {
-      console.error(
+      reportError(
         `[embedding-worker] failed to clear empty embedding for ${job.entityType}:${job.entityId}`,
         error,
       );
@@ -343,7 +345,7 @@ export async function runEmbeddingWorker(options?: {
         await failJob(candidate.job, error);
       } catch (retryError) {
         // Leave the lock in place; it expires and the job is retried later.
-        console.error(
+        reportError(
           `[embedding-worker] failed to record retry for ${candidate.job.entityType}:${candidate.job.entityId}`,
           retryError,
         );

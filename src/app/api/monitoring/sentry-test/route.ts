@@ -28,13 +28,15 @@ export async function POST() {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const configured = Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN?.trim());
+  const configured = Boolean(
+    (process.env.SENTRY_DSN ?? process.env.NEXT_PUBLIC_SENTRY_DSN)?.trim(),
+  );
   if (!configured) {
     return NextResponse.json({
       success: false,
       configured: false,
       message:
-        "NEXT_PUBLIC_SENTRY_DSN is not set in this deployment - nothing would be sent. Set it and redeploy (it is inlined at build time).",
+        "Neither SENTRY_DSN nor NEXT_PUBLIC_SENTRY_DSN is set in this deployment - nothing would be sent. Set SENTRY_DSN in the runtime environment (or NEXT_PUBLIC_SENTRY_DSN in the build environment, since it is inlined) and redeploy.",
     });
   }
 

@@ -305,6 +305,7 @@ model User {
   messagesSent             Message[]
   pushSubscriptions        PushSubscription[]
   shieldUsage              ShieldUsage[]
+  netnoKitUsages           NetnoKitUsage[]
 
   // Scholar Synth workspace relations
   reviewProjects       ReviewProject[]       @relation("ReviewProjectOwner")

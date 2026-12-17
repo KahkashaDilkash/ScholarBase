@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import {
   deleteContentImagePaths,
   extractCoverImagePath,
@@ -90,7 +92,7 @@ export async function uploadContentImageAction(
       format: file.type.split("/")[1] ?? "unknown",
     };
   } catch (error) {
-    console.error("[UploadContentImageAction Error]:", error);
+    reportError("[UploadContentImageAction Error]:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "Image upload failed.",

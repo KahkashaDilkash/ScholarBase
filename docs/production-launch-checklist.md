@@ -174,6 +174,8 @@ This is the concrete payoff of report-only: the outage was found before it shipp
 ### Cloudflare
 
 - Bot mitigation and abuse rate limits
+- Edge rate-limit rule matches the current route tree (denylist, see
+  `docs/launch-ops-runbook.md` §2a)
 - Anycast edge uniqueness and IP trust assumptions
 - WAF / challenge patterns that alter traffic volume
 

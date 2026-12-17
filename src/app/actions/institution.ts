@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import { headers } from "next/headers";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/db";
@@ -176,7 +178,7 @@ export async function requestInstitutionDomain(
       };
     }
 
-    console.error("Failed to submit institution domain request:", error);
+    reportError("Failed to submit institution domain request:", error);
     return {
       success: false,
       error: "We could not submit your request. Please try again later.",

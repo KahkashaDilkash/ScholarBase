@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 /**
  * Server cache for the three data tabs on a scholar profile.
  *
@@ -452,7 +454,7 @@ export async function revalidateBookmarkersForDeletedContent(
       if (userId) revalidateProfileBookmarks(userId);
     }
   } catch (err) {
-    console.error(
+    reportError(
       `Failed to purge bookmark tags for ${moduleName} ${entityId}:`,
       err,
     );

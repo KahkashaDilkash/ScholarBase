@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { Redis } from "@upstash/redis";
 import type { Prisma } from "@prisma/client";
 
@@ -516,10 +518,9 @@ export async function runOpenAlexJournalImport(options?: {
       complete: !nextCursor,
     };
   } catch (error) {
-    console.error("[openalex-import] failed", {
+    reportError("[openalex-import] failed", error, {
       stage,
       durationMs: Math.round(performance.now() - startedAt),
-      error,
     });
     throw error;
   } finally {

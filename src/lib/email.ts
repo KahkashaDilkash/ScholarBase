@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 // lib/email.ts
 import { Resend } from 'resend';
 import { requireEnv } from '@/lib/env';
@@ -78,7 +80,7 @@ export async function sendCommentNotification({
 
     return { success: true, data };
   } catch (error) {
-    console.error('Failed to send notification email:', error);
+    reportError('Failed to send notification email:', error);
     return { success: false, error };
   }
 }
@@ -120,13 +122,13 @@ export async function sendScholarInviteEmail({
     });
 
     if (error) {
-      console.error('Failed to send scholar invite email:', error);
+      reportError('Failed to send scholar invite email:', error);
       return { success: false, error };
     }
 
     return { success: true, data };
   } catch (error) {
-    console.error('Failed to send scholar invite email:', error);
+    reportError('Failed to send scholar invite email:', error);
     return { success: false, error };
   }
 }
@@ -161,13 +163,13 @@ export async function sendScholarOutreachEmail({
     });
 
     if (error) {
-      console.error('Failed to send scholar outreach email:', error);
+      reportError('Failed to send scholar outreach email:', error);
       return { success: false as const, error: error.message };
     }
 
     return { success: true as const, id: data?.id ?? null };
   } catch (error) {
-    console.error('Failed to send scholar outreach email:', error);
+    reportError('Failed to send scholar outreach email:', error);
     return { success: false as const, error: 'Email provider unavailable.' };
   }
 }
@@ -221,13 +223,13 @@ export async function sendInstitutionVerificationEmail({
     });
 
     if (error) {
-      console.error("Failed to send institution verification email:", error);
+      reportError("Failed to send institution verification email:", error);
       return { success: false, error };
     }
 
     return { success: true, data };
   } catch (error) {
-    console.error("Failed to send institution verification email:", error);
+    reportError("Failed to send institution verification email:", error);
     return { success: false, error };
   }
 }
@@ -264,7 +266,7 @@ export async function sendAccountRecoveredEmail({
 
       return { success: true, data };
     } catch (error) {
-      console.error("Failed to send account recovery email:", error);
+      reportError("Failed to send account recovery email:", error);
       return { success: false, error };
   }
 }
@@ -303,12 +305,12 @@ export async function sendInstitutionDomainDecisionEmail({
         </div>`,
     });
     if (error) {
-      console.error("Failed to send institution domain decision email:", error);
+      reportError("Failed to send institution domain decision email:", error);
       return { success: false as const };
     }
     return { success: true as const };
   } catch (error) {
-    console.error("Failed to send institution domain decision email:", error);
+    reportError("Failed to send institution domain decision email:", error);
     return { success: false as const };
   }
 }

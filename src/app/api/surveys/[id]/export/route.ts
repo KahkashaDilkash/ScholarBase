@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -64,7 +66,7 @@ export async function GET(
       anonymize,
     });
   } catch (error) {
-    console.error("[survey-export] could not create export job", error);
+    reportError("[survey-export] could not create export job", error);
     return NextResponse.json(
       { error: "The export service is unavailable. Please try again shortly." },
       { status: 503 },

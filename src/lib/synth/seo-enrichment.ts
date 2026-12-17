@@ -418,16 +418,39 @@ export async function runSynthSeoEnrichment(options?: {
 
     let qualityPool: PaperCandidate[] = [];
     if (topJournals.length > 0) {
-      const search = await searchOpenAlexPapers("", {
-        journalIds: topJournals.map((j) => j.id),
-        openAccessOnly: true,
-        // An OA landing page without indexed full text is a guaranteed
-        // 403/HTML fetch failure, which is what most of the walk was spending
-        // its budget on.
-        hasFulltext: true,
-        ...(mode === "recent_2020" ? { yearFrom: 2020 } : {}),
-        perPage: OPENALEX_POOL_SIZE,
-      });
+      let search;
+      try {
+        search = await searchOpenAlexPapers("", {
+          journalIds: topJournals.map((j) => j.id),
+          openAccessOnly: true,
+          // An OA landing page without indexed full text is a guaranteed
+          // 403/HTML fetch failure, which is what most of the walk was spending
+          // its budget on.
+          hasFulltext: true,
+          ...(mode === "recent_2020" ? { yearFrom: 2020 } : {}),
+          perPage: OPENALEX_POOL_SIZE,
+        });
+      } catch (err) {
+        // OpenAlex is rate-limited, out of budget, or otherwise unreachable.
+        // Skip this run gracefully instead of failing the whole cron with 500;
+        // the next scheduled tick retries when OpenAlex recovers.
+        console.warn(
+          "[synth/seo-enrichment] OpenAlex search unavailable, skipping run",
+          {
+            openAlexId: undefined,
+            reason:
+              err instanceof Error ? err.message : "unknown OpenAlex error",
+          },
+        );
+        return {
+          success: true,
+          processed: 0,
+          promotedIndexable: 0,
+          enrichedNoindex: 0,
+          mode,
+          skippedReason: "openalex_unavailable",
+        };
+      }
       qualityPool = search.results.filter((c) =>
         isHighSearchQualityCandidate(c, minCitations),
       );

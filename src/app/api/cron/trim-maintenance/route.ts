@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import 'server-only';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
@@ -29,7 +31,7 @@ export async function GET() {
     `);
     results.messagesDeleted = deletedMessages;
   } catch (error) {
-    console.error('[Cron] Failed to trim messages:', error);
+    reportError('[Cron] Failed to trim messages:', error);
     results.messagesDeleted = 'Failed';
   }
 
@@ -50,7 +52,7 @@ export async function GET() {
     `);
     results.activitiesDeleted = deletedActivities;
   } catch (error) {
-    console.error('[Cron] Failed to trim user activities:', error);
+    reportError('[Cron] Failed to trim user activities:', error);
     results.activitiesDeleted = 'Failed';
   }
 
@@ -81,7 +83,7 @@ export async function GET() {
 
     results.notificationsDeleted = deletedReadNotifications + deletedUnreadNotifications;
   } catch (error) {
-    console.error('[Cron] Failed to trim notifications:', error);
+    reportError('[Cron] Failed to trim notifications:', error);
     results.notificationsDeleted = 'Failed';
   }
 

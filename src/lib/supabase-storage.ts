@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import "server-only";
 
 import { createClient } from "@/utils/supabase/server";
@@ -171,7 +173,7 @@ export async function deleteContentImagePaths(paths: string[]): Promise<void> {
   const { error } = await supabase.storage.from(CONTENT_IMAGE_BUCKET).remove(paths);
 
   if (error) {
-    console.error("[deleteContentImagePaths] Supabase Storage remove error:", error.message);
+    reportError("[deleteContentImagePaths] Supabase Storage remove error:", error.message);
     // Don't throw — cleanup should be idempotent and non-blocking.
   }
 }
@@ -193,7 +195,7 @@ export async function deleteContentImagePathsAsServiceRole(
   const { error } = await supabase.storage.from(CONTENT_IMAGE_BUCKET).remove(paths);
 
   if (error) {
-    console.error(
+    reportError(
       "[deleteContentImagePathsAsServiceRole] Supabase Storage remove error:",
       error.message,
     );

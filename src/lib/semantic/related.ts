@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 /**
  * Same-type "related" lookups for detail pages.
  *
@@ -699,7 +701,7 @@ export async function getRelatedContent(
     // Recommendations are additive: a missing pgvector extension, an
     // unmigrated table, or a transient query failure must not take down the
     // detail page. The next request retries.
-    console.error(
+    reportError(
       `[related-content] ${entityType}:${entityId} lookup failed`,
       error,
     );

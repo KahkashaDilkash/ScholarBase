@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import prisma from "@/lib/db";
 import { requireCurrentUser, isUserAdmin } from "@/lib/auth";
 import { notifyUserById } from "@/lib/notifications";
@@ -25,9 +27,15 @@ import {
   AdminShieldSummary,
   AdminShieldTool,
   AdminShieldUsageItem,
+  AdminSynthSummary,
+  AdminSynthUsageItem,
+  AdminNetnoKitKind,
+  AdminNetnoKitSummary,
+  AdminNetnoKitUsageItem,
 } from "@/types/admin";
 import { ADMIN_PAGE_SIZE, MODULE_TO_CONTENT_TYPE } from "@/lib/constants";
 import { examHref } from "@/lib/exams/routes";
+import { getUtcDateKey } from "@/lib/synth/extractor";
 
 // Freeze/unfreeze content
 export async function toggleContentFreeze(
@@ -167,7 +175,9 @@ export async function getAdminStats() {
         'ResearchSurvey',
         'JournalReview',
         'InstitutionDomainRequest',
-        'ShieldUsage'
+        'ShieldUsage',
+        'SynthUsage',
+        'NetnoKitUsage'
       )
   `;
 
@@ -199,13 +209,17 @@ export async function getAdminStats() {
     journalReviews: estimate("JournalReview"),
     institutionDomains: estimate("InstitutionDomainRequest"),
     shield: estimate("ShieldUsage"),
+    synth: estimate("SynthUsage"),
+    netnokit: estimate("NetnoKitUsage"),
   };
 
   const totalContent =
     Object.values(sections).reduce((a, b) => a + b, 0) -
     sections.users -
     sections.institutionDomains -
-    sections.shield;
+    sections.shield -
+    sections.synth -
+    sections.netnokit;
 
   return {
     totalUsers: sections.users,
@@ -281,6 +295,187 @@ export async function getAdminShieldUsage(
       take: pageSize,
     }),
     prisma.shieldUsage.count({ where }),
+  ]);
+
+  return {
+    items,
+    total,
+    page: safePage,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  };
+}
+
+// Only rows with at least one recorded action count as usage — a quota row
+// left at zero after a released reservation is not an extraction/synthesis.
+const SYNTH_USAGE_ACTIVE_WHERE = {
+  OR: [
+    { extractionsCount: { gt: 0 } },
+    { synthesesCount: { gt: 0 } },
+  ],
+};
+
+// Scholar Synth shared-key usage for the admin Synth panel. Reads only the
+// trailing 7-day dateKey window (covered by the dateKey index), so the summary
+// never scans the whole usage table.
+export async function getAdminSynthSummary(): Promise<AdminSynthSummary> {
+  const user = await requireCurrentUser("Log in to access admin.");
+
+  if (!(await isUserAdmin(user.id))) {
+    throw new Error("Not authorized.");
+  }
+
+  const now = new Date();
+  const todayKey = getUtcDateKey(now);
+  const startKey = getUtcDateKey(
+    new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000),
+  );
+
+  const rows = await prisma.synthUsage.findMany({
+    where: {
+      dateKey: { gte: startKey, lte: todayKey },
+      ...SYNTH_USAGE_ACTIVE_WHERE,
+    },
+    select: {
+      userId: true,
+      dateKey: true,
+      extractionsCount: true,
+      synthesesCount: true,
+    },
+  });
+
+  const todayScholars = new Set<string>();
+  const weekScholars = new Set<string>();
+  let todayExtractions = 0;
+  let todaySyntheses = 0;
+  let weekExtractions = 0;
+  let weekSyntheses = 0;
+
+  for (const row of rows) {
+    weekScholars.add(row.userId);
+    weekExtractions += row.extractionsCount;
+    weekSyntheses += row.synthesesCount;
+    if (row.dateKey === todayKey) {
+      todayScholars.add(row.userId);
+      todayExtractions += row.extractionsCount;
+      todaySyntheses += row.synthesesCount;
+    }
+  }
+
+  return {
+    today: {
+      extractions: todayExtractions,
+      syntheses: todaySyntheses,
+      scholars: todayScholars.size,
+    },
+    last7Days: {
+      extractions: weekExtractions,
+      syntheses: weekSyntheses,
+      scholars: weekScholars.size,
+    },
+  };
+}
+
+// Per-scholar daily Scholar Synth usage rows, newest day first.
+export async function getAdminSynthUsage(
+  page = 1,
+  pageSize: number = ADMIN_PAGE_SIZE,
+): Promise<AdminPage<AdminSynthUsageItem>> {
+  const user = await requireCurrentUser("Log in to access admin.");
+
+  if (!(await isUserAdmin(user.id))) {
+    throw new Error("Not authorized.");
+  }
+
+  const safePage = Math.max(1, Math.trunc(page) || 1);
+  const [items, total] = await Promise.all([
+    prisma.synthUsage.findMany({
+      where: SYNTH_USAGE_ACTIVE_WHERE,
+      select: {
+        id: true,
+        dateKey: true,
+        extractionsCount: true,
+        synthesesCount: true,
+        updatedAt: true,
+        user: { select: { id: true, name: true, handle: true, email: true } },
+      },
+      orderBy: [{ dateKey: "desc" }, { updatedAt: "desc" }],
+      skip: (safePage - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.synthUsage.count({ where: SYNTH_USAGE_ACTIVE_WHERE }),
+  ]);
+
+  return {
+    items,
+    total,
+    page: safePage,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  };
+}
+
+// NetnoKit collection/export totals, mirroring the Shield summary shape.
+export async function getAdminNetnoKitSummary(): Promise<AdminNetnoKitSummary> {
+  const user = await requireCurrentUser("Log in to access admin.");
+
+  if (!(await isUserAdmin(user.id))) {
+    throw new Error("Not authorized.");
+  }
+
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const [collectTotal, exportTotal, collectRecent, exportRecent] =
+    await Promise.all([
+      prisma.netnoKitUsage.count({ where: { kind: "COLLECT" } }),
+      prisma.netnoKitUsage.count({ where: { kind: "EXPORT" } }),
+      prisma.netnoKitUsage.count({
+        where: { kind: "COLLECT", createdAt: { gte: since } },
+      }),
+      prisma.netnoKitUsage.count({
+        where: { kind: "EXPORT", createdAt: { gte: since } },
+      }),
+    ]);
+
+  return {
+    collect: { total: collectTotal, last7Days: collectRecent },
+    export: { total: exportTotal, last7Days: exportRecent },
+    total: collectTotal + exportTotal,
+  };
+}
+
+// One NetnoKit kind's newest runs across all scholars.
+export async function getAdminNetnoKitUsage(
+  kind: AdminNetnoKitKind = "COLLECT",
+  page = 1,
+  pageSize: number = ADMIN_PAGE_SIZE,
+): Promise<AdminPage<AdminNetnoKitUsageItem>> {
+  const user = await requireCurrentUser("Log in to access admin.");
+
+  if (!(await isUserAdmin(user.id))) {
+    throw new Error("Not authorized.");
+  }
+
+  const safeKind: AdminNetnoKitKind = kind === "EXPORT" ? "EXPORT" : "COLLECT";
+  const safePage = Math.max(1, Math.trunc(page) || 1);
+  const where = { kind: safeKind };
+
+  const [items, total] = await Promise.all([
+    prisma.netnoKitUsage.findMany({
+      where,
+      select: {
+        id: true,
+        kind: true,
+        platform: true,
+        provider: true,
+        commentCount: true,
+        createdAt: true,
+        user: { select: { id: true, name: true, handle: true, email: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      skip: (safePage - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.netnoKitUsage.count({ where }),
   ]);
 
   return {
@@ -401,7 +596,7 @@ export async function reviewInstitutionDomainRequest(
     institutionName: updated.institutionName,
     status,
     reviewNote: safeReviewNote,
-  }).catch((error) => console.error("Institution decision email failed:", error));
+  }).catch((error) => reportError("Institution decision email failed:", error));
 
   return { success: true, data: updated as InstitutionDomainRequestItem };
 }

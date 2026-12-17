@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
@@ -169,7 +171,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ received: true });
   } catch (error) {
-    console.error("[webhooks/resend]", error);
+    reportError("[webhooks/resend]", error);
     return NextResponse.json(
       { success: false, error: "Webhook handling failed" },
       { status: 500 },

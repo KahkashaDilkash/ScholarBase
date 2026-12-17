@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -269,7 +271,7 @@ export function LoginForm({
               try {
                 result = await signup(new FormData(event.currentTarget));
               } catch (err) {
-                console.error("[register] signup threw:", err);
+                reportError("[register] signup threw:", err);
                 toast("Something went wrong. Please try again.", "error");
                 setPendingAction(null);
                 return;

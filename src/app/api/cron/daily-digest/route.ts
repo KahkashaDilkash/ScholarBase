@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { NextResponse } from "next/server";
 import { verifyCronSecret } from "@/lib/cron";
 
@@ -14,7 +16,7 @@ export async function GET() {
     await kickoffDigest("DAILY");
     return NextResponse.json({ success: true, kickedOff: "DAILY" });
   } catch (error) {
-    console.error("[cron/daily-digest]", error);
+    reportError("[cron/daily-digest]", error);
     return NextResponse.json(
       { success: false, error: "Daily digest kickoff failed" },
       { status: 500 }

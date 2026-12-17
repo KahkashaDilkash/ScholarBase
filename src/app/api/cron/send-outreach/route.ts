@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyCronSecret } from "@/lib/cron";
@@ -55,7 +57,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(result);
   } catch (error) {
-    console.error("[cron/send-outreach]", error);
+    reportError("[cron/send-outreach]", error);
     return NextResponse.json(
       { success: false, sent: 0, error: "Outreach send failed." },
       { status: 500 },

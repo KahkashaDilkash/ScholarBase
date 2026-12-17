@@ -1,5 +1,7 @@
 import "server-only";
 
+import { reportError } from "@/lib/report-error";
+
 import {
   extractContentImagePathsFromHtml,
   extractContentImageUrlsFromHtml,
@@ -44,8 +46,8 @@ export type PromoteContentImagesResult =
 
 /**
  * Message returned when draft images cannot be published. Deliberately
- * generic — the Storage error is infrastructure detail — but it is logged in
- * full so the cause reaches the server logs and Sentry.
+ * generic — the Storage error is infrastructure detail — but it is reported
+ * in full so the cause reaches the server logs and Sentry.
  */
 const PROMOTE_FAILED_MESSAGE =
   "Your images could not be saved. Please try again in a moment.";
@@ -87,7 +89,7 @@ export async function promoteContentImages(args: {
     const { coverUrl, publishedHtml } = await promoteContentImagesOrThrow(args);
     return { ok: true, coverUrl, publishedHtml };
   } catch (error) {
-    console.error(
+    reportError(
       "[promoteContentImages] Failed to publish content images:",
       error,
     );

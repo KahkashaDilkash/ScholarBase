@@ -571,6 +571,28 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
     });
   });
 
+  it("skips the run gracefully when OpenAlex is rate-limited instead of throwing 500", async () => {
+    // OpenAlex returns 429 / insufficient budget: the cron must not fail.
+    searchOpenAlexPapersMock.mockRejectedValue(
+      new Error(
+        'OpenAlex search failed (429): {"error":"Rate limit exceeded","message":"Insufficient budget."}',
+      ),
+    );
+
+    const res = await runSynthSeoEnrichment({ limit: 2 });
+
+    expect(res).toMatchObject({
+      success: true,
+      processed: 0,
+      promotedIndexable: 0,
+      enrichedNoindex: 0,
+      skippedReason: "openalex_unavailable",
+    });
+    // No PDF walk or AI extraction happened.
+    expect(extractOaPdfInMemoryMock).not.toHaveBeenCalled();
+    expect(extractGroundedMatrixCellsMock).not.toHaveBeenCalled();
+  });
+
   it("stops walking PDFs once the wall-clock budget is spent", async () => {    searchOpenAlexPapersMock.mockResolvedValue({
       results: Array.from({ length: 4 }, (_, idx) =>
         makeCandidate({

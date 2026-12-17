@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { Redis } from "@upstash/redis";
 
 import { callWithAiKeyRotation, pickAiApiKey } from "@/lib/ai-keys";
@@ -725,10 +727,9 @@ export async function runJournalAboutGeneration(options?: {
       retryReasons: [...new Set(retryReasons)],
     };
   } catch (error) {
-    console.error("[journal-about] failed", {
+    reportError("[journal-about] failed", error, {
       stage,
       durationMs: Math.round(performance.now() - startedAt),
-      error,
     });
     throw error;
   } finally {

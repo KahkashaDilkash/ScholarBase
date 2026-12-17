@@ -148,6 +148,30 @@ model ShieldUsage {
   @@index([tool, createdAt(sort: Desc)])
 }
 
+enum NetnoKitUsageKind {
+  COLLECT
+  EXPORT
+}
+
+/// NetnoKit collection/export log for the admin usage panel. Written by the
+/// collect and export routes after a successful run.
+model NetnoKitUsage {
+  id           String            @id @default(cuid())
+  userId       String
+  kind         NetnoKitUsageKind
+  platform     String?
+  provider     String?
+  commentCount Int               @default(0)
+  createdAt    DateTime          @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  // INDEX: admin panel reads one kind's newest rows across all scholars.
+  @@index([kind, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+}
+
 enum ExportJobKind {
   SURVEY
   NETNOKIT

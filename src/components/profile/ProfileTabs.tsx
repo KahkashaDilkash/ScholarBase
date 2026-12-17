@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
 import { useQuery, useIsFetching, useQueryClient } from "@tanstack/react-query";
@@ -575,7 +577,7 @@ export default function ProfileTabs({
           setSectionHasMore((prev) => ({ ...prev, [sectionKey]: false }));
         }
       } catch (err) {
-        console.error(`Failed to load more ${sectionKey}:`, err);
+        reportError(`Failed to load more ${sectionKey}:`, err);
       } finally {
         setLoadingMore(null);
       }
@@ -625,7 +627,7 @@ export default function ProfileTabs({
           }));
         }
       } catch (err) {
-        console.error(`Failed to load more bookmarked ${sectionKey}:`, err);
+        reportError(`Failed to load more bookmarked ${sectionKey}:`, err);
       } finally {
         setBookmarkLoadingMore(null);
       }
@@ -897,7 +899,7 @@ export default function ProfileTabs({
               </div>
             }
             onLoadError={(error) => {
-              console.error("Failed to load more activity:", error);
+              reportError("Failed to load more activity:", error);
             }}
           />
         ))}

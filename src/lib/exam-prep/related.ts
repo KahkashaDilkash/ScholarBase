@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 /**
  * "Similar questions" for a question detail page.
  *
@@ -73,7 +75,7 @@ export async function getRelatedExamQuestions(
       }));
   } catch (error) {
     // Recommendations are additive: never take down the detail page.
-    console.error("[related-exam-questions] fallback lookup failed", error);
+    reportError("[related-exam-questions] fallback lookup failed", error);
     return [];
   }
 }

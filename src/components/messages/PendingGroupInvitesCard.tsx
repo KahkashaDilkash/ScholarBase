@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, MailOpen, X } from "lucide-react";
@@ -32,7 +34,7 @@ export function PendingGroupInvitesCard() {
     void getPendingGroupInvites()
       .then((rows) => setInvites(rows))
       .catch((error) => {
-        console.error("Failed to load group invites:", error);
+        reportError("Failed to load group invites:", error);
       });
   }, []);
 

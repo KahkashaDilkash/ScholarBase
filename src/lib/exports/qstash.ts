@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import "server-only";
 
 import { Client } from "@upstash/qstash";
@@ -21,7 +23,7 @@ export async function queueExportJob(jobId: string): Promise<void> {
       // while the client polls the ExportJob status.
       const { processExportJob } = await import("@/lib/exports/processor");
       void processExportJob(jobId).catch((error) => {
-        console.error("[survey-export] background export failed", error);
+        reportError("[survey-export] background export failed", error);
       });
       return;
     }

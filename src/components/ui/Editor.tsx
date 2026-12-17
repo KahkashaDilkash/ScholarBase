@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
+import { reportError } from "@/lib/report-error";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
@@ -99,7 +100,7 @@ const Editor = ({
       setImageUploading(false);
       if (imageInputRef.current) imageInputRef.current.value = "";
       const message = err instanceof Error ? err.message : "Failed to insert image.";
-      console.error("[Editor Image Insert Error]:", message);
+      reportError("[Editor Image Insert Error]:", message, err);
     } finally {
       setImageUploading(false);
       if (imageInputRef.current) imageInputRef.current.value = "";

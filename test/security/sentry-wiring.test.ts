@@ -28,7 +28,7 @@ vi.mock("@sentry/nextjs", () => ({
 }));
 
 const DSN = "https://public@o123.ingest.us.sentry.io/456";
-const KEYS = ["NEXT_PUBLIC_SENTRY_DSN", "NEXT_RUNTIME"] as const;
+const KEYS = ["NEXT_PUBLIC_SENTRY_DSN", "SENTRY_DSN", "NEXT_RUNTIME"] as const;
 const saved: Partial<Record<(typeof KEYS)[number], string | undefined>> = {};
 
 function setEnv(key: (typeof KEYS)[number], value: string | undefined) {
@@ -41,6 +41,9 @@ beforeEach(() => {
   vi.resetModules();
   initMock.mockClear();
   captureRequestErrorMock.mockClear();
+  setEnv("NEXT_PUBLIC_SENTRY_DSN", undefined);
+  setEnv("SENTRY_DSN", undefined);
+  setEnv("NEXT_RUNTIME", undefined);
 });
 
 afterEach(() => {
@@ -133,6 +136,27 @@ describe("Sentry wiring", () => {
     await mod.register();
     // The server config module still imports, but its init is DSN-gated.
     expect(initMock).not.toHaveBeenCalled();
+  });
+
+  it("the server config initialises from runtime SENTRY_DSN alone", async () => {
+    // NEXT_PUBLIC_SENTRY_DSN is inlined at build time; a DSN supplied only by
+    // the runtime container (Coolify) must still initialise the server SDK.
+    setEnv("SENTRY_DSN", DSN);
+    setEnv("NEXT_RUNTIME", "nodejs");
+    const mod = await import("@/instrumentation");
+    await mod.register();
+    expect(initMock).toHaveBeenCalledWith(
+      expect.objectContaining({ dsn: DSN }),
+    );
+  });
+
+  it("prefers runtime SENTRY_DSN over the build-time public value", async () => {
+    setEnv("SENTRY_DSN", DSN);
+    setEnv("NEXT_PUBLIC_SENTRY_DSN", "https://stale@o1.ingest.us.sentry.io/1");
+    await import("@/sentry.server.config");
+    expect(initMock).toHaveBeenCalledWith(
+      expect.objectContaining({ dsn: DSN }),
+    );
   });
 
   it("onRequestError forwards failed requests/actions to Sentry", async () => {

@@ -43,6 +43,7 @@ const post = async () => {
 };
 
 const savedDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+const savedServerDsn = process.env.SENTRY_DSN;
 
 beforeEach(() => {
   adminSession = { id: "u-admin" };
@@ -51,11 +52,15 @@ beforeEach(() => {
   flushMock.mockClear();
   isInitializedMock.mockClear();
   isInitializedMock.mockReturnValue(true);
+  delete process.env.NEXT_PUBLIC_SENTRY_DSN;
+  delete process.env.SENTRY_DSN;
 });
 
 afterEach(() => {
   if (savedDsn === undefined) delete process.env.NEXT_PUBLIC_SENTRY_DSN;
   else process.env.NEXT_PUBLIC_SENTRY_DSN = savedDsn;
+  if (savedServerDsn === undefined) delete process.env.SENTRY_DSN;
+  else process.env.SENTRY_DSN = savedServerDsn;
 });
 
 describe("POST /api/monitoring/sentry-test", () => {
@@ -126,6 +131,24 @@ describe("POST /api/monitoring/sentry-test", () => {
       flushed: false,
       eventId: "evt-test-1",
     });
+  });
+
+  it("admin + runtime SENTRY_DSN only still reports configured", async () => {
+    process.env.SENTRY_DSN = "https://public@o123.ingest.us.sentry.io/456";
+
+    const res = await post();
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({
+      success: true,
+      configured: true,
+      initialized: true,
+      flushed: true,
+      eventId: "evt-test-1",
+    });
+    expect(captureExceptionMock).toHaveBeenCalledTimes(1);
+    expect(flushMock).toHaveBeenCalledTimes(1);
   });
 
   it("reports configured:false instead of faking success without a DSN", async () => {

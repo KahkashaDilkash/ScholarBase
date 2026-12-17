@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import prisma from "@/lib/db";
 import { isSearchableQuery } from "@/lib/search-guard";
 import { allowSearchRequest } from "@/lib/search-rate-limit";
@@ -408,7 +410,7 @@ function notifyGroupInvites(params: {
           body: `${params.actorName} invited you to this group. Open Messages to accept or decline.`,
         }),
       ),
-    ).catch((error) => console.error("Group invite notification error:", error)),
+    ).catch((error) => reportError("Group invite notification error:", error)),
   );
 }
 
@@ -1102,7 +1104,7 @@ export async function startConversation(
       conversationId,
       senderName: (user.name?.trim() || "A researcher").slice(0, 120),
       body,
-    }).catch((error) => console.error("Message push enqueue error:", error)),
+    }).catch((error) => reportError("Message push enqueue error:", error)),
   );
 
   return {
@@ -1338,7 +1340,7 @@ export async function sendMessage(
         senderName: (createdMessage.sender.name?.trim() || "A researcher").slice(0, 120),
         body: createdMessage.body,
         conversationTitle: conversation.title ?? null,
-      }).catch((error) => console.error("Group message push enqueue error:", error)));
+      }).catch((error) => reportError("Group message push enqueue error:", error)));
     }
   } else if (otherParticipant) {
     after(() =>
@@ -1348,7 +1350,7 @@ export async function sendMessage(
         conversationId,
         senderName: (createdMessage.sender.name?.trim() || "A researcher").slice(0, 120),
         body: createdMessage.body,
-      }).catch((error) => console.error("Message push enqueue error:", error)),
+      }).catch((error) => reportError("Message push enqueue error:", error)),
     );
   }
 
@@ -1598,7 +1600,7 @@ export async function blockUser(blockedId: string): Promise<SubmitResult> {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return { success: true };
     }
-    console.error("[BlockUser Error]:", error);
+    reportError("[BlockUser Error]:", error);
     return { success: false, error: "Could not update block status. Please try again." };
   }
 

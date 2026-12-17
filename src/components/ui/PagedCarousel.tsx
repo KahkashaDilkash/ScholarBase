@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import { useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { Carousel } from "./Carousel";
@@ -103,7 +105,7 @@ export function PagedCarousel<T extends { id: string }>({
         setExhausted(true);
       }
     } catch (err) {
-      console.error(`Failed to load more ${errorLabel}:`, err);
+      reportError(`Failed to load more ${errorLabel}:`, err);
     } finally {
       setLoading(false);
     }

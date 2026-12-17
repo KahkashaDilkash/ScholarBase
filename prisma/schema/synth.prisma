@@ -245,4 +245,6 @@ model SynthUsage {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, dateKey])
+  // INDEX: admin usage summary reads a dateKey window (today / last 7 days).
+  @@index([dateKey])
 }

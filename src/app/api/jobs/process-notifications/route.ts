@@ -5,6 +5,7 @@ import {
   type NotificationPayload,
 } from "@/lib/qstash";
 import { processNotificationPayload } from "@/lib/notification-processor";
+import { reportError } from "@/lib/report-error";
 
 async function handler(request: Request) {
   let body: unknown;
@@ -40,7 +41,7 @@ async function handler(request: Request) {
     const status = result.success ? 200 : 500;
     return NextResponse.json(result, { status });
   } catch (error) {
-    console.error("QStash notification worker processing error:", error);
+    reportError("QStash notification worker processing error:", error);
     // 500 instructs QStash to retry according to configured backoff
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }

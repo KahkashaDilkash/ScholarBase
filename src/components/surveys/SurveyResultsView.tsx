@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import { useEffect, useState } from "react";
 import { ChevronDown, Download, Loader2 } from "lucide-react";
 import type { QuestionResult, SurveyResults } from "@/types/survey";
@@ -195,7 +197,7 @@ export function SurveyResultsView({
       toast(`${format.toUpperCase()} is being prepared. You can leave this page and return later.`, "success");
     } catch (error) {
       setStartingFormat(null);
-      console.error("Download failed:", error);
+      reportError("Download failed:", error);
       toast(error instanceof Error ? error.message : "Could not start the response export.", "error");
     }
   };

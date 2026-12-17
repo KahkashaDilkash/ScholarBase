@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import { cache } from "react";
 
 import prisma from "@/lib/db";
@@ -154,7 +156,7 @@ export async function fetchFeedPage(
     // component and an exception would tear down the whole feed to communicate
     // a transient database or network failure. The empty state already reads
     // as "nothing matched".
-    console.error("[fetchFeedPage] unexpected error loading feed:", err);
+    reportError("[fetchFeedPage] unexpected error loading feed:", err);
     return [];
   }
 }
@@ -365,7 +367,7 @@ export async function createSocialPost(formData: FormData) {
 
   return { success: true, data: castPost(post) };
   } catch (error) {
-    console.error("[CreateSocialPostAction Error]:", error);
+    reportError("[CreateSocialPostAction Error]:", error);
     return {
       success: false,
       message: "Unable to publish post. Please check the image and try again.",
@@ -481,7 +483,7 @@ export async function updateSocialPost(formData: FormData, postId: string) {
 
   return { success: true, data: castPost(updatedPost) };
   } catch (error) {
-    console.error("[UpdateSocialPostAction Error]:", error);
+    reportError("[UpdateSocialPostAction Error]:", error);
     return {
       success: false,
       message: "Unable to update post. Please check the image and try again.",
@@ -618,7 +620,7 @@ export async function voteOnSocialPost(postId: string, voteType: VoteType) {
       targetId: notification.targetId,
       title: "New Upvote",
       body: notification.body,
-    }).catch((error) => console.error("QStash vote notification error:", error));
+    }).catch((error) => reportError("QStash vote notification error:", error));
   }
 }
 

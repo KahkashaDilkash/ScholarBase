@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 /**
  * Browser-side W3C Push API helpers for message notifications.
  *
@@ -125,7 +127,7 @@ export async function enableMessagePush(): Promise<PushActionResult> {
 
     return { success: true };
   } catch (error) {
-    console.error("[Push] Enabling notifications failed.", error);
+    reportError("[Push] Enabling notifications failed.", error);
     return {
       success: false,
       error: "Could not enable notifications. Please try again.",
@@ -153,7 +155,7 @@ export async function disableMessagePush(): Promise<PushActionResult> {
 
     return { success: true };
   } catch (error) {
-    console.error("[Push] Disabling notifications failed.", error);
+    reportError("[Push] Disabling notifications failed.", error);
     return {
       success: false,
       error: "Could not disable notifications. Please try again.",

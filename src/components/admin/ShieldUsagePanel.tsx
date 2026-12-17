@@ -9,6 +9,7 @@ import {
 } from "@/app/actions/admin";
 import { AdminTable, type AdminColumn } from "@/components/admin/AdminTable";
 import { AdminPagination } from "@/components/admin/AdminPagination";
+import { UsageSummaryCard } from "@/components/admin/UsageSummaryCard";
 import { Button } from "@/components/ui/button";
 import { ADMIN_PAGE_SIZE } from "@/lib/constants";
 import type { AdminShieldTool, AdminShieldUsageItem } from "@/types/admin";
@@ -130,30 +131,6 @@ function columnsFor(
   return columns;
 }
 
-function SummaryCard({
-  label,
-  total,
-  recent,
-}: {
-  label: string;
-  total: number | undefined;
-  recent: number | undefined;
-}) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-        {label}
-      </p>
-      <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">
-        {total ?? "—"}
-      </p>
-      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-        {recent ?? 0} in the last 7 days
-      </p>
-    </div>
-  );
-}
-
 /** Admin → Scholar Shield: Detector and Rewriter usage, newest first. */
 export function ShieldUsagePanel() {
   const [tool, setTool] = useState<AdminShieldTool>("DETECTOR");
@@ -227,23 +204,23 @@ export function ShieldUsagePanel() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <SummaryCard
+        <UsageSummaryCard
           label="Detector scans"
-          total={summary?.detector.total}
-          recent={summary?.detector.last7Days}
+          value={summary?.detector.total}
+          caption={`${summary?.detector.last7Days ?? 0} in the last 7 days`}
         />
-        <SummaryCard
+        <UsageSummaryCard
           label="Rewriter runs"
-          total={summary?.rewriter.total}
-          recent={summary?.rewriter.last7Days}
+          value={summary?.rewriter.total}
+          caption={`${summary?.rewriter.last7Days ?? 0} in the last 7 days`}
         />
-        <SummaryCard
+        <UsageSummaryCard
           label="Total uses"
-          total={summary?.total}
-          recent={
+          value={summary?.total}
+          caption={
             summary
-              ? summary.detector.last7Days + summary.rewriter.last7Days
-              : undefined
+              ? `${summary.detector.last7Days + summary.rewriter.last7Days} in the last 7 days`
+              : "0 in the last 7 days"
           }
         />
       </div>

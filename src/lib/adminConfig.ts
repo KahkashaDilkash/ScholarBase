@@ -32,6 +32,8 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { id: "supervisors", title: "Supervisor Suggest", href: "/supervisor" },
   { id: "surveys", title: "Research Survey", href: "/surveys" },
   { id: "shield", title: "Scholar Shield", href: "/shield" },
+  { id: "synth", title: "Scholar Synth", href: "/synth" },
+  { id: "netnokit", title: "NetnoKit", href: "/research-tools/netnography-exporter" },
   { id: "users", title: "Users", href: "#" },
 ];
 

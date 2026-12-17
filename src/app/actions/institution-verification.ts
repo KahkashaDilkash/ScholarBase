@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { headers } from "next/headers";
@@ -159,7 +161,7 @@ export async function requestInstitutionVerification(
   try {
     baseUrl = await getBaseUrl();
   } catch (error) {
-    console.error("Cannot build institution verification link:", error);
+    reportError("Cannot build institution verification link:", error);
     return {
       success: false,
       error:
@@ -224,7 +226,7 @@ export async function requestInstitutionVerification(
       };
     }
 
-    console.error("Failed to request institutional email verification:", error);
+    reportError("Failed to request institutional email verification:", error);
     return {
       success: false,
       error: "We could not start verification. Please try again later.",

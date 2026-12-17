@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { submitSurveyResponse } from "@/app/actions/surveys";
@@ -464,7 +466,7 @@ export function SurveyResponseForm({
         router.refresh();
       }
     } catch (err) {
-      console.error("Failed to submit response:", err);
+      reportError("Failed to submit response:", err);
       toast("Failed to submit response. Please try again.", "error");
     } finally {
       setIsSubmitting(false);

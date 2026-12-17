@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/db'
 import { verifyCronSecret } from '@/lib/cron'
@@ -73,7 +75,7 @@ export async function GET() {
       message: `Trash emptied successfully. Hard-deleted ${totalDeleted} expired posts, purged ${totalNotificationsDeleted} notification rows.`
     })
   } catch (error) {
-    console.error('Error emptying trash:', error)
+    reportError('Error emptying trash:', error)
     return NextResponse.json(
       { success: false, error: 'Failed to empty trash.' },
       { status: 500 }

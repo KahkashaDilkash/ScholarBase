@@ -1,5 +1,7 @@
 "use client";
 
+import { reportError } from "@/lib/report-error";
+
 import { useMemo } from "react";
 import { useIsFetching } from "@tanstack/react-query";
 import { useListSearch } from "@/hooks/useListSearch";
@@ -76,7 +78,7 @@ export function FeedList({
           "No posts to show right now.",
         )}
         onLoadError={(error) => {
-          console.error("Failed to load more posts:", error);
+          reportError("Failed to load more posts:", error);
         }}
       />
     </div>

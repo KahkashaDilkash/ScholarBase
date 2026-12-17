@@ -8,6 +8,7 @@ import { collectYouTube } from "@/lib/netnokit/providers/youtube";
 import { collectScrapeCreators } from "@/lib/netnokit/providers/scrapecreators";
 import { requireEnv } from "@/lib/env";
 import { MAX_NETNOKIT_API_KEY, MAX_NETNOKIT_URL } from "@/lib/constants";
+import { recordNetnoKitUsage } from "@/lib/netnokit/usage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -110,6 +111,14 @@ export async function POST(request: Request) {
       totalComments: comments.length,
       truncated: comments.length >= input.maxComments,
     };
+
+    await recordNetnoKitUsage({
+      userId: user.id,
+      kind: "COLLECT",
+      platform: parsedUrl.platform,
+      provider: input.provider,
+      commentCount: comments.length,
+    });
 
     return NextResponse.json({ comments, metadata });
   } catch (e) {

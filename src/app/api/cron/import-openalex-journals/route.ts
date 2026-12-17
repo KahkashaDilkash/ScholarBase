@@ -1,3 +1,5 @@
+import { reportError } from "@/lib/report-error";
+
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyCronSecret } from "@/lib/cron";
@@ -45,7 +47,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(result);
   } catch (error) {
-    console.error("[cron/import-openalex-journals]", error);
+    reportError("[cron/import-openalex-journals]", error);
     return NextResponse.json(
       { success: false, error: "OpenAlex journal import failed" },
       { status: 500 },

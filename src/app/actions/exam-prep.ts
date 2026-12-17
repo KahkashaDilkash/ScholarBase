@@ -1,5 +1,7 @@
 "use server";
 
+import { reportError } from "@/lib/report-error";
+
 import { cache } from "react";
 import { revalidateTag } from "next/cache";
 import { Prisma } from "@prisma/client";
@@ -94,7 +96,7 @@ export const getExamSubjectsWithUnits = cache(async () => {
       await ensureSyllabusSeeded();
       subjects = await querySubjects();
     } catch (err) {
-      console.error("[ensureSyllabusSeeded] failed:", err);
+      reportError("[ensureSyllabusSeeded] failed:", err);
     }
   }
   return subjects;
