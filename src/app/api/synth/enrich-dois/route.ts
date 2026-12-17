@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -6,7 +7,6 @@ import {
   RATE_LIMIT_ERROR,
 } from "@/lib/rate-limit";
 import { enrichCandidatesByDoi } from "@/lib/synth/openalex";
-import { createClient } from "@/utils/supabase/server";
 
 export const runtime = "nodejs";
 
@@ -15,10 +15,7 @@ const enrichDoisSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

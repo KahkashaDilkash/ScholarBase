@@ -36,6 +36,7 @@ vi.mock("@/utils/supabase/server", () => ({
   }),
 }));
 vi.mock("@/lib/auth", () => ({
+  getCurrentUser: vi.fn(async () => sessionUser),
   isUserAdmin: vi.fn(async () => isAdmin),
 }));
 vi.mock("@/lib/rate-limit", () => ({

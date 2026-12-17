@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES, LIST_PAGE_TEXT } from "@/constants/seo";
@@ -8,7 +9,6 @@ export const metadata: Metadata = buildMetadata({
   path: SEO_PAGES.journals.path,
   section: SEO_PAGES.journals.section,
 });
-import { createClient } from "@/utils/supabase/server";
 
 import ListPageShell from "@/components/layout/ListPageShell";
 import { JournalsList } from "@/components/journals/JournalsList";
@@ -37,7 +37,6 @@ export default async function JournalsPage({
   const { q, tab } = params;
   const query = typeof q === "string" ? q : undefined;
   const initialFilters = parseFilterParams(JOURNAL_FILTER_SPEC, params);
-  const supabasePromise = createClient();
 
   return (
     <JournalFinderResultsProvider>
@@ -61,10 +60,7 @@ export default async function JournalsPage({
           trending={
             <AsyncListRegion
               fetcher={async () => {
-                const supabase = await supabasePromise;
-                const {
-                  data: { user },
-                } = await supabase.auth.getUser();
+                const user = await getCurrentUser();
                 const items =
                   (await getTrendingJournals()) as unknown as TrendingItem[];
                 return { items, userId: user?.id };
@@ -87,10 +83,7 @@ export default async function JournalsPage({
             <AsyncListRegion
               key={`${query ?? ""}|${JSON.stringify(initialFilters)}`}
               fetcher={async () => {
-                const supabase = await supabasePromise;
-                const {
-                  data: { user },
-                } = await supabase.auth.getUser();
+                const user = await getCurrentUser();
                 const journals = await getJournals(
                   query ?? "",
                   10,

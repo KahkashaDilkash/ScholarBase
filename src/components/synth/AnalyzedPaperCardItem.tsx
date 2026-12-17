@@ -69,6 +69,7 @@ export function AnalyzedPaperCardItem({
           <Link
             href={`/synth/papers/${paper.slug}`}
             className="hover:text-sky-700 dark:hover:text-sky-400"
+            prefetch={false}
           >
             {paper.title}
           </Link>
@@ -82,6 +83,7 @@ export function AnalyzedPaperCardItem({
               <Link
                 href={`/journal-finder/${paper.journal.id}`}
                 className="font-semibold text-sky-700 hover:underline dark:text-sky-400"
+                prefetch={false}
               >
                 {paper.journal.title}
               </Link>
@@ -123,6 +125,7 @@ export function AnalyzedPaperCardItem({
         <Link
           href={`/synth/papers/${paper.slug}`}
           className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline dark:text-sky-400"
+          prefetch={false}
         >
           Read Methodology Breakdown
           <ArrowRight className="h-4 w-4" />

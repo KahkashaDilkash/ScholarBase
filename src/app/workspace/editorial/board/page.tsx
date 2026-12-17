@@ -46,6 +46,7 @@ export default async function DecisionBoardPage() {
         <Link
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
           href="/workspace/editorial"
+          prefetch={false}
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Editorial desk
@@ -137,6 +138,7 @@ export default async function DecisionBoardPage() {
       <Link
         className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
         href="/workspace/editorial"
+        prefetch={false}
       >
         <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
         Editorial desk

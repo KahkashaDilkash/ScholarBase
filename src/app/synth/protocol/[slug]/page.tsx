@@ -87,6 +87,7 @@ export default async function PublicProtocolPage({
           <Link
             href="/synth"
             className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm"
+            prefetch={false}
           >
             <Sparkles className="h-3.5 w-3.5" />
             Run Your Own Review in Scholar Synth
@@ -183,6 +184,7 @@ export default async function PublicProtocolPage({
                         <Link
                           href={`/synth/papers/${item.work.slug}`}
                           className="text-sm font-semibold text-sky-700 hover:underline dark:text-sky-400"
+                          prefetch={false}
                         >
                           {item.work.title}
                         </Link>

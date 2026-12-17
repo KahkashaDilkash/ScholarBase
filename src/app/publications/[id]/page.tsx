@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import DetailPageCardShell from "@/components/cards/DetailPageCardShell";
 import { JsonLd } from "@/components/seo/JsonLd";
@@ -7,7 +8,6 @@ import {
   CONTENT_SCHEMA,
 } from "@/lib/schema";
 import OwnerActionsDropdown from "@/components/cards/OwnerActionsDropdown";
-import { createClient } from "@/utils/supabase/server";
 import { getPublicationById } from "../../actions/publications";
 import { deletePublication } from "@/app/actions/publications";
 import { RichContent } from "@/components/content/RichContent";
@@ -66,10 +66,7 @@ const PublicationDetailPage = async ({
   params: Promise<{ id: string }>;
 }) => {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   const publication = await getPublicationById(id, user?.id);
 

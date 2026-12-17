@@ -937,7 +937,7 @@ export function ManuscriptSubmissionForm(props: ManuscriptSubmissionProps) {
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-(--card-border) pt-4">
         <span className="min-w-0 flex-1 text-xs text-slate-500 dark:text-slate-400">You can return later; your text progress is saved on this device.</span>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
-          <Link href="/workspace/submissions" className="sb-button-soft" aria-disabled={busy}>Cancel</Link>
+          <Link href="/workspace/submissions" className="sb-button-soft" aria-disabled={busy} prefetch={false}>Cancel</Link>
           {step > 1 ? <button key="wizard-back" type="button" onClick={goBack} disabled={busy} className="sb-button-soft">Back</button> : null}
           {step < SUBMISSION_STEPS.length ? <button key="wizard-continue" type="button" onClick={goNext} disabled={busy} className="sb-button-primary">Continue</button> : <button key="wizard-submit" type="submit" disabled={busy || overLimit || declarationsOverLimit} className="sb-button-primary">{busy ? <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />{stageLabel}</span> : `Submit to ${venueName}`}</button>}
         </div>

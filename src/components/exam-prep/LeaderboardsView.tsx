@@ -111,12 +111,14 @@ export function LeaderboardsView({
               <Link
                 href={`/learn/papers/${selectedPaper.slug}`}
                 className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:text-slate-200"
+                prefetch={false}
               >
                 Review Paper
               </Link>
               <Link
                 href={`/learn/mock/${selectedPaper.id}`}
                 className="inline-flex items-center gap-1 rounded-xl bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950"
+                prefetch={false}
               >
                 <Play className="h-3.5 w-3.5" />
                 Attempt Timed CBT
@@ -172,6 +174,7 @@ export function LeaderboardsView({
               <Link
                 href="/learn?tab=mocks"
                 className="font-semibold text-slate-900 underline underline-offset-4 dark:text-white"
+                prefetch={false}
               >
                 CBT Mocks
               </Link>{" "}
@@ -186,6 +189,7 @@ export function LeaderboardsView({
             <Link
               href={`/learn/mock/${selectedPaper.id}`}
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950"
+              prefetch={false}
             >
               <Play className="h-3.5 w-3.5" />
               Start Timed Paper
@@ -218,6 +222,7 @@ export function LeaderboardsView({
                         <Link
                           href={`/scholars/${row.userId}`}
                           className="inline-flex items-center gap-2 font-medium text-slate-900 hover:underline dark:text-slate-100"
+                          prefetch={false}
                         >
                           <span className="h-7 w-7 shrink-0 overflow-hidden rounded-full border border-slate-200 bg-slate-100 text-[10px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                             <UserAvatar src={row.avatarUrl} name={row.name} />
@@ -268,6 +273,7 @@ export function LeaderboardsView({
           <Link
             href="/learn/add"
             className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:text-slate-200"
+            prefetch={false}
           >
             <Sparkles className="h-3.5 w-3.5" />
             + Post Question
@@ -305,6 +311,7 @@ export function LeaderboardsView({
                         <Link
                           href={`/scholars/${row.userId}`}
                           className="inline-flex items-center gap-2 font-medium text-slate-900 hover:underline dark:text-slate-100"
+                          prefetch={false}
                         >
                           <span className="h-7 w-7 shrink-0 overflow-hidden rounded-full border border-slate-200 bg-slate-100 text-[10px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                             <UserAvatar src={row.avatarUrl} name={row.name} />

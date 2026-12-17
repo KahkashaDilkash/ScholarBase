@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES, LIST_PAGE_TEXT } from "@/constants/seo";
@@ -8,7 +9,6 @@ export const metadata: Metadata = buildMetadata({
   path: SEO_PAGES.surveys.path,
   section: SEO_PAGES.surveys.section,
 });
-import { createClient } from "@/utils/supabase/server";
 import ListPageShell from "@/components/layout/ListPageShell";
 import { SurveysList } from "@/components/surveys/SurveysList";
 import { getTrendingSurveys } from "@/lib/trending";
@@ -24,7 +24,6 @@ export default async function SurveysPage({
   searchParams: Promise<{ q?: string; tab?: string }>;
 }) {
   const { q, tab } = await searchParams;
-  const supabasePromise = createClient();
 
   return (
     <ListPageShell
@@ -39,10 +38,7 @@ export default async function SurveysPage({
       trending={
         <AsyncListRegion
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const items =
               (await getTrendingSurveys()) as unknown as TrendingItem[];
             return { items, userId: user?.id };
@@ -57,10 +53,7 @@ export default async function SurveysPage({
         <AsyncListRegion
           key={q}
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const surveys = await getSurveys(q ?? "", 10);
             return { surveys, userId: user?.id };
           }}

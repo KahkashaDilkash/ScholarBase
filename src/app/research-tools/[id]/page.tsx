@@ -1,6 +1,6 @@
+import { getCurrentUser } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { CommentSection } from "@/components/interactions/CommentSection";
-import { createClient } from "@/utils/supabase/server";
 import { VoteButton } from "@/components/interactions/VoteButton";
 import { BookmarkButton } from "@/components/interactions/BookmarkButton";
 import { getResearchToolById } from "../../actions/researchTools";
@@ -47,10 +47,7 @@ const ResearchToolDetailPage = async ({
   params: Promise<{ id: string }>;
 }) => {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   const tool = await getResearchToolById(id, user?.id);
 

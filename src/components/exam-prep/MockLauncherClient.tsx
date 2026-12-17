@@ -239,7 +239,7 @@ export function MockLauncherClient({
                   ) : null}
                 </div>
                 <h3 className="text-base font-bold text-slate-950 dark:text-white">
-                  <Link href={`/learn/papers/${paper.slug}`} className="hover:underline">
+                  <Link href={`/learn/papers/${paper.slug}`} className="hover:underline" prefetch={false}>
                     {paper.title}
                   </Link>
                 </h3>
@@ -257,6 +257,7 @@ export function MockLauncherClient({
                 <Link
                   href={`/learn/mock/${paper.id}`}
                   className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  prefetch={false}
                 >
                   <Play className="h-3.5 w-3.5" />
                   Attempt CBT
@@ -264,6 +265,7 @@ export function MockLauncherClient({
                 <Link
                   href={`/learn/papers/${paper.slug}`}
                   className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  prefetch={false}
                 >
                   View Questions
                 </Link>

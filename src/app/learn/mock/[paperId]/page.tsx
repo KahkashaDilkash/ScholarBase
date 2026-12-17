@@ -1,7 +1,7 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
 import { startMockAttempt } from "@/app/actions/exam-prep";
 import { buildNoindexMetadata } from "@/lib/seo";
 import { CbtMockEngine } from "@/components/exam-prep/CbtMockEngine";
@@ -14,10 +14,7 @@ export default async function CbtMockPaperPage({
   params: Promise<{ paperId: string }>;
 }) {
   const { paperId } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) {
     redirect(`/login?next=/learn/mock/${paperId}`);
   }
@@ -35,6 +32,7 @@ export default async function CbtMockPaperPage({
         <Link
           href="/learn?tab=mocks"
           className="mt-4 inline-block rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white"
+          prefetch={false}
         >
           Back to CBT Mocks
         </Link>

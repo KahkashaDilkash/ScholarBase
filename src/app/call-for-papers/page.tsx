@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES, LIST_PAGE_TEXT } from "@/constants/seo";
@@ -8,7 +9,6 @@ export const metadata: Metadata = buildMetadata({
   path: SEO_PAGES.callForPapers.path,
   section: SEO_PAGES.callForPapers.section,
 });
-import { createClient } from "@/utils/supabase/server";
 import ListPageShell from "@/components/layout/ListPageShell";
 import { CallForPapersList } from "@/components/call-for-papers/CallForPapersList";
 import { getTrendingCallForPapers } from "@/lib/trending";
@@ -45,7 +45,6 @@ export default async function CallForPapersPage({
   const appliedSort = initialSort === DEFAULT_SORT ? undefined : initialSort;
   // Auth is resolved lazily (no top-level await) so the shell heading/tabs
   // render instantly while the AsyncListRegion fetchers suspend as needed.
-  const supabasePromise = createClient();
 
   return (
     <ListPageShell
@@ -60,10 +59,7 @@ export default async function CallForPapersPage({
       trending={
         <AsyncListRegion
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const items =
               (await getTrendingCallForPapers()) as unknown as TrendingItem[];
             return { items, userId: user?.id };
@@ -78,10 +74,7 @@ export default async function CallForPapersPage({
         <AsyncListRegion
           key={`${q ?? ""}|${serializeFilterValues(initialFilters)}|${initialSort}`}
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const callForPapers = await getCallForPapers(
               q ?? "",
               10,

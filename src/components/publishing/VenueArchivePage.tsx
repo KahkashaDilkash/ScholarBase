@@ -44,7 +44,7 @@ function IssueHeading({
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-(--card-border) pb-3">
       <h2 className="text-lg font-semibold tracking-tight text-slate-950 dark:text-slate-50">
-        {href ? <Link className="hover:text-blue-700 dark:hover:text-blue-300" href={href}>{volume === null && issue === null ? "Online first" : locator ?? "Issue"}</Link> : volume === null && issue === null ? "Online first" : locator ?? "Issue"}
+        {href ? <Link className="hover:text-blue-700 dark:hover:text-blue-300" href={href} prefetch={false}>{volume === null && issue === null ? "Online first" : locator ?? "Issue"}</Link> : volume === null && issue === null ? "Online first" : locator ?? "Issue"}
       </h2>
       {date ? (
         <p className="text-xs text-slate-500 dark:text-slate-400">{formatDate(date)}</p>
@@ -172,7 +172,7 @@ function ConferenceArchive({
             {editions.map((edition) => (
               <li key={edition.id} className="sb-card min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Link className="text-sm font-semibold text-blue-700 underline-offset-2 hover:underline dark:text-blue-300" href={`${base}/${venue.slug}/${edition.slug}`}>{edition.label}</Link>
+                  <Link className="text-sm font-semibold text-blue-700 underline-offset-2 hover:underline dark:text-blue-300" href={`${base}/${venue.slug}/${edition.slug}`} prefetch={false}>{edition.label}</Link>
                   <span className="rounded-full border border-(--card-border) px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                     {edition.status.replace(/_/g, " ")}
                   </span>
@@ -211,6 +211,7 @@ function ConferenceArchive({
                   <Link
                     className="text-sm font-semibold text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
                     href={`${base}/${venue.slug}/proceedings/${group.volume}`}
+                    prefetch={false}
                   >
                     {issueLocator(group.volume, group.issue) ?? "Volume"}
                   </Link>
@@ -278,7 +279,7 @@ function archiveCursorHref(
 function ArchiveMoreLink({ href, label }: { href: string; label: string }) {
   return (
     <div className="flex justify-center border-t border-(--card-border) pt-6">
-      <Link href={href} className="sb-button-soft text-sm">
+      <Link href={href} className="sb-button-soft text-sm" prefetch={false}>
         {label}
       </Link>
     </div>

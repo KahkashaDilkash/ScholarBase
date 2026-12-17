@@ -90,17 +90,18 @@ export function VenueMasthead({
         aria-label="Breadcrumb"
         className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400"
       >
-        <Link className="hover:text-slate-900 dark:hover:text-slate-100" href="/">
+        <Link className="hover:text-slate-900 dark:hover:text-slate-100" href="/" prefetch={false}>
           ScholarBase
         </Link>
         <span aria-hidden="true">/</span>
-        <Link className="hover:text-slate-900 dark:hover:text-slate-100" href={base}>
+        <Link className="hover:text-slate-900 dark:hover:text-slate-100" href={base} prefetch={false}>
           {venue.type === "JOURNAL" ? "Journals" : "Conferences"}
         </Link>
         <span aria-hidden="true">/</span>
         <Link
           className="text-slate-700 hover:underline dark:text-slate-300"
           href={`${base}/${venue.slug}`}
+          prefetch={false}
         >
           {venue.name}
         </Link>
@@ -143,6 +144,7 @@ export function VenueMasthead({
             <Link
               href={`/workspace/submissions/new?venue=${venue.slug}`}
               className="sb-button-primary inline-flex min-h-11 w-full shrink-0 items-center justify-center text-sm sm:w-auto"
+              prefetch={false}
             >
               {venue.type === "JOURNAL" ? "Submit a manuscript" : "Submit a paper"}
             </Link>
@@ -194,6 +196,7 @@ export function VenueMasthead({
                   ? "shrink-0 whitespace-nowrap rounded-full bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-900 sm:text-sm"
                   : "shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100 sm:text-sm"
               }
+              prefetch={false}
             >
               {tabLabels(venue.type)[tab]}
             </Link>
@@ -202,6 +205,7 @@ export function VenueMasthead({
         <Link
           href={`${base}/${venue.slug}#editorial-board`}
           className="shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100 sm:text-sm"
+          prefetch={false}
         >
           {venue.type === "JOURNAL" ? "Editorial board" : "Committee"}
         </Link>

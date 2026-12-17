@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { JOURNAL_FILTER_SPEC } from "@/lib/list-filters/journal";
@@ -9,7 +10,6 @@ import {
   RATE_LIMIT_ERROR,
 } from "@/lib/rate-limit";
 import { searchOpenAlexPapers } from "@/lib/synth/openalex";
-import { createClient } from "@/utils/supabase/server";
 
 export const runtime = "nodejs";
 
@@ -24,10 +24,7 @@ const searchQuerySchema = z.object({
 });
 
 export async function GET(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   const rateKey = user?.id ?? getRequestIpKey(request.headers);
   const limit = await checkRateLimit({

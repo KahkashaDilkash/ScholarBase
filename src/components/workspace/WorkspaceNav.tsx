@@ -56,6 +56,7 @@ export function WorkspaceNav({ isAdmin, hasEditorialAccess }: { isAdmin: boolean
         <Link
           href="/workspace/submissions/new"
           className="sb-button-primary inline-flex items-center gap-1.5"
+          prefetch={false}
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           New submission
@@ -78,6 +79,7 @@ export function WorkspaceNav({ isAdmin, hasEditorialAccess }: { isAdmin: boolean
                       ? "bg-slate-950 text-white dark:bg-slate-100 dark:text-slate-950"
                       : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-50",
                   ].join(" ")}
+                  prefetch={false}
                 >
                   {link.label}
                 </Link>

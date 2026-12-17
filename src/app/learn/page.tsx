@@ -1,7 +1,7 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES } from "@/constants/seo";
-import { createClient } from "@/utils/supabase/server";
 import ListPageShell from "@/components/layout/ListPageShell";
 import { getTrendingExamQuestions } from "@/lib/trending";
 import { TrendingList } from "@/components/feed/TrendingList";
@@ -55,7 +55,6 @@ export default async function LearningZonePage({
   const params = await searchParams;
   const activeTab = resolveTab(params.tab);
   const q = params.q ?? "";
-  const supabasePromise = createClient();
 
   const subjects = await getExamSubjectsWithUnits();
 
@@ -100,10 +99,7 @@ export default async function LearningZonePage({
       trending={
         <AsyncListRegion
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const qItems = await getTrendingExamQuestions();
             return {
               items: qItems as unknown as TrendingItem[],
@@ -121,10 +117,7 @@ export default async function LearningZonePage({
           <AsyncListRegion
             key={`leaderboards-${subjectSlug ?? ""}-${paperSlug ?? ""}`}
             fetcher={async () => {
-              const supabase = await supabasePromise;
-              const {
-                data: { user },
-              } = await supabase.auth.getUser();
+              const user = await getCurrentUser();
               const data = await getExamPrepLeaderboards({
                 subjectSlug,
                 paperId: paperSlug,
@@ -173,10 +166,7 @@ export default async function LearningZonePage({
             <AsyncListRegion
               key={`questions-${q}-${subjectSlug ?? ""}-${unitSlug ?? ""}-${paperSlug ?? ""}`}
               fetcher={async () => {
-                const supabase = await supabasePromise;
-                const {
-                  data: { user },
-                } = await supabase.auth.getUser();
+                const user = await getCurrentUser();
                 const questions = await getExamQuestions({
                   q,
                   subjectSlug,

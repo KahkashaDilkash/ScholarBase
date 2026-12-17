@@ -277,7 +277,7 @@ function VenueCard({ venue }: { venue: VenueAdminRow }) {
           <div className="min-w-0">
             <h3 className="sb-heading text-lg">{venue.name}</h3>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              {venue.isPublished ? <Link href={path} className="underline hover:text-slate-900 dark:hover:text-white">{path}</Link> : path}
+              {venue.isPublished ? <Link href={path} className="underline hover:text-slate-900 dark:hover:text-white" prefetch={false}>{path}</Link> : path}
               {identifier ? ` · ISSN ${identifier}` : " · no ISSN yet"}
             </p>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -303,6 +303,7 @@ function VenueCard({ venue }: { venue: VenueAdminRow }) {
             href={`/workspace/editorial/settings?venue=${encodeURIComponent(venue.id)}`}
             className="sb-button-soft inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
             aria-label={`Edit ${venue.name}`}
+            prefetch={false}
           >
             <Pencil className="h-3.5 w-3.5" />
             Edit
@@ -527,7 +528,7 @@ export function VenueAdminPanel({ venues }: { venues: VenueAdminRow[] }) {
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="sb-heading text-lg">Venues ({filteredVenues.length})</h2>
-          <Link href="/workspace/editorial/settings" className="sb-button-soft">Edit venue information</Link>
+          <Link href="/workspace/editorial/settings" className="sb-button-soft" prefetch={false}>Edit venue information</Link>
         </div>
 
         {venues.length > 0 ? (

@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -15,7 +16,6 @@ import { SEO_PAGES } from "@/constants/seo";
 import prisma from "@/lib/db";
 import { buildMetadata } from "@/lib/seo";
 import { getUtcDateKey } from "@/lib/synth/extractor";
-import { createClient } from "@/utils/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -75,14 +75,8 @@ export default async function SynthPage({
   const params = searchParams ? await searchParams : {};
   const rawJournalId = typeof params.journalId === "string" ? params.journalId.trim() : "";
 
-  const supabase = await createClient();
-  const [
-    {
-      data: { user },
-    },
-    initialJournal,
-  ] = await Promise.all([
-    supabase.auth.getUser(),
+  const [user, initialJournal] = await Promise.all([
+    getCurrentUser(),
     rawJournalId
       ? prisma.journal.findFirst({
           where: { id: rawJournalId, isDeleted: false },
@@ -161,6 +155,7 @@ export default async function SynthPage({
         <Link
           href="/synth/papers"
           className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 sm:text-sm dark:bg-sky-600 dark:hover:bg-sky-500"
+          prefetch={false}
         >
           Explore Paper Directory
           <ArrowRight className="h-4 w-4" />

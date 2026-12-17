@@ -108,7 +108,7 @@ export function VenueDirectory({
               Search
             </button>
             {trimmedQuery ? (
-              <Link href={base} className="sb-button-soft inline-flex min-h-10.5 items-center">
+              <Link href={base} className="sb-button-soft inline-flex min-h-10.5 items-center" prefetch={false}>
                 Clear
               </Link>
             ) : null}
@@ -126,7 +126,7 @@ export function VenueDirectory({
                 : "No conference has been published yet."}
           </p>
           {trimmedQuery ? (
-            <Link href={base} className="sb-button-soft mt-4 inline-flex text-xs">
+            <Link href={base} className="sb-button-soft mt-4 inline-flex text-xs" prefetch={false}>
               View all {isJournal ? "journals" : "conferences"}
             </Link>
           ) : null}
@@ -192,6 +192,7 @@ export function VenueDirectory({
                         <Link
                           className="underline-offset-2 hover:text-blue-700 hover:underline dark:hover:text-blue-300"
                           href={`${base}/${venue.slug}`}
+                          prefetch={false}
                         >
                           {venue.name}
                         </Link>
@@ -260,6 +261,7 @@ export function VenueDirectory({
                   <Link
                     href={`${base}/${venue.slug}`}
                     className="inline-flex shrink-0 items-center gap-1 font-semibold text-blue-700 hover:underline dark:text-blue-300"
+                    prefetch={false}
                   >
                     Open {isJournal ? "journal" : "conference"}
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -275,6 +277,7 @@ export function VenueDirectory({
           <Link
             href={`${base}?cursor=${encodeURIComponent(nextCursor)}${trimmedQuery ? `&q=${encodeURIComponent(trimmedQuery)}` : ""}`}
             className="sb-button-soft text-sm"
+            prefetch={false}
           >
             Load more {isJournal ? "journals" : "conferences"}
           </Link>

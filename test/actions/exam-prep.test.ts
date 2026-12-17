@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createExamQuestion,
+  getExamPaperPage,
   getExamPrepLeaderboards,
   getExamSubjectsWithUnits,
   startMockAttempt,
@@ -8,6 +9,7 @@ import {
   submitQuestionCorrection,
   updateExamQuestion,
 } from "@/app/actions/exam-prep";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const { mockPrisma } = vi.hoisted(() => {
   const client = {
@@ -21,7 +23,7 @@ const { mockPrisma } = vi.hoisted(() => {
       update: vi.fn(),
     },
     questionCorrection: { create: vi.fn() },
-    mockAttempt: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    mockAttempt: { create: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     mockResponse: { createMany: vi.fn() },
     user: { findMany: vi.fn(), update: vi.fn() },
     userActivity: { create: vi.fn() },
@@ -57,6 +59,13 @@ vi.mock("@/lib/rate-limit", () => ({
   RATE_LIMIT_DEGRADED_ERROR: "Rate limit unavailable",
 }));
 
+const { mockAllowSearchRequest } = vi.hoisted(() => ({
+  mockAllowSearchRequest: vi.fn(async () => true),
+}));
+vi.mock("@/lib/search-rate-limit", () => ({
+  allowSearchRequest: mockAllowSearchRequest,
+}));
+
 vi.mock("@/lib/tri-split/modules/registry", () => ({
   revalidateContent: vi.fn(),
 }));
@@ -87,6 +96,9 @@ describe("exam-prep server actions", () => {
     isFrozen = false;
     rateAllowed = true;
     isAdmin = false;
+    mockPrisma.mockAttempt.findFirst.mockResolvedValue(null);
+    mockPrisma.examPaper.findMany.mockResolvedValue([]);
+    mockAllowSearchRequest.mockClear();
   });
 
   it("blocks frozen accounts from creating questions", async () => {
@@ -169,6 +181,54 @@ describe("exam-prep server actions", () => {
       expect(q.correctOptionIds).toBeUndefined();
       expect(q.explanation).toBeUndefined();
     }
+  });
+
+  it("reuses an active in-progress attempt instead of spending start budget", async () => {
+    mockPrisma.examQuestion.findMany.mockResolvedValue([
+      {
+        id: "q-1",
+        slug: "q-1",
+        questionNumber: 1,
+        paperKind: "PAPER_2",
+        questionType: "SINGLE_CHOICE",
+        marks: 2,
+        negativeMarks: 0,
+        stem: "Sample stem?",
+        imageUrl: null,
+        imageAlt: null,
+        options: [{ id: "1", label: "1", text: "A" }],
+        unit: null,
+        questionGroup: null,
+      },
+    ]);
+    mockPrisma.mockAttempt.findFirst.mockResolvedValue({
+      id: "attempt-existing",
+      startedAt: new Date(),
+      durationLimitSeconds: 600,
+    });
+
+    const res = await startMockAttempt({
+      subjectId: "subj-1",
+      mode: "UNIT_PRACTICE",
+      questionCount: 10,
+    });
+
+    expect(res.success).toBe(true);
+    if (res.success && res.data) {
+      expect(res.data.attemptId).toBe("attempt-existing");
+    }
+    expect(mockPrisma.mockAttempt.create).not.toHaveBeenCalled();
+    expect(checkRateLimit).not.toHaveBeenCalled();
+  });
+
+  it("does not rate-limit subject-filtered paper browsing", async () => {
+    await getExamPaperPage({ subjectSlug: "english", limit: 10 });
+    expect(mockAllowSearchRequest).not.toHaveBeenCalled();
+  });
+
+  it("rate-limits real paper text searches", async () => {
+    await getExamPaperPage({ q: "literature", limit: 10 });
+    expect(mockAllowSearchRequest).toHaveBeenCalledWith("exam-papers", "user-1");
   });
 
   it("grades CBT mock attempt server-side and updates counters", async () => {

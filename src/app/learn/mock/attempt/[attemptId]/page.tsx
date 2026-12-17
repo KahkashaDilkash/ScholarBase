@@ -1,6 +1,6 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
 import { getMockAttemptResultAndLeaderboard } from "@/app/actions/exam-prep";
 import { buildNoindexMetadata } from "@/lib/seo";
 import { MockResultView } from "@/components/exam-prep/MockResultView";
@@ -13,10 +13,7 @@ export default async function MockAttemptResultPage({
   params: Promise<{ attemptId: string }>;
 }) {
   const { attemptId } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) {
     redirect(`/login?next=/learn/mock/attempt/${attemptId}`);
   }

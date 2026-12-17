@@ -86,6 +86,7 @@ export function MockResultView({ attempt, rankSummary, leaderboard }: ResultProp
         <Link
           href="/learn?tab=mocks"
           className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+          prefetch={false}
         >
           Back to CBT Mocks
         </Link>
@@ -173,7 +174,7 @@ export function MockResultView({ attempt, rankSummary, leaderboard }: ResultProp
                   >
                     <td className="py-2.5 pr-3">#{row.rank}</td>
                     <td className="py-2.5 pr-3">
-                      <Link href={`/scholars/${row.userId}`} className="hover:underline">
+                      <Link href={`/scholars/${row.userId}`} className="hover:underline" prefetch={false}>
                         {row.name || row.handle || "Scholar"}
                       </Link>
                     </td>
@@ -261,6 +262,7 @@ export function MockResultView({ attempt, rankSummary, leaderboard }: ResultProp
                   <Link
                     href={`/learn/questions/${q.slug}`}
                     className="font-semibold text-slate-700 underline-offset-4 hover:underline dark:text-slate-200"
+                    prefetch={false}
                   >
                     Open discussion →
                   </Link>

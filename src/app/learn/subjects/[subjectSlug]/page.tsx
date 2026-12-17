@@ -66,6 +66,7 @@ export default async function SubjectSyllabusHubPage({
         <Link
           href="/learn?tab=questions"
           className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white"
+          prefetch={false}
         >
           ← Back to Learning Zone
         </Link>
@@ -81,6 +82,7 @@ export default async function SubjectSyllabusHubPage({
           <Link
             href={`/learn/mock/practice?subjectId=${subject.id}&count=25`}
             className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+            prefetch={false}
           >
             Start 25Q Timed Drill
           </Link>
@@ -117,12 +119,14 @@ export default async function SubjectSyllabusHubPage({
                 <Link
                   href={`/learn?tab=questions&subject=${subject.slug}&unit=${unit.slug}`}
                   className="flex-1 rounded-xl border border-slate-200 py-1.5 text-center text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                  prefetch={false}
                 >
                   Browse PYQs
                 </Link>
                 <Link
                   href={`/learn/mock/practice?subjectId=${subject.id}&unitId=${unit.id}&count=15`}
                   className="rounded-xl bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950"
+                  prefetch={false}
                 >
                   Timed Drill
                 </Link>
@@ -143,6 +147,7 @@ export default async function SubjectSyllabusHubPage({
                 key={paper.id}
                 href={`/learn/papers/${paper.slug}`}
                 className="rounded-2xl border border-slate-200 bg-white p-4 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900"
+                prefetch={false}
               >
                 <h3 className="text-sm font-bold text-slate-950 dark:text-white">
                   {paper.title}

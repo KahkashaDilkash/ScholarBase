@@ -114,7 +114,7 @@ export default async function NewSubmissionPage({
             title="Submissions are closed"
             description="This venue is not accepting new manuscripts. Published venues open submissions from their own page."
           />
-          <Link href="/workspace/submissions/new" className="sb-button-soft">
+          <Link href="/workspace/submissions/new" className="sb-button-soft" prefetch={false}>
             Choose another venue
           </Link>
         </main>
@@ -133,7 +133,7 @@ export default async function NewSubmissionPage({
             title={`You edit ${venue.name}`}
             description={`You hold an editorial seat at this venue, so another editor must handle any manuscript you submit here. Ask a co-editor to submit on your behalf, or choose a venue where you have no seat.`}
           />
-          <Link href="/workspace/submissions/new" className="sb-button-soft">
+          <Link href="/workspace/submissions/new" className="sb-button-soft" prefetch={false}>
             Choose another venue
           </Link>
         </main>
@@ -199,6 +199,7 @@ export default async function NewSubmissionPage({
           <Link
             href="/workspace/submissions"
             className="sb-button-soft mt-4 inline-flex"
+            prefetch={false}
           >
             Back to your submissions
           </Link>
@@ -210,6 +211,7 @@ export default async function NewSubmissionPage({
               <Link
                 href={`/workspace/submissions/new?venue=${venue.slug}`}
                 className="sb-card sb-card-hover group flex h-full flex-col justify-between"
+                prefetch={false}
               >
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -270,6 +272,7 @@ function InvitationClosed() {
         <Link
           href="/workspace/submissions"
           className="sb-button-soft mt-4 inline-flex"
+          prefetch={false}
         >
           Back to your submissions
         </Link>

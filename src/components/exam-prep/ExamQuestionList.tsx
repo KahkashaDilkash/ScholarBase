@@ -98,6 +98,7 @@ export function ExamQuestionList({
             <Link
               href={syllabusHref}
               className="text-xs font-semibold text-emerald-700 underline-offset-4 hover:underline dark:text-emerald-400"
+              prefetch={false}
             >
               Syllabus Hub →
             </Link>

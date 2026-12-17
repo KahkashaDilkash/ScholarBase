@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES, LIST_PAGE_TEXT } from "@/constants/seo";
@@ -11,7 +12,6 @@ export const metadata: Metadata = buildMetadata({
 import ListPageShell from "@/components/layout/ListPageShell";
 import { getTrendingArticles } from "@/lib/trending";
 import { TrendingList } from "@/components/feed/TrendingList";
-import { createClient } from "@/utils/supabase/server";
 import { ArticleList } from "@/components/blogs/ArticleList";
 import { getArticles } from "@/app/actions/blog";
 import { AsyncListRegion } from "@/components/cards/AsyncListRegion";
@@ -24,7 +24,6 @@ export default async function BlogIndex({
   searchParams: Promise<{ tab?: string; q?: string }>;
 }) {
   const { tab, q } = await searchParams;
-  const supabasePromise = createClient();
 
   return (
     <ListPageShell
@@ -39,10 +38,7 @@ export default async function BlogIndex({
       trending={
         <AsyncListRegion
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const items =
               (await getTrendingArticles()) as unknown as TrendingItem[];
             return { items, userId: user?.id };
@@ -57,10 +53,7 @@ export default async function BlogIndex({
         <AsyncListRegion
           key={q}
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             // Viewer identity is resolved inside the action; the page does not
             // pass a userId down to the data layer.
             const articles = await getArticles(q ?? "", 10);

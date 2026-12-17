@@ -1,7 +1,7 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES, LIST_PAGE_TEXT } from "@/constants/seo";
-import { createClient } from "@/utils/supabase/server";
 import ListPageShell from "@/components/layout/ListPageShell";
 import { CoursesList } from "@/components/courses/CoursesList";
 import { getCourses } from "@/app/actions/courses";
@@ -24,7 +24,6 @@ export default async function CoursesPage({
   searchParams: Promise<{ q?: string; tab?: string }>;
 }) {
   const { q, tab } = await searchParams;
-  const supabasePromise = createClient();
 
   return (
     <ListPageShell
@@ -39,10 +38,7 @@ export default async function CoursesPage({
       trending={
         <AsyncListRegion
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const items =
               (await getTrendingCourses()) as unknown as TrendingItem[];
             return { items, userId: user?.id };
@@ -57,10 +53,7 @@ export default async function CoursesPage({
         <AsyncListRegion
           key={q}
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const courses = await getCourses(q ?? "", 10);
             return { courses, userId: user?.id };
           }}

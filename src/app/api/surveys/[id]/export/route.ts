@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import prisma from "@/lib/db";
-import { isUserAdmin } from "@/lib/auth";
-import { createClient } from "@/utils/supabase/server";
+import { isUserAdmin, getCurrentUser } from "@/lib/auth";
 import { checkRateLimit, RATE_LIMIT_DEGRADED_ERROR, RATE_LIMIT_ERROR } from "@/lib/rate-limit";
 import { createExportJob } from "@/lib/exports/job";
 import { queueExportJob } from "@/lib/exports/qstash";
@@ -19,8 +18,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const exportLimit = await checkRateLimit({

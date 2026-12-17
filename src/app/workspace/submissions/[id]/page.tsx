@@ -141,6 +141,7 @@ export default async function SubmissionDetailPage({
       <Link
         href="/workspace/submissions"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+        prefetch={false}
       >
         <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
         All submissions
@@ -156,6 +157,7 @@ export default async function SubmissionDetailPage({
             <Link
               href={venueHref}
               className="text-xs font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
+              prefetch={false}
             >
               {manuscript.venue.name}
             </Link>
@@ -177,6 +179,7 @@ export default async function SubmissionDetailPage({
           <Link
             href={publicArticleHref}
             className="sb-button-primary mt-4 inline-flex items-center gap-1.5"
+            prefetch={false}
           >
             View published article
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -450,6 +453,7 @@ export default async function SubmissionDetailPage({
               <Link
                 href={`/workspace/submissions/${manuscript.originalManuscript.id}`}
                 className="mt-3 inline-flex text-xs font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
+                prefetch={false}
               >
                 View the conference paper
               </Link>

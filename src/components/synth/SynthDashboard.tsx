@@ -243,6 +243,7 @@ export function SynthDashboard({
             <Link
               href="/journal-finder"
               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 sm:text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-900"
+              prefetch={false}
             >
               Journal Directory
             </Link>
@@ -471,7 +472,7 @@ export function SynthDashboard({
                   )}
                 </div>
 
-                <Link href={`/synth/${p.id}`} className="group block">
+                <Link href={`/synth/${p.id}`} className="group block" prefetch={false}>
                   <h3
                     title={p.title}
                     className="line-clamp-2 text-base font-bold text-slate-950 group-hover:text-sky-600 dark:text-white dark:group-hover:text-sky-400"
@@ -516,6 +517,7 @@ export function SynthDashboard({
                 <Link
                   href={`/synth/${p.id}`}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm"
+                  prefetch={false}
                 >
                   <BookOpenCheck className="h-3.5 w-3.5" />
                   Open Workspace

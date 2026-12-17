@@ -201,7 +201,7 @@ function IssueBlock({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold tracking-tight text-slate-950 dark:text-slate-50 sm:text-xl">
           {href ? (
-            <Link className="underline-offset-2 hover:text-blue-700 hover:underline dark:hover:text-blue-300" href={href}>
+            <Link className="underline-offset-2 hover:text-blue-700 hover:underline dark:hover:text-blue-300" href={href} prefetch={false}>
               {title}
             </Link>
           ) : (
@@ -247,6 +247,7 @@ function JournalBody({
                 <Link
                   href={`/sbj/${venue.slug}/issues/${special.volume}/${special.number}`}
                   className="text-base font-semibold text-slate-950 underline-offset-2 hover:text-blue-700 hover:underline dark:text-slate-50 dark:hover:text-blue-300"
+                  prefetch={false}
                 >
                   Volume {special.volume}, Issue {special.number}
                   {special.title ? ` — ${special.title}` : ""}
@@ -369,6 +370,7 @@ function ConferenceBody({
             <Link
               href={`/sbc/${venue.slug}/${activeEdition.slug}`}
               className="hover:text-blue-700 hover:underline dark:hover:text-blue-300"
+              prefetch={false}
             >
               {activeEdition.label}
             </Link>
@@ -400,6 +402,7 @@ function ConferenceBody({
               <Link
                 href={`/workspace/submissions/new?venue=${venue.slug}&edition=${activeEdition.id}`}
                 className="sb-button-primary inline-flex min-h-10 items-center gap-1.5 text-xs sm:text-sm"
+                prefetch={false}
               >
                 Submit to this edition
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -408,6 +411,7 @@ function ConferenceBody({
             <Link
               href={`/sbc/${venue.slug}/${activeEdition.slug}`}
               className="sb-button-soft inline-flex min-h-10 items-center text-xs sm:text-sm"
+              prefetch={false}
             >
               View edition &amp; program
             </Link>
@@ -438,6 +442,7 @@ function ConferenceBody({
                 <Link
                   className="text-sm font-semibold text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
                   href={`${venueBasePath(venue.type)}/${venue.slug}/proceedings/${group.volume}`}
+                  prefetch={false}
                 >
                   {issueLocator(group.volume, group.issue) ?? "Volume"} —{" "}
                   {group.articles.length} paper
@@ -581,6 +586,7 @@ export async function PublicVenuePage({
           <Link
             href={`${base}/${venue.slug}/guidelines`}
             className="text-xs font-medium text-blue-700 underline dark:text-blue-300"
+            prefetch={false}
           >
             Policies
           </Link>
@@ -635,12 +641,14 @@ export async function PublicVenuePage({
               <Link
                 className="block font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
                 href={`${base}/${venue.slug}/guidelines`}
+                prefetch={false}
               >
                 Author guidelines and policies
               </Link>
               <Link
                 className="block font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
                 href={`${base}/${venue.slug}/archive`}
+                prefetch={false}
               >
                 {isJournal ? "Browse the archive" : "Browse published papers"}
               </Link>
@@ -714,6 +722,7 @@ export async function PublicVenuePage({
                 <Link
                   className="text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
                   href={articleHref(venue, article.id)}
+                  prefetch={false}
                 >
                   {article.title}
                 </Link>

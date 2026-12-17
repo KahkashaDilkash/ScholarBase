@@ -1,6 +1,6 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
 import { getExamSubjectsWithUnits } from "@/app/actions/exam-prep";
 import { buildNoindexMetadata } from "@/lib/seo";
 import CreateOrEditPageShell from "@/components/layout/CreateOrEditPageShell";
@@ -9,10 +9,7 @@ import { QuestionComposer } from "@/components/exam-prep/QuestionComposer";
 export const metadata: Metadata = buildNoindexMetadata("Post Practice Question");
 
 export default async function AddExamQuestionPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) {
     redirect("/login?next=/learn/add");
   }

@@ -1,6 +1,6 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
 import { getCourseById, deleteCourse } from "@/app/actions/courses";
 import { buildMetadata, buildNoindexMetadata } from "@/lib/seo";
 import { SEO_PAGES } from "@/constants/seo";
@@ -59,10 +59,7 @@ export default async function CourseDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   const course = await getCourseById(id, user?.id).catch(() => null);
 
   if (!course) {

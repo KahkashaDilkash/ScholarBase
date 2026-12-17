@@ -175,6 +175,7 @@ export function ExamQuestionCard({
           <Link
             href={`/learn/subjects/${question.subject.slug}`}
             className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            prefetch={false}
           >
             {question.subject.name}
           </Link>
@@ -183,6 +184,7 @@ export function ExamQuestionCard({
           <Link
             href={`/learn?tab=questions&subject=${question.subject?.slug ?? ""}&unit=${question.unit.slug}`}
             className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-800 hover:border-emerald-300 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+            prefetch={false}
           >
             Unit {question.unit.unitNumber}: {question.unit.title}
           </Link>
@@ -191,6 +193,7 @@ export function ExamQuestionCard({
           <Link
             href={`/learn/papers/${question.paper.slug}`}
             className="rounded-full border border-slate-200 px-2.5 py-0.5 text-slate-600 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300"
+            prefetch={false}
           >
             {question.paper.session ?? question.paper.year ?? question.paper.title}
             {question.questionNumber ? ` · Q${question.questionNumber}` : ""}

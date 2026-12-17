@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildNoindexMetadata } from "@/lib/seo";
 
@@ -7,7 +8,6 @@ export const metadata: Metadata = buildNoindexMetadata(
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
-import { createClient } from "@/utils/supabase/server";
 import { getSurveyResults } from "@/app/actions/surveys";
 import { SurveyResultsView } from "@/components/surveys/SurveyResultsView";
 
@@ -17,10 +17,7 @@ export default async function SurveyResultsPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   const survey = await getSurveyResults(id);
   if (!survey) notFound();

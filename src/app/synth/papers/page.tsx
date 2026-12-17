@@ -167,6 +167,7 @@ export default async function SynthPapersHubPage({
             <Link
               href="/synth"
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500"
+              prefetch={false}
             >
               <Sparkles className="h-4 w-4" />
               Open Scholar Synth
@@ -175,6 +176,7 @@ export default async function SynthPapersHubPage({
             <Link
               href="/journal-finder"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800"
+              prefetch={false}
             >
               Journal Directory
             </Link>
@@ -188,6 +190,7 @@ export default async function SynthPapersHubPage({
               key={item.href}
               href={item.href}
               className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 transition hover:bg-sky-500/10 hover:text-sky-700 sm:text-sm dark:bg-slate-800 dark:text-slate-300 dark:hover:text-sky-300"
+              prefetch={false}
             >
               {item.label}
             </Link>
@@ -210,6 +213,7 @@ export default async function SynthPapersHubPage({
                 <Link
                   href={`/journal-finder/${scopedJournal.id}`}
                   className="hover:underline"
+                  prefetch={false}
                 >
                   {scopedJournal.title}
                 </Link>
@@ -242,6 +246,7 @@ export default async function SynthPapersHubPage({
               <Link
                 href={`/synth?journalId=${encodeURIComponent(scopedJournal.id)}#free-tools`}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 sm:text-sm dark:bg-sky-600 dark:hover:bg-sky-500"
+                prefetch={false}
               >
                 <Sparkles className="h-4 w-4" />
                 Screen in Scholar Synth
@@ -250,6 +255,7 @@ export default async function SynthPapersHubPage({
               <Link
                 href="/synth/papers"
                 className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                prefetch={false}
               >
                 <X className="h-3.5 w-3.5" />
                 Show all journals
@@ -298,12 +304,14 @@ export default async function SynthPapersHubPage({
                 <Link
                   href="/synth/papers"
                   className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 sm:text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  prefetch={false}
                 >
                   Reset Filters
                 </Link>
                 <Link
                   href="/synth"
                   className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white sm:text-sm dark:bg-sky-600"
+                  prefetch={false}
                 >
                   Launch Scholar Synth
                 </Link>
@@ -327,6 +335,7 @@ export default async function SynthPapersHubPage({
               <Link
                 href={pageHref(data.page - 1)}
                 className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                prefetch={false}
               >
                 <ChevronLeft className="h-4 w-4" />
                 Previous
@@ -346,6 +355,7 @@ export default async function SynthPapersHubPage({
               <Link
                 href={pageHref(data.page + 1)}
                 className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                prefetch={false}
               >
                 Next
                 <ChevronRight className="h-4 w-4" />
@@ -456,6 +466,7 @@ export default async function SynthPapersHubPage({
                     <Link
                       href={`/synth?journalId=${encodeURIComponent(scopedJournal.id)}#free-tools`}
                       className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline dark:text-sky-400"
+                      prefetch={false}
                     >
                       Screen / Analyze in Scholar Synth
                       <ArrowRight className="h-4 w-4" />

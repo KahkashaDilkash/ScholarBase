@@ -51,6 +51,7 @@ export function ArticleList({
                 <Link
                   className="underline-offset-2 hover:underline"
                   href={articleHref(venue, article.id)}
+                  prefetch={false}
                 >
                   {article.title}
                 </Link>

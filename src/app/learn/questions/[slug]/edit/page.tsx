@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
 import {
   getExamQuestionBySlugOrId,
   getExamSubjectsWithUnits,
 } from "@/app/actions/exam-prep";
-import { isUserAdmin } from "@/lib/auth";
+import { isUserAdmin, getCurrentUser } from "@/lib/auth";
 import { buildNoindexMetadata } from "@/lib/seo";
 import { normalizeQuestionOptions } from "@/lib/exam-prep/validation";
 import CreateOrEditPageShell from "@/components/layout/CreateOrEditPageShell";
@@ -19,10 +18,7 @@ export default async function EditExamQuestionPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) {
     redirect(`/login?next=${encodeURIComponent(`/learn/questions/${slug}/edit`)}`);
   }

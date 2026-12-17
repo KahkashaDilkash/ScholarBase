@@ -1,6 +1,6 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
 import {
   getResearchGrantById,
   deleteResearchGrant,
@@ -60,10 +60,7 @@ export default async function ResearchGrantDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   const grant = await getResearchGrantById(id, user?.id).catch(() => null);
 
   if (!grant) {

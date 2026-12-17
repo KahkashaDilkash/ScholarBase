@@ -7,16 +7,12 @@ import {
   getAdminInstitutionDomainRequests,
 } from "@/app/actions/admin";
 import { AdminDashboard } from "@/components/admin/AdminDashboard";
-import { createClient } from "@/utils/supabase/server";
-import { isUserAdmin } from "@/lib/auth";
+import { isUserAdmin, getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 
 
 export default async function AdminPage() {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
 
     if (!user || !(await isUserAdmin(user.id))) {
       redirect("/");

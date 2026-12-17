@@ -176,12 +176,14 @@ export function ProceedingsVolumePage({
               <Link
                 className="block font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
                 href={`${base}/${venue.slug}/archive`}
+                prefetch={false}
               >
                 All volumes
               </Link>
               <Link
                 className="block font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
                 href={`${base}/${venue.slug}`}
+                prefetch={false}
               >
                 Conference overview
               </Link>

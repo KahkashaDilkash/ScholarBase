@@ -53,7 +53,7 @@ export function ConferenceEditionPage({
               <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">ISBN</dt><dd className="text-right font-medium">{isbn ?? "Assigned with proceedings"}</dd></div>
             </dl>
             <div className="mt-4 border-t border-(--card-border) pt-4">
-              <Link className="font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300" href={`${base}/${venue.slug}/archive`}>All editions</Link>
+              <Link className="font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300" href={`${base}/${venue.slug}/archive`} prefetch={false}>All editions</Link>
             </div>
           </section>
         </aside>

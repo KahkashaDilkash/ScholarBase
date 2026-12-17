@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES, LIST_PAGE_TEXT } from "@/constants/seo";
@@ -9,7 +10,6 @@ export const metadata: Metadata = buildMetadata({
   section: SEO_PAGES.researchTools.section,
 });
 import ListPageShell from "@/components/layout/ListPageShell";
-import { createClient } from "@/utils/supabase/server";
 import { getResearchTools } from "../actions/researchTools";
 import { ResearchToolsList } from "@/components/research-tools/ResearchToolsList";
 import { getTrendingResearchTools } from "@/lib/trending";
@@ -24,7 +24,6 @@ export default async function ResearchToolsPage({
   searchParams: Promise<{ q?: string; tab?: string }>;
 }) {
   const { q, tab } = await searchParams;
-  const supabasePromise = createClient();
 
   return (
     <ListPageShell
@@ -39,10 +38,7 @@ export default async function ResearchToolsPage({
       trending={
         <AsyncListRegion
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const items =
               (await getTrendingResearchTools()) as unknown as TrendingItem[];
             return { items, userId: user?.id };
@@ -58,10 +54,7 @@ export default async function ResearchToolsPage({
           <AsyncListRegion
           key={q}
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const tools = await getResearchTools(q ?? "", 10);
             return { tools, userId: user?.id };
           }}

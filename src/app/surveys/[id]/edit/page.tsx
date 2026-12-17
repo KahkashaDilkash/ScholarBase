@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildNoindexMetadata } from "@/lib/seo";
 
@@ -6,7 +7,6 @@ export const metadata: Metadata = buildNoindexMetadata(
 );
 import { notFound } from "next/navigation";
 import SurveyForm from "@/components/surveys/SurveyForm";
-import { createClient } from "@/utils/supabase/server";
 import { getSurvey } from "@/app/actions/surveys";
 import { parseSkipLogic, parseColumnLabels } from "@/lib/surveys/logic";
 import CreateOrEditPageShell from "@/components/layout/CreateOrEditPageShell";
@@ -18,10 +18,7 @@ export default async function EditSurveyPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   const survey = await getSurvey(id, user?.id);
   if (!survey) notFound();

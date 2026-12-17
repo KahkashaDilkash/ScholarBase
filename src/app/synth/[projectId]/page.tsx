@@ -1,10 +1,10 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { SynthWorkspace } from "@/components/synth/SynthWorkspace";
 import type { WorkspaceProjectDTO } from "@/components/synth/workspaceTypes";
 import { buildNoindexMetadata } from "@/lib/seo";
 import { loadProjectWorkspace } from "@/lib/synth/access";
-import { createClient } from "@/utils/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +16,7 @@ export default async function SynthProjectPage({
   params: Promise<{ projectId: string }>;
 }) {
   const { projectId } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     redirect(`/login?next=/synth/${encodeURIComponent(projectId)}`);

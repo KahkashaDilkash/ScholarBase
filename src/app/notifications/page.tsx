@@ -1,18 +1,15 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildNoindexMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildNoindexMetadata("Notifications - ScholarBase");
-import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
 import prisma from "@/lib/db";
 import { NotificationsList } from "@/components/notifications/NotificationsList";
 import { EnablePushButton } from "@/components/push/EnablePushButton";
 
 export default async function NotificationsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     redirect("/login");

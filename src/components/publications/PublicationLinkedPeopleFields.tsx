@@ -231,6 +231,7 @@ export function PublicationLinkedPeopleFields({
                   <Link
                     href="/journal-finder/add"
                     className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300"
+                    prefetch={false}
                   >
                     <BookPlus className="h-3.5 w-3.5" /> Add this journal to
                     ScholarBase
@@ -249,6 +250,7 @@ export function PublicationLinkedPeopleFields({
         <Link
           href="/journal-finder/add"
           className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300"
+          prefetch={false}
         >
           <BookPlus className="h-3.5 w-3.5" /> Add this journal to ScholarBase
         </Link>

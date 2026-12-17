@@ -1,6 +1,6 @@
+import { getCurrentUser } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { CommentSection } from "@/components/interactions/CommentSection";
-import { createClient } from "@/utils/supabase/server";
 import { VoteButton } from "@/components/interactions/VoteButton";
 import { BookmarkButton } from "@/components/interactions/BookmarkButton";
 
@@ -59,10 +59,7 @@ const EventDetailPage = async ({
   params: Promise<{ id: string }>;
 }) => {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   const event = await getEvent(id, user?.id);
 
@@ -220,6 +217,7 @@ const EventDetailPage = async ({
           <Link
             href={`/messages/new?group=1&contextType=CALL_FOR_PAPER&contextId=${encodeURIComponent(event.id)}&title=${encodeURIComponent(`${event.title} discussion`)}`}
             className="sb-button-soft w-full justify-center"
+            prefetch={false}
           >
             Discuss in a group
           </Link>

@@ -355,7 +355,7 @@ export default async function EditorialPage({
             </p>
           </div>
           {roles.length > 0 ? (
-            <Link className="sb-button-primary text-sm" href="/workspace/editorial/board">
+            <Link className="sb-button-primary text-sm" href="/workspace/editorial/board" prefetch={false}>
               Open decision board
             </Link>
           ) : null}
@@ -396,6 +396,7 @@ export default async function EditorialPage({
                     ? "bg-slate-900 text-white shadow-sm dark:bg-slate-100 dark:text-slate-950"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50"
                 }`}
+                prefetch={false}
               >
                 <span>{tab.label}</span>
                 {typeof tab.count === "number" ? (
@@ -430,6 +431,7 @@ export default async function EditorialPage({
                 <Link
                   href={`/workspace/editorial/manuscripts/${task.manuscript.id}`}
                   className="sb-card flex flex-wrap items-start justify-between gap-3 transition hover:border-slate-400 dark:hover:border-slate-600"
+                  prefetch={false}
                 >
                   <div className="min-w-0">
                     <p className="font-semibold text-slate-950 dark:text-slate-50">
@@ -485,6 +487,7 @@ export default async function EditorialPage({
                   <Link
                     href={`/workspace/editorial/manuscripts/${manuscript.id}`}
                     className="sb-card flex flex-wrap items-start justify-between gap-3 transition hover:border-slate-400 dark:hover:border-slate-600"
+                    prefetch={false}
                   >
                     <div className="min-w-0">
                       <p className="font-semibold text-slate-950 dark:text-slate-50">
@@ -542,6 +545,7 @@ export default async function EditorialPage({
                   <Link
                     className="text-sm font-medium text-slate-900 underline-offset-2 hover:underline dark:text-slate-100"
                     href={`/workspace/editorial/manuscripts/${manuscript.id}`}
+                    prefetch={false}
                   >
                     {manuscript.title}
                   </Link>
@@ -568,6 +572,7 @@ export default async function EditorialPage({
                   <Link
                     className="text-xs font-semibold text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
                     href={`/workspace/editorial/manuscripts/${manuscript.id}`}
+                    prefetch={false}
                   >
                     Mint DOI →
                   </Link>

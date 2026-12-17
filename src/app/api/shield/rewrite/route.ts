@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -6,7 +7,6 @@ import { callWithAiKeyRotation, pickAiApiKey } from "@/lib/ai-keys";
 import { MAX_GROQ_API_KEY } from "@/lib/constants";
 import { lockAcademicEntities, unlockAcademicEntities } from "@/lib/shield/masking";
 import { normalizeRewriteOutput } from "@/lib/shield/rewrite-output";
-import { createClient } from "@/utils/supabase/server";
 
 export const runtime = "nodejs";
 
@@ -79,10 +79,7 @@ async function groq(prompt: string, apiKey: string): Promise<string> {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const limit = await checkRateLimit({

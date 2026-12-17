@@ -187,6 +187,7 @@ export function SynthWorkspace({
             <Link
               href="/synth"
               className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline dark:text-sky-400 sm:text-sm"
+              prefetch={false}
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               All Scholar Synth Reviews

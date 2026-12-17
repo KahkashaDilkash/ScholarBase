@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import DetailPageCardShell from "@/components/cards/DetailPageCardShell";
@@ -11,7 +12,6 @@ import { ReportMenu } from "@/components/cards/ReportMenu";
 import { CommentSection } from "@/components/interactions/CommentSection";
 import { VoteButton } from "@/components/interactions/VoteButton";
 import { BookmarkButton } from "@/components/interactions/BookmarkButton";
-import { createClient } from "@/utils/supabase/server";
 import { getJournalById } from "../../actions/journals";
 import { deleteJournal } from "@/app/actions/journals";
 import {
@@ -64,10 +64,7 @@ const JournalDetailPage = async ({
   params: Promise<{ id: string }>;
 }) => {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   const journal = await getJournalById(id, user?.id);
 
@@ -217,6 +214,7 @@ const JournalDetailPage = async ({
                 <Link
                   href={`/synth/papers?journalId=${encodeURIComponent(j.id)}`}
                   className="text-xs font-semibold text-sky-700 hover:underline dark:text-sky-400"
+                  prefetch={false}
                 >
                   View all analyzed papers &rarr;
                 </Link>
@@ -830,6 +828,7 @@ const JournalDetailPage = async ({
         <Link
           href={`/synth/papers?journalId=${encodeURIComponent(j.id)}`}
           className="flex-1 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-center text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-500/20 sm:text-sm dark:text-sky-300"
+          prefetch={false}
         >
           Browse Journal Papers →
         </Link>

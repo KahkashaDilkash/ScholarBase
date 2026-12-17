@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES, LIST_PAGE_TEXT } from "@/constants/seo";
@@ -8,7 +9,6 @@ export const metadata: Metadata = buildMetadata({
   path: SEO_PAGES.academicPositions.path,
   section: SEO_PAGES.academicPositions.section,
 });
-import { createClient } from "@/utils/supabase/server";
 import ListPageShell from "@/components/layout/ListPageShell";
 import { AcademicPositionsList } from "@/components/academic-positions/AcademicPositionsList";
 import { getTrendingAcademicPositions } from "@/lib/trending";
@@ -43,7 +43,6 @@ export default async function AcademicPositionsPage({
     ? requestedSort
     : DEFAULT_SORT;
   const appliedSort = initialSort === DEFAULT_SORT ? undefined : initialSort;
-  const supabasePromise = createClient();
 
   return (
     <ListPageShell
@@ -58,10 +57,7 @@ export default async function AcademicPositionsPage({
       trending={
         <AsyncListRegion
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const items =
               (await getTrendingAcademicPositions()) as unknown as TrendingItem[];
             return { items, userId: user?.id };
@@ -76,10 +72,7 @@ export default async function AcademicPositionsPage({
         <AsyncListRegion
           key={`${q ?? ""}|${serializeFilterValues(initialFilters)}|${initialSort}`}
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const positions = await getAcademicPositions(
               q ?? "",
               10,

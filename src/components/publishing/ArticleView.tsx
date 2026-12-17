@@ -415,6 +415,7 @@ export function ArticleView({
             <Link
               className="mt-2 block text-sm font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
               href={`${base}/${venue.slug}`}
+              prefetch={false}
             >
               {venue.name}
             </Link>
@@ -426,12 +427,14 @@ export function ArticleView({
               <Link
                 className="block font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
                 href={`${base}/${venue.slug}/archive`}
+                prefetch={false}
               >
                 {venue.type === "JOURNAL" ? "All issues" : "All papers"}
               </Link>
               <Link
                 className="block font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
                 href={`${base}/${venue.slug}/guidelines`}
+                prefetch={false}
               >
                 Author guidelines
               </Link>

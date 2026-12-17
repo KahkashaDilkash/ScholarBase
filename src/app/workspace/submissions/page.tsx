@@ -161,6 +161,7 @@ export default async function SubmissionsPage({
             <Link
               href="/workspace/submissions/new"
               className="sb-button-soft inline-flex items-center gap-1.5 text-sm"
+              prefetch={false}
             >
               <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
               New submission
@@ -184,6 +185,7 @@ export default async function SubmissionsPage({
             <Link
               href="/workspace/submissions/new"
               className="sb-button-primary mt-4 inline-flex items-center gap-1.5"
+              prefetch={false}
             >
               <FilePlus2 className="h-4 w-4" aria-hidden="true" />
               Start a submission
@@ -196,6 +198,7 @@ export default async function SubmissionsPage({
                 <Link
                   href={`/workspace/submissions/${manuscript.id}`}
                   className="sb-card sb-card-hover flex flex-wrap items-start justify-between gap-3"
+                  prefetch={false}
                 >
                   <div className="min-w-0">
                     <p className="font-semibold text-slate-950 dark:text-slate-50">
@@ -225,6 +228,7 @@ export default async function SubmissionsPage({
             <Link
               href={`/workspace/submissions?cursor=${encodeURIComponent(nextManuscriptCursor)}`}
               className="sb-button-soft text-sm"
+              prefetch={false}
             >
               Older manuscripts
             </Link>

@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES, LIST_PAGE_TEXT } from "@/constants/seo";
@@ -8,7 +9,6 @@ export const metadata: Metadata = buildMetadata({
   path: SEO_PAGES.contributions.path,
   section: SEO_PAGES.contributions.section,
 });
-import { createClient } from "@/utils/supabase/server";
 import ListPageShell from "@/components/layout/ListPageShell";
 import { ContributionsList } from "@/components/contributions/ContributionsList";
 import { getTrendingContributions } from "@/lib/trending";
@@ -30,7 +30,6 @@ export default async function ContributionsPage({
   }
 
   const { q, tab } = await searchParams;
-  const supabasePromise = createClient();
 
   return (
     <ListPageShell
@@ -45,10 +44,7 @@ export default async function ContributionsPage({
       trending={
         <AsyncListRegion
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const items =
               (await getTrendingContributions()) as unknown as TrendingItem[];
             return { items, userId: user?.id };
@@ -63,10 +59,7 @@ export default async function ContributionsPage({
         <AsyncListRegion
           key={q}
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const contributions = await getContributions(q ?? "", 10);
             return { contributions, userId: user?.id };
           }}

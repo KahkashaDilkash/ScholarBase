@@ -136,9 +136,9 @@ export async function getExamPaperPage(params: {
   const q = isSearchableQuery(params.q) ? params.q!.trim() : undefined;
   const subjectSlug = params.subjectSlug?.trim() || undefined;
 
-  // Search and structured filters bypass the cached/unfiltered path, so they
-  // share the same per-viewer search budget as the content module lists.
-  if (q || subjectSlug) {
+  // Only a real text search spends the shared search budget. Structured
+  // subject filtering is ordinary browsing and must not be rate-limited.
+  if (q) {
     const viewer = await getCurrentUser();
     if (!(await allowSearchRequest("exam-papers", viewer?.id))) {
       return { items: [], hasMore: false };
@@ -849,20 +849,6 @@ export async function startMockAttempt(rawInput: unknown) {
   }
   const user = auth.user;
 
-  const rateLimit = await checkRateLimit({
-    namespace: "exam-mock:start",
-    key: user.id,
-    limit: 20,
-    window: "10 m",
-    onDegraded: "closed",
-  });
-  if (!rateLimit.allowed) {
-    return {
-      success: false as const,
-      error: rateLimit.degraded ? RATE_LIMIT_DEGRADED_ERROR : RATE_LIMIT_ERROR,
-    };
-  }
-
   const parsed = startMockAttemptSchema.safeParse(rawInput);
   if (!parsed.success) {
     return {
@@ -924,13 +910,70 @@ export async function startMockAttempt(rawInput: unknown) {
     ? paper.durationMinutes * 60
     : Math.max(questions.length * 72, 600);
   const maxScore = questions.reduce((sum, q) => sum + q.marks, 0);
+  const examType = paper?.examType ?? input.examType;
+  const subjectId = paper?.subjectId ?? input.subjectId ?? null;
+  const questionPayload = questions.map((q) => ({
+    ...q,
+    options: normalizeQuestionOptions(q.options).map((opt) => ({
+      id: opt.id,
+      label: opt.label,
+      text: opt.text,
+      imageUrl: opt.imageUrl ?? null,
+    })),
+  }));
+
+  // Reopening or reloading the same drill should resume the active attempt
+  // instead of creating a new row and spending another `exam-mock:start` unit.
+  const existingAttempt = await prisma.mockAttempt.findFirst({
+    where: {
+      userId: user.id,
+      status: "IN_PROGRESS",
+      mode: input.mode,
+      paperId: paper?.id ?? null,
+      subjectId,
+      unitId: input.unitId ?? null,
+      examType,
+      totalQuestions: questions.length,
+    },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, startedAt: true, durationLimitSeconds: true },
+  });
+  if (
+    existingAttempt &&
+    existingAttempt.startedAt.getTime() + existingAttempt.durationLimitSeconds * 1000 >
+      Date.now()
+  ) {
+    return {
+      success: true as const,
+      data: {
+        attemptId: existingAttempt.id,
+        title: paper?.title ?? "Custom Practice Test",
+        durationLimitSeconds: existingAttempt.durationLimitSeconds,
+        questions: questionPayload,
+      },
+    };
+  }
+
+  const rateLimit = await checkRateLimit({
+    namespace: "exam-mock:start",
+    key: user.id,
+    limit: 20,
+    window: "10 m",
+    onDegraded: "closed",
+  });
+  if (!rateLimit.allowed) {
+    return {
+      success: false as const,
+      error: rateLimit.degraded ? RATE_LIMIT_DEGRADED_ERROR : RATE_LIMIT_ERROR,
+    };
+  }
 
   const attempt = await prisma.mockAttempt.create({
     data: {
       userId: user.id,
       paperId: paper?.id ?? null,
-      examType: paper?.examType ?? input.examType,
-      subjectId: paper?.subjectId ?? input.subjectId ?? null,
+      examType,
+      subjectId,
       unitId: input.unitId ?? null,
       mode: input.mode,
       status: "IN_PROGRESS",
@@ -946,15 +989,7 @@ export async function startMockAttempt(rawInput: unknown) {
       attemptId: attempt.id,
       title: paper?.title ?? "Custom Practice Test",
       durationLimitSeconds,
-      questions: questions.map((q) => ({
-        ...q,
-        options: normalizeQuestionOptions(q.options).map((opt) => ({
-          id: opt.id,
-          label: opt.label,
-          text: opt.text,
-          imageUrl: opt.imageUrl ?? null,
-        })),
-      })),
+      questions: questionPayload,
     },
   };
 }

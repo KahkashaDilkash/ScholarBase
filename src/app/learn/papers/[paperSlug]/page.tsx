@@ -64,6 +64,7 @@ export default async function SolvedPaperHubPage({
         <Link
           href={`/learn/subjects/${paper.subject.slug}`}
           className="text-xs font-semibold text-slate-500 hover:underline"
+          prefetch={false}
         >
           ← {paper.subject.name}
         </Link>
@@ -80,6 +81,7 @@ export default async function SolvedPaperHubPage({
           <Link
             href={`/learn/mock/${paper.id}`}
             className="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+            prefetch={false}
           >
             Attempt as Timed CBT Mock
           </Link>
@@ -96,6 +98,7 @@ export default async function SolvedPaperHubPage({
               key={q.id}
               href={`/learn/questions/${q.slug}`}
               className="flex items-start justify-between gap-4 p-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
+              prefetch={false}
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs">

@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
@@ -10,7 +11,6 @@ import {
   JournalFinderEmbeddingError,
 } from "@/lib/semantic/journal-finder";
 import { stripHtmlTags } from "@/lib/html";
-import { createClient } from "@/utils/supabase/server";
 
 export const runtime = "nodejs";
 export const revalidate = 0;
@@ -25,10 +25,7 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) {
     return jsonResponse(
       { success: false, error: "Please sign in to use Journal Finder." },

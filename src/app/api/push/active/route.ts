@@ -1,7 +1,7 @@
+import { getCurrentUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { clearTabActive, markTabActive } from "@/lib/push-activity";
-import { createClient } from "@/utils/supabase/server";
 
 /**
  * Presence beacon for the push gate.
@@ -21,10 +21,7 @@ const bodySchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

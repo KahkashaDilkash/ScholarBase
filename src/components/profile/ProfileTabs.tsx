@@ -780,6 +780,7 @@ export default function ProfileTabs({
                 <Link
                   href="/publications/add"
                   className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  prefetch={false}
                 >
                   Add publication
                 </Link>

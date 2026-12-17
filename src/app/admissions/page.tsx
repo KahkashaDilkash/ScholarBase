@@ -1,3 +1,4 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES, LIST_PAGE_TEXT } from "@/constants/seo";
@@ -8,7 +9,6 @@ export const metadata: Metadata = buildMetadata({
   path: SEO_PAGES.admissions.path,
   section: SEO_PAGES.admissions.section,
 });
-import { createClient } from "@/utils/supabase/server";
 import ListPageShell from "@/components/layout/ListPageShell";
 import { AdmissionsList } from "@/components/admissions/AdmissionsList";
 import { getTrendingAdmissions } from "@/lib/trending";
@@ -42,7 +42,6 @@ export default async function AdmissionsPage({
   const appliedSort = initialSort === DEFAULT_SORT ? undefined : initialSort;
   // Auth is resolved lazily (no top-level await) so the ListPageShell
   // heading/tabs render instantly while the AsyncListRegion fetchers suspend.
-  const supabasePromise = createClient();
 
   return (
     <ListPageShell
@@ -57,10 +56,7 @@ export default async function AdmissionsPage({
       trending={
         <AsyncListRegion
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const items =
               (await getTrendingAdmissions()) as unknown as TrendingItem[];
             return { items, userId: user?.id };
@@ -75,10 +71,7 @@ export default async function AdmissionsPage({
         <AsyncListRegion
           key={`${q ?? ""}|${serializeFilterValues(initialFilters)}|${initialSort}`}
           fetcher={async () => {
-            const supabase = await supabasePromise;
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
+            const user = await getCurrentUser();
             const admissions = await getAdmissions(
               q ?? "",
               10,

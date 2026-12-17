@@ -67,6 +67,7 @@ function BoardCardView({
       <Link
         className="block text-sm font-semibold text-slate-900 underline-offset-2 hover:underline dark:text-slate-100"
         href={`/workspace/editorial/manuscripts/${card.id}`}
+        prefetch={false}
       >
         {card.title}
       </Link>
@@ -110,6 +111,7 @@ function BoardCardView({
                   ? "/workspace/editorial?tab=publish#publication"
                   : `/workspace/editorial/manuscripts/${card.id}`
               }
+              prefetch={false}
             >
               {canPublish ? "Publish →" : "Open →"}
             </Link>

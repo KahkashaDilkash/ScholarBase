@@ -1,5 +1,5 @@
+import { getCurrentUser } from "@/lib/auth";
 import Link from "next/link";
-import { createClient } from "@/utils/supabase/server";
 import {
   Newspaper,
   Star,
@@ -31,10 +31,7 @@ export const metadata: Metadata = buildMetadata({
 });
 
 export default async function HomePage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   const features = homeFeatures(isComingSoon);
 

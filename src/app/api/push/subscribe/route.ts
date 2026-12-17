@@ -1,14 +1,13 @@
+import { getCurrentUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/db";
-import { createClient } from "@/utils/supabase/server";
 
 /**
  * Registers / removes a browser's Web Push subscription.
  *
- * Uses `createClient()` + `getUser()` (the API-route convention in this repo)
- * instead of `requireCurrentUser` so an unauthenticated call returns 401 JSON
- * rather than a redirect.
+ * Uses `getCurrentUser()` so an unauthenticated call returns 401 JSON rather
+ * than a redirect.
  */
 
 const subscribeSchema = z.object({
@@ -28,10 +27,7 @@ const unsubscribeSchema = z.object({
 const requestSchema = z.union([subscribeSchema, unsubscribeSchema]);
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

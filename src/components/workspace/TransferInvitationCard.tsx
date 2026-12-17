@@ -86,6 +86,7 @@ export function TransferInvitationCard({
             <Link
               href={`/workspace/submissions/new?invitation=${invitation.eventId}`}
               className="sb-button-primary"
+              prefetch={false}
             >
               Accept and submit
             </Link>

@@ -1,6 +1,6 @@
+import { getCurrentUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 
-import { createClient } from "@/utils/supabase/server";
 import { getExportJob } from "@/lib/exports/job";
 import { createSignedExportUrl } from "@/lib/exports/storage";
 
@@ -12,8 +12,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const job = await getExportJob(id);

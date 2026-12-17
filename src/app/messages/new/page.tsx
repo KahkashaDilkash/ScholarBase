@@ -81,7 +81,7 @@ function NewConversationPageContent() {
       {/* No width wrapper: the form spans the shell's max-w-4xl, so the card
           aligns exactly with the title above it — same as every other add/edit
           page (events, grants, blog, ...). */}
-      {!isGroup && <div className="mb-4 flex justify-end"><Link href="/messages/new?group=1" className="sb-button-soft">Create a group</Link></div>}
+      {!isGroup && <div className="mb-4 flex justify-end"><Link href="/messages/new?group=1" className="sb-button-soft" prefetch={false}>Create a group</Link></div>}
       {isGroup ? <NewGroupForm contextType={contextType} contextId={contextId} initialTitle={groupTitle} /> : <NewMessageForm initialRecipient={recipient} />}
     </CreateOrEditPageShell>
   )

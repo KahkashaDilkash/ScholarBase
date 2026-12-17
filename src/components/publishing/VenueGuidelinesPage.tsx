@@ -391,6 +391,7 @@ export function VenueGuidelinesPage({ venue, preview }: { venue: PublicVenue; pr
             <Link
               className="mt-4 block border-t border-(--card-border) pt-4 text-sm font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
               href={base + "/" + venue.slug}
+              prefetch={false}
             >
               Back to {isJournal ? "the journal" : "the conference"}
             </Link>

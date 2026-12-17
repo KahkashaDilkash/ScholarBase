@@ -1,6 +1,6 @@
+import { getCurrentUser } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { CommentSection } from "@/components/interactions/CommentSection";
-import { createClient } from "@/utils/supabase/server";
 import { VoteButton } from "@/components/interactions/VoteButton";
 import { BookmarkButton } from "@/components/interactions/BookmarkButton";
 
@@ -63,10 +63,7 @@ const AcademicPositionDetailPage = async ({
   params: Promise<{ id: string }>;
 }) => {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   const academicPosition = await getAcademicPositionById(id, user?.id);
 

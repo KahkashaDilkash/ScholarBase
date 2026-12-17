@@ -1,5 +1,5 @@
+import { getCurrentUser } from "@/lib/auth";
 import type { Metadata } from "next";
-import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Lock } from "lucide-react";
@@ -46,10 +46,7 @@ export default async function ScholarSettingsPage({
   const verificationStatus = Array.isArray(institution)
     ? institution[0]
     : institution;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     redirect("/login");

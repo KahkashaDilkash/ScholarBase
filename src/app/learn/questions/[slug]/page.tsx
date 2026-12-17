@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
 import {
   deleteExamQuestion,
   getExamQuestionBySlugOrId,
@@ -20,7 +19,7 @@ import { BookmarkButton } from "@/components/interactions/BookmarkButton";
 import { CommentSection } from "@/components/interactions/CommentSection";
 import { RemovedContentNotice } from "@/components/moderation/RemovedContentNotice";
 import { getModeratorDeletedContent } from "@/lib/deleted-content";
-import { isUserAdmin } from "@/lib/auth";
+import { isUserAdmin, getCurrentUser } from "@/lib/auth";
 import { QuestionPracticeClient } from "@/components/exam-prep/QuestionPracticeClient";
 import RelatedContent from "@/components/content/RelatedContent";
 import { getRelatedExamQuestions } from "@/lib/exam-prep/related";
@@ -75,10 +74,7 @@ export default async function ExamQuestionDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   const question = await getExamQuestionBySlugOrId(slug, user?.id).catch(
     () => null,
@@ -257,6 +253,7 @@ export default async function ExamQuestionDetailPage({
         <Link
           href={`/learn/subjects/${question.subject.slug}`}
           className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          prefetch={false}
         >
           {question.subject.name}
         </Link>
@@ -264,6 +261,7 @@ export default async function ExamQuestionDetailPage({
           <Link
             href={`/learn?tab=questions&subject=${question.subject.slug}&unit=${question.unit.slug}`}
             className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+            prefetch={false}
           >
             Unit {question.unit.unitNumber}: {question.unit.title}
           </Link>
@@ -272,6 +270,7 @@ export default async function ExamQuestionDetailPage({
           <Link
             href={`/learn/papers/${question.paper.slug}`}
             className="rounded-full border border-slate-200 px-2.5 py-0.5 text-slate-600 hover:underline dark:border-slate-700 dark:text-slate-300"
+            prefetch={false}
           >
             {question.paper.title}
             {question.questionNumber ? ` · Q${question.questionNumber}` : ""}
