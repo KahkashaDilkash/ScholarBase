@@ -266,7 +266,7 @@ export function LeaderboardsView({
             </div>
           </div>
           <Link
-            href="/learn/questions/add"
+            href="/learn/add"
             className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:text-slate-200"
           >
             <Sparkles className="h-3.5 w-3.5" />

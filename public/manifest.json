@@ -1,7 +1,7 @@
 {
   "name": "ScholarBase",
   "short_name": "ScholarBase",
-  "description": "Academic community platform for researchers, PhD students, and scholars",
+  "description": "Free academic platform for research, Scholar Synth literature reviews, exam prep, and opportunities",
   "start_url": "/feed",
   "scope": "/",
   "display": "standalone",

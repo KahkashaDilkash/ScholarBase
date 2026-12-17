@@ -14,8 +14,8 @@ export default function NotFound() {
           Page Not Found
         </h1>
         <p className="mb-8 text-sm font-medium leading-relaxed text-slate-600 dark:text-slate-400">
-          We do not find the research or page you were looking for. It might
-          have been moved, deleted, or it never existed.
+          We couldn&apos;t find the page you were looking for. It may have been
+          moved, deleted, or never existed.
         </p>
 
         <div className="flex flex-wrap justify-center gap-3">

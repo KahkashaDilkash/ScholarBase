@@ -131,6 +131,13 @@ const nextConfig: NextConfig = {
         destination: "/exams/:path*",
         permanent: true,
       },
+      // Question creation follows the same /<module>/add pattern as every
+      // other content module; preserve bookmarks and old links.
+      {
+        source: "/learn/questions/add",
+        destination: "/learn/add",
+        permanent: true,
+      },
       // Journal pages are now grouped under Journal Finder; preserve old
       // bookmarks, search results, and API clients.
       {

@@ -15,7 +15,7 @@ export default function NewSurveyPage() {
       title={CREATE_PAGE_TEXT.surveys.title}
       description={CREATE_PAGE_TEXT.surveys.description}
       backHref="/surveys"
-      backLabel="Back to Surveys"
+      backLabel="Back to Research Survey"
     >
       <SurveyForm mode="create" />
     </CreateOrEditPageShell>

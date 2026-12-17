@@ -189,7 +189,7 @@ export function buildPrismaMethodsParagraph(params: {
       : "";
 
   return (
-    `This systematic literature review ("${projectTitle}") was conducted in accordance with the PRISMA 2020 guidelines using ScholarSynth (ScholarBase). ` +
+    `This systematic literature review ("${projectTitle}") was conducted in accordance with the PRISMA 2020 guidelines using Scholar Synth (ScholarBase). ` +
     `Records were retrieved from ${databases} up to ${latestDate}, identifying n = ${counts.recordsIdentified} total records. ` +
     `After removing n = ${counts.duplicatesRemoved} duplicate records, n = ${counts.recordsScreened} unique titles and abstracts were screened, ` +
     `resulting in n = ${counts.excludedTitleAbstract} exclusions. ` +

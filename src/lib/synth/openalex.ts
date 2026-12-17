@@ -67,7 +67,7 @@ function getRedis(): Redis | null {
 function openAlexHeaders(): Headers {
   const headers = new Headers({
     Accept: "application/json",
-    "User-Agent": "ScholarBase-ScholarSynth/1.0 (https://scholarbase.app)",
+    "User-Agent": "ScholarBase/1.0 (Scholar Synth; https://scholarbase.app)",
   });
   const apiKey = process.env.OPENALEX_API_KEY?.trim();
   if (apiKey) {

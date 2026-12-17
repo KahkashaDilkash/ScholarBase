@@ -86,7 +86,7 @@ export default async function LearningZonePage({
     <ListPageShell
       title="Learning Zone"
       description="Free UGC-NET, SET & BET preparation hub — attempt timed CBT mocks and practice unit-wise PYQs with peer explanations."
-      addHref="/learn/questions/add"
+      addHref="/learn/add"
       addLabel="+ Post Question"
       tab={activeTab === "trending" ? "trending" : "all"}
       enableTrending={true}

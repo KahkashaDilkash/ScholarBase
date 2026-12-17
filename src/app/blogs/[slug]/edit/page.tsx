@@ -47,7 +47,7 @@ export default async function EditArticlePage({
     <CreateOrEditPageShell
       title={EDIT_PAGE_TEXT.blog.title}
       backHref={`/blogs/${article.slug}`}
-      backLabel="Cancel and Back to Blogs"
+      backLabel="Cancel and Back to Research Blogs"
       maxWidth="lg"
     >
       {/* Reusing the same composer with mode="edit" */}

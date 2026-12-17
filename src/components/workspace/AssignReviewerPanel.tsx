@@ -2,6 +2,8 @@
 
 import { useActionState, useEffect, useState } from "react";
 
+import { useDebouncedTerm } from "@/hooks/useDebouncedTerm";
+
 import {
   assignReviewerAction,
   searchReviewerCandidatesAction,
@@ -49,6 +51,11 @@ export function AssignReviewerPanel({
   const [email, setEmail] = useState("");
   const [matches, setMatches] = useState<ReviewerLookupCandidate[]>([]);
   const [searching, setSearching] = useState(false);
+  const { appliedQuery } = useDebouncedTerm(email, {
+    minLength: MIN_PICKER_QUERY,
+  });
+  // A term containing a space is an email, not a scholar-name query.
+  const searchTerm = email.trim().includes(" ") ? "" : appliedQuery;
 
   useEffect(() => {
     if (state.success) {
@@ -58,37 +65,39 @@ export function AssignReviewerPanel({
   }, [state]);
 
   useEffect(() => {
-    const query = email.trim();
-    if (query.length < MIN_PICKER_QUERY || query.includes(" ")) {
+    if (!searchTerm) {
       setMatches([]);
       setSearching(false);
       return;
     }
     // Don't keep querying once the exact email matches a currently shown item.
-    if (matches.some((candidate) => candidate.email.toLowerCase() === query.toLowerCase())) {
+    if (
+      matches.some(
+        (candidate) => candidate.email.toLowerCase() === searchTerm.toLowerCase(),
+      )
+    ) {
       return;
     }
 
     let cancelled = false;
-    const timer = setTimeout(async () => {
-      setSearching(true);
-      try {
-        const results = await searchReviewerCandidatesAction(query, manuscriptId);
+    setSearching(true);
+    searchReviewerCandidatesAction(searchTerm, manuscriptId)
+      .then((results) => {
         if (!cancelled) setMatches(results);
-      } catch {
+      })
+      .catch(() => {
         if (!cancelled) setMatches([]);
-      } finally {
+      })
+      .finally(() => {
         if (!cancelled) setSearching(false);
-      }
-    }, 250);
+      });
 
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
     // Intentionally omits `matches` so selecting or receiving results does not re-trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [email, manuscriptId]);
+  }, [searchTerm, manuscriptId]);
 
   if (disabledReason) {
     return (

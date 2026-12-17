@@ -306,7 +306,7 @@ model User {
   pushSubscriptions        PushSubscription[]
   shieldUsage              ShieldUsage[]
 
-  // ScholarSynth workspace relations
+  // Scholar Synth workspace relations
   reviewProjects       ReviewProject[]       @relation("ReviewProjectOwner")
   reviewCollaborations ReviewCollaborator[]  @relation("ReviewCollaboratorUser")
   reviewSearchLogs     ReviewSearchLog[]

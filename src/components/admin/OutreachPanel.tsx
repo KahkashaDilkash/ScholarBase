@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   listOutreachContacts,
   sendOutreachBatch,
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
 import { ConfirmationModal } from "@/components/ui/ConfirmationModal";
 import { useToast } from "@/components/ui/Toast";
+import { useDebouncedTerm } from "@/hooks/useDebouncedTerm";
 import { OutreachForm } from "@/components/admin/OutreachForm";
 import { OutreachImport } from "@/components/admin/OutreachImport";
 import { OutreachActionsDropdown } from "@/components/admin/OutreachActionsDropdown";
@@ -126,14 +127,14 @@ export function OutreachPanel() {
   const [sendMode, setSendMode] = useState<OutreachSendMode>("send");
   const [statusFilter, setStatusFilter] = useState<OutreachStatusFilter>("all");
   const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [confirmSendOpen, setConfirmSendOpen] = useState(false);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 250);
-    return () => window.clearTimeout(timer);
-  }, [searchInput]);
+  // Admin outreach can search any non-empty fragment (names, emails, domains),
+  // but still shares the platform's one debounce.
+  const { appliedQuery: search } = useDebouncedTerm(searchInput, {
+    minLength: 1,
+  });
 
   const listFilters: OutreachListFilters = {
     status: statusFilter,

@@ -38,7 +38,7 @@ export default async function EditSupervisorPage({
       title={EDIT_PAGE_TEXT.supervisor.title}
       description={`Update the profile details for ${supervisor.name}.`}
       backHref={`/supervisor/${supervisor.id}`}
-      backLabel="Cancel and Back to Supervisor"
+      backLabel="Cancel and Back to Supervisor Suggest"
     >
       <SupervisorForm
         mode="edit"

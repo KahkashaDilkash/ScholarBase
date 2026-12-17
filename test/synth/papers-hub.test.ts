@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_URL } from "@/constants/seo";
-import { PAPER_SITEMAP_SHARDS, paperSitemapUrls, SITEMAP_MAX_URLS } from "@/lib/sitemap";
+import {
+  PAPER_SITEMAP_SHARDS,
+  paperSitemapUrls,
+  SITEMAP_CACHE_SHARD_SIZE,
+} from "@/lib/sitemap";
 import {
   formatApaCitation,
   formatSummaryFieldLabel,
@@ -252,8 +256,8 @@ describe("Analyzed Papers Query Builder & Sitemap Shards", () => {
     ]);
     expect(mocks.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        skip: SITEMAP_MAX_URLS,
-        take: SITEMAP_MAX_URLS,
+        skip: SITEMAP_CACHE_SHARD_SIZE,
+        take: SITEMAP_CACHE_SHARD_SIZE,
       }),
     );
   });

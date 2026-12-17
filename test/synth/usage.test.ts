@@ -26,7 +26,7 @@ import {
   reserveSharedExtraction,
 } from "@/lib/synth/usage";
 
-describe("ScholarSynth shared extraction usage", () => {
+describe("Scholar Synth shared extraction usage", () => {
   it("reserves one slot atomically below the daily limit", async () => {
     updateManyMock.mockResolvedValue({ count: 1 });
 

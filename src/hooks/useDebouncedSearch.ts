@@ -1,17 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { LIST_REVALIDATE_MS } from "@/components/layout/listPage";
-import { MIN_SEARCH_LENGTH } from "@/lib/search-guard";
-
-/**
- * Coalesce typing into one request per term. The server allows 30 searches a
- * minute per account, so firing per keystroke would burn the budget on partial
- * terms. Same 300 ms as `useListSearch` / `useInboxSearch`.
- */
-const SEARCH_DEBOUNCE_MS = 300;
+import { useDebouncedTerm } from "@/hooks/useDebouncedTerm";
 
 /**
  * Debounced, race-safe typeahead backed by the React Query cache — the one
@@ -40,23 +32,7 @@ export function useDebouncedSearch<T>({
   queryKey: string;
   fetcher: (term: string, limit: number) => Promise<T[]>;
 }) {
-  const q = term.trim();
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const isActive = q.length >= MIN_SEARCH_LENGTH;
-  // The term the search below should fetch; `""` means no search applied.
-  const appliedQuery = isActive ? debouncedQuery : "";
-  const isDebouncing = isActive && q !== debouncedQuery;
-
-  useEffect(() => {
-    if (!isActive) {
-      setDebouncedQuery("");
-      return;
-    }
-    if (q === debouncedQuery) return;
-
-    const timer = setTimeout(() => setDebouncedQuery(q), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [q, isActive, debouncedQuery]);
+  const { appliedQuery, isDebouncing, isActive } = useDebouncedTerm(term);
 
   const { data, isFetching, isError } = useQuery<T[]>({
     queryKey: [queryKey, appliedQuery, limit],

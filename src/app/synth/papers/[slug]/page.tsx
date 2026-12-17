@@ -63,7 +63,7 @@ export async function generateMetadata({
   }
 
   if (!work.isIndexable) {
-    return buildNoindexMetadata(`${work.title} | ScholarSynth`);
+    return buildNoindexMetadata(`${work.title} | Scholar Synth`);
   }
 
   const summary = parseStructuredSummary(work.structuredSummary);
@@ -114,7 +114,7 @@ export async function generateMetadata({
     description: desc,
     path: `/synth/papers/${slug}`,
     type: "article",
-    section: "ScholarSynth Literature",
+    section: "Scholar Synth Literature",
     keywords,
   });
 }
@@ -220,7 +220,7 @@ export default async function SynthPaperDetailPage({
 
   const breadcrumbJsonLd = buildBreadcrumbList([
     { name: "Home", path: "/" },
-    { name: "ScholarSynth", path: "/synth" },
+    { name: "Scholar Synth", path: "/synth" },
     { name: "Analyzed Papers", path: "/synth/papers" },
     { name: work.title, path: `/synth/papers/${slug}` },
   ]);
@@ -248,7 +248,7 @@ export default async function SynthPaperDetailPage({
           className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 sm:text-sm"
         >
           <Link href="/synth" className="font-medium hover:text-sky-700 dark:hover:text-sky-400">
-            ScholarSynth
+            Scholar Synth
           </Link>
           <span>/</span>
           <Link
@@ -328,7 +328,7 @@ export default async function SynthPaperDetailPage({
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500"
           >
             <Sparkles className="h-4 w-4" />
-            Extract &amp; Add to ScholarSynth Matrix
+            Extract &amp; Add to Scholar Synth Matrix
             <ArrowRight className="h-4 w-4" />
           </Link>
           {work.oaPdfUrl && (

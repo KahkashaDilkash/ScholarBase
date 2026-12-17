@@ -30,7 +30,7 @@ export const metadata: Metadata = buildMetadata({
     "Scopus Q1 literature matrix",
     "RIS BibTeX journal ranking tagger",
     "systematic literature review software free",
-    "ScholarSynth",
+    "Scholar Synth",
   ],
 });
 
@@ -169,7 +169,7 @@ export default async function SynthPage({
 
       <section className="space-y-4">
         <h2 className="text-xl font-bold text-slate-950 sm:text-2xl dark:text-white">
-          Why Scholars Switch to ScholarSynth
+          Why Scholars Switch to Scholar Synth
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {PILLARS.map((item) => (

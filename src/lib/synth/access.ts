@@ -70,7 +70,7 @@ export async function assertProjectRole(
 ): Promise<ReviewRole> {
   const role = await getProjectRole(projectId, userId);
   if (!role || ROLE_WEIGHT[role] < ROLE_WEIGHT[minimumRole]) {
-    throw new Error("You do not have permission for this ScholarSynth project.");
+    throw new Error("You do not have permission for this Scholar Synth project.");
   }
   return role;
 }

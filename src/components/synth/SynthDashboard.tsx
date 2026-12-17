@@ -206,7 +206,7 @@ export function SynthDashboard({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-700 dark:text-sky-300 sm:text-sm">
                 <Sparkles className="h-3.5 w-3.5" />
-                ScholarSynth Workspace
+                Scholar Synth Workspace
               </span>
               <button
                 type="button"

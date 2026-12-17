@@ -2,14 +2,8 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 
+import { useDebouncedTerm } from "@/hooks/useDebouncedTerm";
 import { buildSearchHref } from "@/lib/list-search";
-import { MIN_SEARCH_LENGTH } from "@/lib/search-guard";
-
-/**
- * Coalesce typing into one request. The server allows 30 searches a minute per
- * account, so firing per keystroke would burn the budget on partial terms.
- */
-const SEARCH_DEBOUNCE_MS = 300;
 
 /**
  * Search state shared by every list page.
@@ -26,27 +20,9 @@ const SEARCH_DEBOUNCE_MS = 300;
  */
 export function useListSearch(pathname: string, initialQuery?: string) {
   const [query, setQuery] = useState(initialQuery ?? "");
-  const [debouncedQuery, setDebouncedQuery] = useState(
-    initialQuery?.trim() ?? "",
-  );
-
-  const trimmed = query.trim();
-  const searchable = trimmed.length >= MIN_SEARCH_LENGTH;
-  // No search while the term is below the floor: show the plain list instead of
-  // a term the server would ignore.
-  const appliedQuery = searchable ? debouncedQuery : "";
-  const isDebouncing = searchable && trimmed !== debouncedQuery;
-
-  useEffect(() => {
-    if (!searchable) {
-      setDebouncedQuery("");
-      return;
-    }
-    if (trimmed === debouncedQuery) return;
-
-    const timer = setTimeout(() => setDebouncedQuery(trimmed), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [trimmed, searchable, debouncedQuery]);
+  const { appliedQuery, isDebouncing, flush, clear } = useDebouncedTerm(query, {
+    initial: initialQuery?.trim() ?? "",
+  });
 
   // Shallow URL sync: no RSC fetch, no skeleton, but a reload or a shared link
   // still lands on the same search. Other params (`tab`, `sort`) are preserved.
@@ -61,12 +37,12 @@ export function useListSearch(pathname: string, initialQuery?: string) {
     event.preventDefault();
     // Explicit submit skips the debounce. `SearchInput` has already blocked a
     // below-floor term, so there is nothing to do for one here.
-    if (searchable) setDebouncedQuery(trimmed);
+    flush();
   };
 
   const handleClear = () => {
     setQuery("");
-    setDebouncedQuery("");
+    clear();
   };
 
   return {

@@ -22,7 +22,7 @@ vi.mock("@upstash/redis", () => ({
 
 import { rerankProjectQueue } from "@/lib/synth/rerank";
 
-describe("ScholarSynth semantic reranking", () => {
+describe("Scholar Synth semantic reranking", () => {
   it("does not treat unresolved full-text papers as positive seeds", async () => {
     assertProjectRoleMock.mockResolvedValue("REVIEWER");
     findUniqueMock.mockResolvedValue({

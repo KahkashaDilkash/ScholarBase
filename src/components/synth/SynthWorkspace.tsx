@@ -189,7 +189,7 @@ export function SynthWorkspace({
               className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline dark:text-sky-400 sm:text-sm"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              All ScholarSynth Reviews
+              All Scholar Synth Reviews
             </Link>
             <h1 className="mt-1 truncate text-lg font-bold text-slate-950 sm:text-2xl dark:text-white">
               {project.title}
@@ -234,7 +234,7 @@ export function SynthWorkspace({
         {/* Scrollable Mobile-Friendly Tab Strip + Included Summary */}
         <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <nav
-            aria-label="ScholarSynth Workspace Sections"
+            aria-label="Scholar Synth Workspace Sections"
             className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1 sm:pb-0"
           >
             {tabs.map((t) => (

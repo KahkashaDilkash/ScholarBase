@@ -55,7 +55,7 @@ export async function generateMetadata({
     type: "article",
     publishedTime: survey.createdAt,
     modifiedTime: survey.editedAt,
-    section: "Research Surveys",
+    section: "Research Survey",
   });
 }
 
@@ -78,7 +78,7 @@ const SurveyDetailPage = async ({
     return (
       <RemovedContentNotice
         backHref="/surveys"
-        backLabel="Back to Surveys"
+        backLabel="Back to Research Survey"
         entityId={removed.id}
         module="RESEARCH_SURVEY"
         ownerId={removed.authorId}
@@ -127,7 +127,7 @@ const SurveyDetailPage = async ({
               extra: { genre: "Research survey" },
             }),
             buildBreadcrumbList([
-              { name: "Surveys", path: "/surveys" },
+              { name: "Research Survey", path: "/surveys" },
               { name: survey.title, path: `/surveys/${survey.id}` },
             ]),
           ]}
@@ -143,7 +143,7 @@ const SurveyDetailPage = async ({
       frozenOwnerId={survey.author?.id ?? null}
       frozenHasActiveAppeal={survey.hasActiveAppeal ?? false}
       backHref="/surveys"
-      backLabel="Back to Surveys"
+      backLabel="Back to Research Survey"
       bodyClassName="sb-card min-w-0 w-full overflow-x-clip p-3 sm:p-6 md:p-8"
       authorHref={`/scholars/${survey.author?.id}`}
       authorName={survey.author?.name || "Scholar"}

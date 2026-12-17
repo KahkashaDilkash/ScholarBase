@@ -17,6 +17,14 @@ import {
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { InlineMarkdown } from "@/components/content/InlineMarkdown";
 
+/**
+ * User-authored LaTeX must not spam server logs with KaTeX's strict-mode
+ * warnings (`commentAtEnd`, unicode warnings, …). A trailing `%` in imported
+ * exam content is common and harmless to render; KaTeX escapes its input and
+ * runs with `trust: false` regardless.
+ */
+const KATEX_OPTIONS = { strict: false } as const;
+
 type RichContentProps = {
   content?: string | null;
   className?: string;
@@ -260,7 +268,7 @@ export function RichContent({
               remarkMath,
               ...(preserveLineBreaks ? [remarkBreaks] : []),
             ]}
-            rehypePlugins={[rehypeKatex]}
+            rehypePlugins={[[rehypeKatex, KATEX_OPTIONS]]}
           >
             {seg.content}
           </ReactMarkdown>

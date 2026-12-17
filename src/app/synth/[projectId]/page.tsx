@@ -8,7 +8,7 @@ import { createClient } from "@/utils/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = buildNoindexMetadata("ScholarSynth Project | ScholarBase");
+export const metadata: Metadata = buildNoindexMetadata("Scholar Synth Project | ScholarBase");
 
 export default async function SynthProjectPage({
   params,

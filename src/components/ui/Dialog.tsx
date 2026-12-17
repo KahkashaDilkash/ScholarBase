@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 /**
- * The one overlay primitive for ScholarSynth surfaces.
+ * The one overlay primitive for Scholar Synth surfaces.
  *
  * Backed by a native `<dialog>` + `showModal()`: the platform supplies the
  * top-layer stacking (above the sticky navbar), the focus trap, Escape

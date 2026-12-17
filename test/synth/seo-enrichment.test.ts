@@ -125,7 +125,7 @@ function makeVerifiedCells(verifiedCount = 4): ExtractedCellPayload[] {
   );
 }
 
-describe("ScholarSynth SEO enrichment pipeline (Gemini + Groq parallel + fallback)", () => {
+describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallback)", () => {
   // The cron may only use the numbered pool; the primary key is reserved for
   // user-facing requests, so the fixtures configure `_1` and leave the base
   // key unset.

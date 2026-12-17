@@ -68,6 +68,33 @@ const getPool = () => {
       }
     }
 
+    // Cap every statement on this pool. Without it, one bad plan or a lock wait
+    // keeps a page request open until Cloudflare kills it at 100 s with error
+    // 524, and the connection is unavailable to everyone else for that whole
+    // time. Failing at 30 s turns a hang into a normal error response.
+    // Set DB_STATEMENT_TIMEOUT_MS=0 to opt out (e.g. a deliberately huge
+    // maintenance backfill).
+    //
+    // Passed as a startup-packet parameter, NOT a `SET` issued from a
+    // `connect` listener: pg emits `connect` synchronously and immediately
+    // hands the same client to the waiting query, so the listener's query ran
+    // concurrently with the first real one — triggering pg's
+    // "Calling client.query() when the client is already executing a query"
+    // deprecation (removed in pg@9). The startup parameter applies before any
+    // query and never shares the wire with one.
+    //
+    // Note: under Supavisor/transaction pooling the parameter applies to the
+    // backend the connection maps to; the durable equivalent is
+    // `ALTER ROLE <app_role> SET statement_timeout = '30s';` — see
+    // docs/launch-ops-runbook.md.
+    const statementTimeoutMs = Math.trunc(
+      Number(process.env.DB_STATEMENT_TIMEOUT_MS ?? 30_000),
+    );
+    const statementTimeout =
+      Number.isFinite(statementTimeoutMs) && statementTimeoutMs > 0
+        ? statementTimeoutMs
+        : undefined;
+
     globalForPrisma.pgPool = new Pool({
       connectionString: process.env.DATABASE_URL,
       // Uses application pool limit or defaults to 10
@@ -76,38 +103,14 @@ const getPool = () => {
       connectionTimeoutMillis: 10000,
       allowExitOnIdle: true,
       ssl: sslConfig, // Stays undefined for internal Docker traffic
+      ...(statementTimeout !== undefined
+        ? { statement_timeout: statementTimeout }
+        : {}),
     });
 
     globalForPrisma.pgPool.on("error", (err) => {
       console.error("[pgPool] Unexpected idle client error:", err);
     });
-
-    // Cap every statement on this pool. Without it, one bad plan or a lock wait
-    // keeps a page request open until Cloudflare kills it at 100 s with error
-    // 524, and the connection is unavailable to everyone else for that whole
-    // time. Failing at 30 s turns a hang into a normal error response.
-    // Set DB_STATEMENT_TIMEOUT_MS=0 to opt out (e.g. a deliberately huge
-    // maintenance backfill).
-    //
-    // Note: under Supavisor/transaction pooling the SET can be applied to a
-    // backend that a later statement does not reuse. The durable equivalent is
-    // `ALTER ROLE <app_role> SET statement_timeout = '30s';` — see
-    // docs/launch-ops-runbook.md.
-    const statementTimeoutMs = Math.trunc(
-      Number(process.env.DB_STATEMENT_TIMEOUT_MS ?? 30_000),
-    );
-    if (Number.isFinite(statementTimeoutMs) && statementTimeoutMs > 0) {
-      globalForPrisma.pgPool.on("connect", (client) => {
-        client
-          .query(`SET statement_timeout = ${statementTimeoutMs}`)
-          .catch((err) => {
-            console.error(
-              "[pgPool] Could not apply statement_timeout:",
-              err instanceof Error ? err.message : err,
-            );
-          });
-      });
-    }
   }
 
   return globalForPrisma.pgPool;

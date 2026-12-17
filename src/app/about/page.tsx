@@ -2,10 +2,12 @@ import Link from "next/link";
 import { buildMetadata } from "@/lib/seo";
 import {
   ArrowRight,
+  BookMarked,
   BookOpen,
+  BookOpenCheck,
   Code2,
   Globe2,
-  HeartHandshake,
+  Search,
   Shield,
   Sparkles,
   Users,
@@ -27,22 +29,34 @@ const features = [
       "Publish articles, admission updates, journal calls, academic positions, events, and results — all in one place, visible to scholars everywhere.",
   },
   {
+    icon: BookOpenCheck,
+    title: "Systematic Reviews in Scholar Synth",
+    description:
+      "Run PRISMA 2020 literature reviews with journal-tier filters (ABDC, Scopus, WoS), blind dual-screening, local PDF parsing, and grounded extraction to Excel, BibTeX, or RIS.",
+  },
+  {
+    icon: BookMarked,
+    title: "Exam Prep in the Learning Zone",
+    description:
+      "Practice UGC-NET, SET, and BET previous-year questions with peer-reviewed explanations, timed CBT mocks, and leaderboards — free.",
+  },
+  {
     icon: Users,
     title: "A Community That Votes",
     description:
       "Community-driven voting surfaces the most useful contributions, so good academic work gets the visibility it deserves.",
   },
   {
+    icon: Search,
+    title: "Journal Finder, Supervisor Suggest & Tools",
+    description:
+      "Match your abstract to journals in Journal Finder, read honest supervisor experiences, and discover research tools, grants, surveys, and courses.",
+  },
+  {
     icon: Globe2,
     title: "Borderless Access",
     description:
       "No paywalls, no subscriptions, no gatekeeping. Every scholar — from Mumbai to Nairobi to São Paulo — gets the same free access.",
-  },
-  {
-    icon: HeartHandshake,
-    title: "Built With the Community",
-    description:
-      "ScholarBase improves because its users speak up. Feature requests, feedback, and contributions directly shape the roadmap.",
   },
   {
     icon: Shield,
@@ -102,6 +116,15 @@ export default function AboutPage() {
                 came out of that gap — an AI writing-risk checker that runs
                 entirely in your browser, so you can audit your own drafts
                 without handing your unpublished research to anyone else.
+              </p>
+              <p>
+                The same belief shaped our newer tools. Scholar Synth turns a
+                chaotic pile of papers into a reproducible PRISMA 2020
+                systematic review — journal-tier filtering, blind screening,
+                and grounded extraction, with PDFs parsed locally in your
+                browser. The Learning Zone opens UGC-NET, SET, and BET exam prep
+                to anyone with a browser: previous-year questions, timed CBT
+                mocks, and peer-reviewed explanations, free of charge.
               </p>
               <p>
                 And we are{" "}

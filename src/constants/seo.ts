@@ -49,27 +49,35 @@ export const SEO_SITE = {
     imageAlt: `${SITE_NAME} - Academic community for scholars and researchers`,
     category: "Education",
     description:
-        "Discover research communities, PhD supervisors, admissions, academic positions, events, and opportunities on ScholarBase.",
+        "Share research, run PRISMA 2020 systematic literature reviews in Scholar Synth, prepare for UGC-NET, SET & BET in the Learning Zone, and discover journals, PhD supervisors, admissions, grants, and academic opportunities.",
     keywords: [
         "academic community",
         "research platform",
         "scholar network",
+        "systematic literature review",
+        "PRISMA 2020",
+        "Scholar Synth",
+        "UGC NET preparation",
+        "CBT mock test",
+        "journal finder",
+        "AI writing detector",
         "phd supervisors",
         "phd admissions",
         "research degree admissions",
-        "ms by research admissions",
         "academic positions",
         "postdoctoral positions",
         "call for papers",
         "academic jobs",
         "research publications",
+        "research grants",
+        "research surveys",
         "scholars",
         "university",
     ],
     openGraphDescription:
-        "Connect with scholars, share research, find supervisors, and discover new academic opportunities.",
+        "Connect with scholars, run systematic literature reviews in Scholar Synth, prep for exams in the Learning Zone, and discover journals, supervisors, and academic opportunities.",
     twitterDescription:
-        "A research and academic community for scholars, supervisors, and institutions.",
+        "A free academic platform with Scholar Synth literature reviews, Learning Zone exam prep, Scholar Shield AI detection, journals, supervisors, and research opportunities.",
     title: {
         default: "Research Community Platform | ScholarBase",
         template: "%s | ScholarBase",
@@ -82,7 +90,7 @@ export const SEO_PAGES = {
     home: {
         title: "Research Community Platform | ScholarBase",
         description:
-            "Join ScholarBase to share research, find PhD supervisors, and discover admissions, academic positions, events, and opportunities — including on-device AI detection with Scholar Shield.",
+            "Join ScholarBase to run PRISMA 2020 systematic reviews in Scholar Synth, prepare for UGC-NET, SET & BET in the Learning Zone, and discover journals, supervisors, admissions, and opportunities — plus on-device AI detection with Scholar Shield.",
         path: "/",
     },
     login: {
@@ -103,7 +111,7 @@ export const SEO_PAGES = {
     about: {
         title: "About | ScholarBase",
         description:
-            "Learn about ScholarBase, a community platform for researchers, scholars, faculty, and academic teams — with on-device AI detection via Scholar Shield.",
+            "Learn about ScholarBase, a free community platform for researchers — with Scholar Synth literature reviews, Learning Zone exam prep, Scholar Shield AI detection, and academic discovery.",
         path: "/about",
         keywords: [
             "about ScholarBase",
@@ -118,7 +126,7 @@ export const SEO_PAGES = {
         description:
             "Read essays, research reflections, and academic insights from the ScholarBase community.",
         path: "/blogs",
-        section: "Blogs",
+        section: "Research Blogs",
     },
     careers: {
         title: "Careers | ScholarBase",
@@ -140,21 +148,21 @@ export const SEO_PAGES = {
         description:
             "Share research updates, find co-authors, and join academic discussions with scholars on ScholarBase.",
         path: "/feed",
-        section: "Community",
+        section: "Research Feed",
     },
     surveys: {
-        title: "Research Surveys | ScholarBase",
+        title: "Research Survey | ScholarBase",
         description:
             "Create or participate in academic surveys designed for scholars, students, and research communities.",
         path: "/surveys",
-        section: "Surveys",
+        section: "Research Survey",
     },
     exams: {
-        title: "Exams | ScholarBase",
+        title: "Exam Updates | ScholarBase",
         description:
             "Track exam notifications, admit cards, city intimations, answer keys, cut-offs, counselling, and results shared by the ScholarBase community.",
         path: "/exams",
-        section: "Exams",
+        section: "Exam Updates",
     },
     researchTools: {
         title: "Research Tools | ScholarBase",
@@ -178,11 +186,11 @@ export const SEO_PAGES = {
         section: "Scholar Shield",
     },
     synth: {
-        title: "ScholarSynth — PRISMA 2020 Literature Review & Journal Tagger | ScholarBase",
+        title: "Scholar Synth — PRISMA 2020 Literature Review & Journal Tagger | ScholarBase",
         description:
             "Free PRISMA 2020 systematic literature review workspace with ABDC, Scopus Q1, and WoS filtering, RIS/BibTeX tier tagging, blind screening, and grounded extraction.",
         path: "/synth",
-        section: "ScholarSynth",
+        section: "Scholar Synth",
     },
     scholars: {
         title: "Scholars | ScholarBase",
@@ -234,11 +242,11 @@ export const SEO_PAGES = {
         section: "Journal Finder",
     },
     courses: {
-        title: "Courses | ScholarBase",
+        title: "Research Courses | ScholarBase",
         description:
             "Explore courses, learning resources, and research study material for scholars and academics.",
         path: "/courses",
-        section: "Courses",
+        section: "Research Courses",
     },
     learn: {
         title: "Learning Zone — UGC-NET / SET / BET Question Bank & CBT Mocks | ScholarBase",
@@ -259,7 +267,7 @@ export const SEO_PAGES = {
         description:
             "Find supervisors, add profiles anonymously, and share mentorship experiences.",
         path: "/supervisor",
-        section: "Supervisors",
+        section: "Supervisor Suggest",
     },
     privacy: {
         title: "Privacy Policy | ScholarBase",
@@ -512,7 +520,7 @@ export const LIST_PAGE_TEXT = {
             "Discover and share tools that can help with your research.",
     },
     exams: {
-        title: "Exams",
+        title: "Exam Updates",
         description:
             "Exam notifications, correction windows, city intimations, admit cards, answer keys, results, cut-offs, and counselling notices.",
     },
@@ -524,7 +532,7 @@ export const LIST_PAGE_TEXT = {
     surveys: {
         title: "Research Survey",
         description:
-            "Create and participate in research surveys. Better than Google Forms — built for the academic community.",
+            "Create and participate in research surveys built for the academic community.",
     },
     academicPositions: {
         title: "Academic Positions",
@@ -567,7 +575,7 @@ export const LIST_PAGE_TEXT = {
             "Support ScholarBase and see who's contributing to the community.",
     },
     courses: {
-        title: "Courses",
+        title: "Research Courses",
         description:
             "Discover practical courses for research methods, writing, analysis, publishing, and scholarly skills.",
     },
@@ -602,7 +610,7 @@ export const SEO_NOINDEX = {
 export const SHARE_INVITE = {
     home: {
         title: "ScholarBase | Academic community",
-        text: "Join me on ScholarBase — connect with scholars, share research, and discover academic opportunities.",
+        text: "Join me on ScholarBase — share research, run Scholar Synth literature reviews, prep for exams, and discover academic opportunities.",
     },
 } as const;
 

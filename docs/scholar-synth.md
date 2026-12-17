@@ -1,4 +1,4 @@
-# ScholarSynth — Architecture, Inventory & Order-A Implementation Plan
+# Scholar Synth — Architecture, Inventory & Order-A Implementation Plan
 
 > **Status:** Planning / Pre-Phase 1
 > **Target Routes:** `/literature-review` (public SEO landing + free tools), `/synth` (authenticated workspace), `/literature/[slug]` (selective indexable paper methodology pages — *kept separate from `/api/papers/[id]` which serves `Manuscript` PDFs for `/publications`*)
@@ -6,9 +6,9 @@
 
 ---
 
-## 1. Strategic Positioning: Why ScholarSynth Can Win Without Marketing
+## 1. Strategic Positioning: Why Scholar Synth Can Win Without Marketing
 
-Competing as "another AI paper summarizer" against funded incumbents (Elicit, SciSpace, Consensus, ResearchRabbit, NotebookLM) is a losing battle. ScholarSynth wins by owning the **rigor, reproducibility, and journal-quality** gap that PhD scholars and systematic reviewers actually struggle with:
+Competing as "another AI paper summarizer" against funded incumbents (Elicit, SciSpace, Consensus, ResearchRabbit, NotebookLM) is a losing battle. Scholar Synth wins by owning the **rigor, reproducibility, and journal-quality** gap that PhD scholars and systematic reviewers actually struggle with:
 
 1. **Journal-Tier Native Filtering (ScholarBase's Moat):** Google Scholar, OpenAlex, and Elicit do not natively filter or badge results by **ABDC (A\*/A/B/C)**, **Scopus (Q1–Q4)**, **Web of Science (SCIE/SSCI/ESCI)**, or **JCR Impact Factor**. ScholarBase already maintains this catalog in the `Journal` table (`prisma/schema.prisma`).
 2. **Publishable PRISMA 2020 Compliance:** Peer reviewers reject AI literature reviews unless the Methods section documents exact search strings, database retrieval dates, deduplication counts, two-stage screening (`Title/Abstract` → `Full-Text`), structured exclusion reasons, and inter-rater agreement (Cohen's $\kappa$).
@@ -19,7 +19,7 @@ Competing as "another AI paper summarizer" against funded incumbents (Elicit, Sc
 
 ## 2. Organic Growth Engine (₹0 Marketing Policy)
 
-Relying solely on programmatic `/papers/[slug]` pages on a newer domain risks Google Scaled Content / Helpful Content throttling. Instead, ScholarSynth drives organic traffic through **three compounding flywheels**:
+Relying solely on programmatic `/papers/[slug]` pages on a newer domain risks Google Scaled Content / Helpful Content throttling. Instead, Scholar Synth drives organic traffic through **three compounding flywheels**:
 
 ### Flywheel A — Free, Zero-AI-Cost "Painkiller" Micro-Tools (Order A Priority)
 Publicly usable inside `/literature-review` / `/synth` with zero server LLM tokens:
@@ -29,7 +29,7 @@ Publicly usable inside `/literature-review` / `/synth` with zero server LLM toke
 
 ### Flywheel B — Co-Author Virality & Academic Citation Loop
 - **Blind Dual-Screening + Cohen's Kappa ($\kappa$):** Scholars invite supervisors or co-authors to screen blindly and resolve conflicts, naturally onboarding 1–3 new researchers per review.
-- **Methods Citation Block:** Every exported PRISMA diagram, `.xlsx` matrix, and protocol includes an optional ready-to-cite Methods attribution (*"Screened and extracted using ScholarSynth on ScholarBase"*), mirroring how Rayyan and VOSviewer spread through published theses and journal articles.
+- **Methods Citation Block:** Every exported PRISMA diagram, `.xlsx` matrix, and protocol includes an optional ready-to-cite Methods attribution (*"Screened and extracted using Scholar Synth on ScholarBase"*), mirroring how Rayyan and VOSviewer spread through published theses and journal articles.
 
 ### Flywheel C — Selective Indexable SEO & Ecosystem Interlinking
 - **Strict Indexing Guardrail:** Raw OpenAlex metadata and user-saved stubs stay `noindex, follow`. Only set `isIndexable = true` when a paper has **full-text verified extraction** + **verified ABDC/Scopus/WoS badges** + **legal OA link**, ramped gradually and served via `/sitemap-index.xml`.
@@ -43,7 +43,7 @@ Verified directly against the current repository state:
 
 ### A. What Already Exists in ScholarBase
 
-| Capability | Existing Implementation in Repo | How ScholarSynth Reuses It |
+| Capability | Existing Implementation in Repo | How Scholar Synth Reuses It |
 | --- | --- | --- |
 | **Journal Quality Catalog** | `Journal` model in `prisma/schema.prisma` (`openAlexId`, `issn`, `printIssn`, `electronicIssn`, `abdcRanking`, `scopusQuartile`, `wosIndex`, `wosQuartile`, `jcrImpactFactor`, `jcrQuartile`, `sjrQuartile`, `citeScore`) + `src/app/journal-finder/` + `src/lib/journal-identifiers.ts` (`normalizeIssn`) | Instant journal-tier lookup map for OpenAlex results and `.ris`/`.bib` uploads; backlinks from `/journal-finder/[id]`. |
 | **OpenAlex Integration** | `src/lib/openalex/import-journals.ts`, `journal-source-data.ts`, `journal-enrichment.ts`, `OPENALEX_API_KEY` in `.env.example` | Reuse OpenAlex auth headers, timeout patterns, and ISSN normalization rules. |
@@ -135,7 +135,7 @@ Add a clean, Lazy-Mirror data model (never storing raw search results; only pers
 ### Phase 3 — Selective SEO & ScholarBase Ecosystem Loops
 1. Public `/literature/[slug]` methodology pages gated behind strict `isIndexable` quality checks (full-text verified + journal-tier badged).
 2. Sharded sitemap integration in `src/app/sitemap-index.xml/route.ts`.
-3. Contextual "Search in ScholarSynth" entry points on `/journal-finder/[id]` and `/shield`.
+3. Contextual "Search in Scholar Synth" entry points on `/journal-finder/[id]` and `/shield`.
 
 ---
 

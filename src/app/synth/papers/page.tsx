@@ -57,7 +57,7 @@ export async function generateMetadata({
     description:
       "Browse structured methodology breakdowns, software/tools, sample sizes, findings, and research gaps from ABDC, SJR Q1, JCR Q1, and Web of Science papers with verified verbatim quotes.",
     path: "/synth/papers",
-    section: "ScholarSynth Papers",
+    section: "Scholar Synth Papers",
     keywords: [
       "systematic literature review matrix",
       "ABDC A* papers methodology",
@@ -106,13 +106,13 @@ export default async function SynthPapersHubPage({
 
   const breadcrumbSchema = buildBreadcrumbList([
     { name: "Home", path: "/" },
-    { name: "ScholarSynth", path: "/synth" },
+    { name: "Scholar Synth", path: "/synth" },
     { name: "Analyzed Papers", path: "/synth/papers" },
   ]);
 
   const collectionSchema = {
     "@type": "CollectionPage",
-    name: "ScholarSynth Analyzed Top-Tier Research Papers",
+    name: "Scholar Synth Analyzed Top-Tier Research Papers",
     url: `${SITE_URL}/synth/papers`,
     description:
       "Public archive of full-text verified methodology breakdowns, datasets, tools, and research gaps from top-ranked academic journals.",
@@ -143,7 +143,7 @@ export default async function SynthPapersHubPage({
           className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800"
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          Back to ScholarSynth
+          Back to Scholar Synth
         </Link>
       </div>
 
@@ -169,7 +169,7 @@ export default async function SynthPapersHubPage({
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500"
             >
               <Sparkles className="h-4 w-4" />
-              Open ScholarSynth
+              Open Scholar Synth
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
@@ -244,7 +244,7 @@ export default async function SynthPapersHubPage({
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 sm:text-sm dark:bg-sky-600 dark:hover:bg-sky-500"
               >
                 <Sparkles className="h-4 w-4" />
-                Screen in ScholarSynth
+                Screen in Scholar Synth
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
@@ -282,7 +282,7 @@ export default async function SynthPapersHubPage({
         {data.papers.length === 0 ? (
           openAlexFallback.length > 0 ? (
             <p className="rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300">
-              No saved ScholarSynth methodology breakdowns for this journal yet — showing recent live papers from OpenAlex below. Extract any paper in ScholarSynth to publish its full-text breakdown here.
+              No saved Scholar Synth methodology breakdowns for this journal yet — showing recent live papers from OpenAlex below. Extract any paper in Scholar Synth to publish its full-text breakdown here.
             </p>
           ) : (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white/75 p-10 text-center dark:border-slate-700 dark:bg-slate-900/60">
@@ -291,7 +291,7 @@ export default async function SynthPapersHubPage({
                 No analyzed papers match these filters yet
               </h2>
               <p className="mx-auto mt-1 max-w-md text-sm text-slate-600 dark:text-slate-400">
-                Try clearing a filter, or extract a paper inside ScholarSynth to generate a verified
+                Try clearing a filter, or extract a paper inside Scholar Synth to generate a verified
                 methodology breakdown automatically.
               </p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -305,7 +305,7 @@ export default async function SynthPapersHubPage({
                   href="/synth"
                   className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white sm:text-sm dark:bg-sky-600"
                 >
-                  Launch ScholarSynth
+                  Launch Scholar Synth
                 </Link>
               </div>
             </div>
@@ -374,7 +374,7 @@ export default async function SynthPapersHubPage({
                 Recent Papers in {scopedJournal.title}
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-400">
-                Live catalog from OpenAlex — open any paper or screen it in ScholarSynth to generate a verified methodology breakdown.
+                Live catalog from OpenAlex — open any paper or screen it in Scholar Synth to generate a verified methodology breakdown.
               </p>
             </div>
             <span className="inline-flex w-fit shrink-0 items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300 sm:text-sm">
@@ -457,7 +457,7 @@ export default async function SynthPapersHubPage({
                       href={`/synth?journalId=${encodeURIComponent(scopedJournal.id)}#free-tools`}
                       className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline dark:text-sky-400"
                     >
-                      Screen / Analyze in ScholarSynth
+                      Screen / Analyze in Scholar Synth
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                   </div>

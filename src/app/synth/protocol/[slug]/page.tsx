@@ -18,17 +18,17 @@ export async function generateMetadata({
   const { slug } = await params;
   const project = await loadPublicProtocolBySlug(slug);
   if (!project) {
-    return buildNoindexMetadata("Protocol Not Found | ScholarSynth");
+    return buildNoindexMetadata("Protocol Not Found | Scholar Synth");
   }
 
   return buildMetadata({
     title: `${project.title} — PRISMA 2020 Protocol`,
     description:
       project.researchQuestion?.slice(0, 155) ||
-      `Public PRISMA 2020 systematic literature review protocol (${project.framework}) published on ScholarSynth.`,
+      `Public PRISMA 2020 systematic literature review protocol (${project.framework}) published on Scholar Synth.`,
     path: `/synth/protocol/${slug}`,
     type: "article",
-    section: "ScholarSynth Protocols",
+    section: "Scholar Synth Protocols",
   });
 }
 
@@ -89,7 +89,7 @@ export default async function PublicProtocolPage({
             className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            Run Your Own Review in ScholarSynth
+            Run Your Own Review in Scholar Synth
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>

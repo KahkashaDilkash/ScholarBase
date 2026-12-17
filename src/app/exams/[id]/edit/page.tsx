@@ -52,7 +52,7 @@ export default async function EditExamPage({
       title={EDIT_PAGE_TEXT.exams.title}
       description={EDIT_PAGE_TEXT.exams.description}
       backHref={examHref(exam.id)}
-      backLabel="Cancel and Back to Exam"
+      backLabel="Cancel and Back to Exam Update"
     >
       <ExamForm
         mode="edit"

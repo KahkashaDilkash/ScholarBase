@@ -57,7 +57,7 @@ export default async function ArticlePage({
     return (
       <RemovedContentNotice
         backHref="/blogs"
-        backLabel="Back to Blogs"
+        backLabel="Back to Research Blogs"
         entityId={removed.id}
         module="ARTICLE_PAGE"
         ownerId={removed.authorId}
@@ -101,7 +101,7 @@ export default async function ArticlePage({
               image: a.imageUrl,
             }),
             buildBreadcrumbList([
-              { name: "Blogs", path: "/blogs" },
+              { name: "Research Blogs", path: "/blogs" },
               { name: a.title, path: `/blogs/${a.slug}` },
             ]),
           ]}
@@ -117,7 +117,7 @@ export default async function ArticlePage({
       frozenOwnerId={a.author?.id ?? null}
       frozenHasActiveAppeal={a.hasActiveAppeal ?? false}
       backHref="/blogs"
-      backLabel="Back to Blogs"
+      backLabel="Back to Research Blogs"
       authorHref={`/scholars/${a.author?.id}`}
       authorName={a.author?.name || "Scholar"}
       authorHandle={a.author?.handle || undefined}

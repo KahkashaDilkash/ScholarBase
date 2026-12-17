@@ -52,7 +52,7 @@ export function renderScholarBaseResponsiveStyles(): string {
 
 export function renderScholarBaseHero({
   headline,
-  subheadline = "The academic hub for scholars, supervisors, surveys, and opportunities.",
+  subheadline = "The academic hub for research, literature reviews, exam prep, and opportunities.",
 }: {
   headline: string;
   subheadline?: string;

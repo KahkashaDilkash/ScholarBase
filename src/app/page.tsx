@@ -2,22 +2,10 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import {
   Newspaper,
-  FileText,
-  Search,
-  BookCopy,
   Star,
-  Calendar,
-  GraduationCap,
-  Briefcase,
   ClipboardList,
-  BookMarked,
-  BarChart,
-  HelpCircle,
-  CreditCard,
-  MessageCircle,
   HandCoins,
   Code2,
-  Shield,
   Sparkles,
   Globe2,
   Users,
@@ -27,15 +15,14 @@ import {
   SearchCheck,
   Mail,
   ArrowRight,
-  Download,
 } from "lucide-react";
 import type { Metadata } from "next";
 import { buildMetadata } from "@/lib/seo";
 import { BrandMark } from "@/components/BrandMark";
 import { SBIcon } from "@/components/SBIcon";
+import { homeFeatures } from "@/constants/features";
 import { SEO_PAGES } from "@/constants/seo";
 import { isComingSoon } from "@/lib/feature-flags";
-import { EXAMS_BASE_PATH } from "@/lib/exams/routes";
 
 export const metadata: Metadata = buildMetadata({
   title: SEO_PAGES.home.title,
@@ -49,125 +36,7 @@ export default async function HomePage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const features = [
-    {
-      title: "Scholar Shield",
-      description:
-        "Check AI writing risk on-device and restructure flagged prose.",
-      href: "/shield",
-      icon: <Shield className="h-8 w-8" />,
-    },
-    {
-      title: "Feed",
-      description:
-        "Share research updates, find co-authors, and connect with scholars.",
-      href: "/feed",
-      icon: <Newspaper className="h-8 w-8" />,
-    },
-    {
-      title: "Blogs",
-      description: "Publish and read research articles and insights.",
-      href: "/blogs",
-      icon: <FileText className="h-8 w-8" />,
-    },
-    {
-      title: "Research Tools",
-      description: "Discover tools and software for your research.",
-      href: "/research-tools",
-      icon: <Search className="h-8 w-8" />,
-    },
-    {
-      title: "NetnoKit",
-      description: "Export YouTube and Instagram comments for netnography.",
-      href: "/research-tools/netnography-exporter",
-      icon: <Download className="h-8 w-8" />,
-    },
-    {
-      title: "Journal Finder",
-      description:
-        "Match your paper abstract to journal scopes and compare journal information.",
-      href: "/journal-finder",
-      icon: <BookCopy className="h-8 w-8" />,
-    },
-    {
-      title: "Supervisors",
-      description: "Find supervisors, add profiles, and share experiences.",
-      href: "/supervisor",
-      icon: <Star className="h-8 w-8" />,
-    },
-    {
-      title: "Call for Papers",
-      description: "Academic conferences, workshops, and seminars.",
-      href: "/call-for-papers",
-      icon: <Calendar className="h-8 w-8" />,
-    },
-    {
-      title: "Admissions",
-      description: "PhD and research program admissions worldwide.",
-      href: "/admissions",
-      icon: <GraduationCap className="h-8 w-8" />,
-    },
-    {
-      title: "Courses",
-      description: "Access educational courses and research study material.",
-      href: "/courses",
-      icon: <BookMarked className="h-8 w-8" />,
-    },
-    {
-      title: "Learning Zone",
-      description: "UGC-NET, SET & BET question bank, CBT mocks, and leaderboards.",
-      href: "/learn",
-      icon: <BookMarked className="h-8 w-8" />,
-    },
-    {
-      title: "Academic Positions",
-      description: "Postdocs, research staff, and faculty openings.",
-      href: "/academic-positions",
-      icon: <Briefcase className="h-8 w-8" />,
-    },
-    {
-      title: "Research Surveys",
-      description: "Participate in or create academic surveys.",
-      href: "/surveys",
-      icon: <ClipboardList className="h-8 w-8" />,
-    },
-    {
-      title: "Exams",
-      description:
-        "Exam notifications, admit cards, answer keys, cut-offs, counselling, and results.",
-      href: EXAMS_BASE_PATH,
-      icon: <BarChart className="h-8 w-8" />,
-    },
-    {
-      title: "Scholar Suggest",
-      description: "Get assistance and support from the community.",
-      href: "/help",
-      icon: <HelpCircle className="h-8 w-8" />,
-    },
-    {
-      title: "Messages",
-      description: "Chat with other scholars on the platform.",
-      href: "/messages",
-      icon: <MessageCircle className="h-8 w-8" />,
-    },
-    // Hidden while the Contributions feature is behind the "Coming Soon" gate.
-    ...(!isComingSoon
-      ? [
-          {
-            title: "Contributions",
-            description: "Support the platform and track contributions.",
-            href: "/contributions",
-            icon: <CreditCard className="h-8 w-8" />,
-          },
-        ]
-      : []),
-    {
-      title: "Grants",
-      description: "Discover and apply for research grants.",
-      href: "/grants",
-      icon: <HandCoins className="h-8 w-8" />,
-    },
-  ];
+  const features = homeFeatures(isComingSoon);
 
   return (
     <div className="mx-auto max-w-6xl px-0 py-3 sm:py-8 md:py-10">
@@ -190,16 +59,18 @@ export default async function HomePage() {
               One quiet workspace for the noisy academic life
             </h1>
             <h2 className="mt-3 sm:mt-4 max-w-3xl text-lg sm:text-xl md:text-2xl lg:text-3xl font-semibold tracking-tight text-slate-800 dark:text-slate-200">
-              The academic hub for scholars, supervisors, surveys, and
-              opportunities.
+              The academic hub for research, systematic literature reviews,
+              exam prep, and opportunities.
             </h2>
 
             <p className="sb-subtitle mt-5 sm:mt-6 max-w-2xl">
-              Post research updates, find co-authors, discover honest PhD
-              supervisors, and track admissions and conferences, and surface
-              what the community actually finds useful, all without ads,
-              paywalls, or another inbox to babysit. Check AI writing risk with
-              Scholar Shield &mdash; detection runs entirely on your device.
+              Post research updates, find co-authors, run PRISMA 2020
+              systematic reviews in Scholar Synth, prepare for UGC-NET, SET &amp;
+              BET in the Learning Zone, and discover honest PhD supervisors,
+              journals, admissions, grants, and conferences &mdash; all without
+              ads, paywalls, or another inbox to babysit. Check AI writing risk
+              with Scholar Shield &mdash; detection runs entirely on your
+              device.
             </p>
 
             <div className="mt-5 flex flex-wrap items-center gap-2 text-xs sm:text-sm font-medium text-emerald-700 dark:text-emerald-300">
@@ -221,7 +92,7 @@ export default async function HomePage() {
                   href="/feed"
                   className="sb-button-accent"
                 >
-                  Go to Your Feed
+                  Go to Your Research Feed
                 </Link>
               ) : (
                 <>
@@ -250,14 +121,14 @@ export default async function HomePage() {
               <StatCard
                 icon={<ClipboardList className="h-5 w-5" />}
                 accent="amber"
-                title="Research Surveys"
+                title="Research Survey"
                 value="Active data collection"
                 hint="Scholar-built studies you can join today"
               />
               <StatCard
                 icon={<Star className="h-5 w-5" />}
                 accent="violet"
-                title="Supervisor Reviews"
+                title="Supervisor Suggest"
                 value="Community recommended"
                 hint="Honest reviews from real PhD scholars"
               />
@@ -273,7 +144,14 @@ export default async function HomePage() {
                 accent="emerald"
                 title="Opportunities"
                 value="Grants & positions"
-                hint="Funding calls and research positions, in one place"
+                hint="Grants, positions, admissions & exam updates in one place"
+              />
+              <StatCard
+                icon={<Sparkles className="h-5 w-5" />}
+                accent="violet"
+                title="Scholar Synth"
+                value="PRISMA 2020 reviews"
+                hint="Journal-tier filters, blind screening & grounded extraction"
               />
             </div>
           </div>
@@ -316,16 +194,16 @@ export default async function HomePage() {
           {features.map((feature) => (
             <Link
               prefetch={false}
-              key={feature.title}
+              key={feature.id}
               href={feature.href}
               className="sb-card sb-card-hover group flex flex-col gap-4"
             >
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 group-hover:bg-blue-100 transition-colors dark:bg-blue-500/15 dark:text-blue-300 dark:group-hover:bg-blue-500/25">
-                {feature.icon}
+                <feature.icon className="h-8 w-8" />
               </div>
               <div>
                 <h3 className="text-lg font-semibold text-slate-950 group-hover:text-blue-700 transition-colors dark:text-slate-50 dark:group-hover:text-blue-300">
-                  {feature.title}
+                  {feature.name}
                 </h3>
                 <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
                   {feature.description}
@@ -538,7 +416,7 @@ export default async function HomePage() {
               Create Your Account
             </Link>
             <Link prefetch={false} href="/feed" className="sb-button-soft">
-              Browse Public Feed
+              Browse Public Research Feed
             </Link>
           </div>
         </section>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { FieldLabel } from "@/components/ui/FieldLabel";
+import { useDebouncedTerm } from "@/hooks/useDebouncedTerm";
 
 type RorResult = { id: string; name: string; country: string | null };
 
@@ -25,33 +26,43 @@ export function RorOrganizationPicker({
   const [results, setResults] = useState<RorResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const { appliedQuery } = useDebouncedTerm(query, { minLength: 2 });
+  const selectedName = value.trim();
 
   useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed.length < 2 || trimmed === value.trim()) {
+    if (!appliedQuery || appliedQuery === selectedName) {
       setResults([]);
+      setLoading(false);
+      setError("");
       return;
     }
     const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const response = await fetch(`/api/ror/organizations?q=${encodeURIComponent(trimmed)}`, { signal: controller.signal });
-        const payload = (await response.json()) as { items?: RorResult[]; error?: string };
+    setLoading(true);
+    setError("");
+    fetch(
+      `/api/ror/organizations?q=${encodeURIComponent(appliedQuery)}`,
+      { signal: controller.signal },
+    )
+      .then(async (response) => {
+        const payload = (await response.json()) as {
+          items?: RorResult[];
+          error?: string;
+        };
         if (!response.ok) throw new Error(payload.error ?? "ROR search failed.");
         setResults(payload.items ?? []);
-      } catch (reason) {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "ROR search failed.");
-      } finally {
+      })
+      .catch((reason) => {
+        if (!controller.signal.aborted) {
+          setError(
+            reason instanceof Error ? reason.message : "ROR search failed.",
+          );
+        }
+      })
+      .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
-      }
-    }, 350);
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [query, value]);
+      });
+    return () => controller.abort();
+  }, [appliedQuery, selectedName]);
 
   return (
     <div className="relative">

@@ -20,6 +20,21 @@ import { SITE_URL } from "@/constants/seo";
 export const SITEMAP_MAX_URLS = 50_000;
 
 /**
+ * Rows per cached shard.
+ *
+ * The protocol limit (50k URLs) is NOT the binding constraint: Next's data
+ * cache (`unstable_cache`) refuses entries over 2 MiB and silently skips them
+ * —
+ *   Failed to set Next.js data cache for /journal-finder/sitemap/0.xml …,
+ *   items over 2MB can not be cached (5000090 bytes)
+ * — so a 50k-row journal shard is never cached and every crawler hit queries
+ * Postgres for all 50k rows again. A row's JSON is ~100 bytes (UUID `id` +
+ * two ISO dates), so 15k rows stay near 1.5 MB with headroom, and the shard
+ * counts below are sized in these rows rather than in URL-protocol capacity.
+ */
+export const SITEMAP_CACHE_SHARD_SIZE = 15_000;
+
+/**
  * Warn before the ceiling, not at it.
  *
  * Sharding is a planned change with a 30-minute diff, not an emergency. Giving
@@ -33,35 +48,36 @@ export const SITEMAP_WARN_THRESHOLD = 45_000;
  *
  * `generateSitemaps()` runs during `next build`, where the database is not
  * available (Docker builds intentionally have no runtime secrets), so the shard
- * count cannot be a live query. Four shards cover 200k journals; bump this when
- * the catalogue outgrows it. The sitemap-index route uses the same constant, so
- * it can never advertise a shard that does not exist.
+ * count cannot be a live query. Fourteen shards of `SITEMAP_CACHE_SHARD_SIZE`
+ * cover 210k journals; bump this when the catalogue outgrows it. The
+ * sitemap-index route uses the same constant, so it can never advertise a
+ * shard that does not exist.
  */
-export const JOURNAL_SITEMAP_SHARDS = 4;
+export const JOURNAL_SITEMAP_SHARDS = 14;
 
 /**
- * Shards for `/synth/papers/sitemap/[id].xml` — covers up to 100k indexed
+ * Shards for `/synth/papers/sitemap/[id].xml` — covers up to 105k indexed
  * methodology breakdowns outside the root sitemap budget.
  */
-export const PAPER_SITEMAP_SHARDS = 2;
+export const PAPER_SITEMAP_SHARDS = 7;
 
 /**
- * Shards for `/learn/questions/sitemap/[id].xml` — covers up to 100k
+ * Shards for `/learn/questions/sitemap/[id].xml` — covers up to 105k
  * indexable exam questions outside the root sitemap budget. The question bank
  * is expected to grow into the thousands and beyond as PYQs are imported, so
  * it gets its own sharded file like journals and analyzed papers. Bump this
  * when the corpus outgrows it; the index route reads the same constant.
  */
-export const EXAM_QUESTION_SITEMAP_SHARDS = 2;
+export const EXAM_QUESTION_SITEMAP_SHARDS = 7;
 
 /**
- * Number of 50k files needed for `total` URLs.
+ * Number of cached shard files needed for `total` URLs.
  *
  * Kept here so the sitemap route and the sitemap-index route agree on shard
  * boundaries without a second calculation drifting from the first.
  */
 export function sitemapShardCount(total: number): number {
-  return Math.max(1, Math.ceil(total / SITEMAP_MAX_URLS));
+  return Math.max(1, Math.ceil(total / SITEMAP_CACHE_SHARD_SIZE));
 }
 
 /** The sitemap index wraps every shard and the root sitemap in one document. */
@@ -82,7 +98,7 @@ export function journalSitemapUrls(shardCount: number): string[] {
   );
 }
 
-/** Shard URLs for the ScholarSynth analyzed papers sitemap. */
+/** Shard URLs for the Scholar Synth analyzed papers sitemap. */
 export function paperSitemapUrls(shardCount: number): string[] {
   return Array.from(
     { length: shardCount },

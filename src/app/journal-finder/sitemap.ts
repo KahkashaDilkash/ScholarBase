@@ -4,7 +4,7 @@ import { unstable_cache } from "next/cache";
 import prisma from "@/lib/db";
 import {
   JOURNAL_SITEMAP_SHARDS,
-  SITEMAP_MAX_URLS,
+  SITEMAP_CACHE_SHARD_SIZE,
   contentEntries,
 } from "@/lib/sitemap";
 
@@ -24,8 +24,8 @@ const getJournalShard = unstable_cache(
       where: { isDeleted: false },
       select: { id: true, createdAt: true, editedAt: true },
       orderBy: { id: "asc" },
-      skip: shard * SITEMAP_MAX_URLS,
-      take: SITEMAP_MAX_URLS,
+      skip: shard * SITEMAP_CACHE_SHARD_SIZE,
+      take: SITEMAP_CACHE_SHARD_SIZE,
     }),
   ["journal-sitemap-shard"],
   { revalidate: 86400 },

@@ -71,7 +71,7 @@ const ExamDetailPage = async ({
     return (
       <RemovedContentNotice
         backHref={EXAMS_BASE_PATH}
-        backLabel="Back to Exams"
+        backLabel="Back to Exam Updates"
         entityId={removed.id}
         module="EXAM"
         ownerId={removed.authorId}
@@ -110,7 +110,7 @@ const ExamDetailPage = async ({
               extra: { genre: "Exam notification or update" },
             }),
             buildBreadcrumbList([
-              { name: "Exams", path: EXAMS_BASE_PATH },
+              { name: "Exam Updates", path: EXAMS_BASE_PATH },
               { name: exam.title, path: examHref(exam.id) },
             ]),
           ]}
@@ -126,7 +126,7 @@ const ExamDetailPage = async ({
       frozenOwnerId={exam.author?.id ?? null}
       frozenHasActiveAppeal={exam.hasActiveAppeal ?? false}
       backHref={EXAMS_BASE_PATH}
-      backLabel="Back to Exams"
+      backLabel="Back to Exam Updates"
       authorHref={`/scholars/${exam.author?.id}`}
       authorName={exam.author?.name || "Scholar"}
       authorHandle={exam.author?.handle || undefined}

@@ -16,7 +16,7 @@ export default function NewExamPage() {
       title={CREATE_PAGE_TEXT.exams.title}
       description={CREATE_PAGE_TEXT.exams.description}
       backHref={EXAMS_BASE_PATH}
-      backLabel="Back to Exams"
+      backLabel="Back to Exam Updates"
     >
       <ExamForm mode="create" />
     </CreateOrEditPageShell>

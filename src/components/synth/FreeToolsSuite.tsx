@@ -792,7 +792,7 @@ export function FreeToolsSuite({
                     <Select
                       value={targetProjectId}
                       onChange={(e) => setTargetProjectId(e.target.value)}
-                      aria-label="Target ScholarSynth Review Project"
+                      aria-label="Target Scholar Synth Review Project"
                       containerClassName="w-56"
                       className="!py-1.5 !text-sm"
                     >

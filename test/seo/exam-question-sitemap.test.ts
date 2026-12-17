@@ -20,7 +20,7 @@ import sitemap, { generateSitemaps } from "@/app/learn/questions/sitemap";
 import { SITE_URL } from "@/constants/seo";
 import {
   EXAM_QUESTION_SITEMAP_SHARDS,
-  SITEMAP_MAX_URLS,
+  SITEMAP_CACHE_SHARD_SIZE,
 } from "@/lib/sitemap";
 
 describe("exam question sitemap shards", () => {
@@ -53,8 +53,8 @@ describe("exam question sitemap shards", () => {
         where: { isDeleted: false, isIndexable: true },
         select: { slug: true, createdAt: true, editedAt: true },
         orderBy: { id: "asc" },
-        skip: SITEMAP_MAX_URLS,
-        take: SITEMAP_MAX_URLS,
+        skip: SITEMAP_CACHE_SHARD_SIZE,
+        take: SITEMAP_CACHE_SHARD_SIZE,
       }),
     );
   });

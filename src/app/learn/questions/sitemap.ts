@@ -4,7 +4,7 @@ import { unstable_cache } from "next/cache";
 import prisma from "@/lib/db";
 import {
   EXAM_QUESTION_SITEMAP_SHARDS,
-  SITEMAP_MAX_URLS,
+  SITEMAP_CACHE_SHARD_SIZE,
   contentEntries,
 } from "@/lib/sitemap";
 
@@ -28,8 +28,8 @@ const getQuestionShard = unstable_cache(
       where: { isDeleted: false, isIndexable: true },
       select: { slug: true, createdAt: true, editedAt: true },
       orderBy: { id: "asc" },
-      skip: shard * SITEMAP_MAX_URLS,
-      take: SITEMAP_MAX_URLS,
+      skip: shard * SITEMAP_CACHE_SHARD_SIZE,
+      take: SITEMAP_CACHE_SHARD_SIZE,
     }),
   ["exam-question-sitemap-shard"],
   { revalidate: 86400, tags: ["sitemap-content"] },

@@ -40,9 +40,9 @@ const nested = (build: (parentId: string, childId: string) => string) =>
   };
 
 const TARGETS = {
-  article: { link: (t: string) => `/blogs/${t}`, label: "Blogs", noun: "blog post" },
-  post: { link: (t: string) => `/feed/${t}`, label: "Feed", noun: "feed post" },
-  socialPost: { link: (t: string) => `/feed/${t}`, label: "Feed", noun: "feed post" },
+  article: { link: (t: string) => `/blogs/${t}`, label: "Research Blogs", noun: "blog post" },
+  post: { link: (t: string) => `/feed/${t}`, label: "Research Feed", noun: "feed post" },
+  socialPost: { link: (t: string) => `/feed/${t}`, label: "Research Feed", noun: "feed post" },
   callForPaper: { link: (t: string) => `/call-for-papers/${t}`, label: "Call for Papers", noun: "call for papers" },
   academicPosition: { link: (t: string) => `/academic-positions/${t}`, label: "Academic Positions", noun: "academic position" },
   admission: { link: (t: string) => `/admissions/${t}`, label: "Admissions", noun: "admission" },
@@ -60,8 +60,8 @@ const TARGETS = {
   journal: { link: (t: string) => `/journal-finder/${t}`, label: "Journals", noun: "journal" },
   researchTool: { link: (t: string) => `/research-tools/${t}`, label: "Research Tools", noun: "research tool" },
   researchGrant: { link: (t: string) => `/grants/${t}`, label: "Research Grants", noun: "research grant" },
-  course: { link: (t: string) => `/courses/${t}`, label: "Courses", noun: "course" },
-  exam: { link: (t: string) => examHref(t), label: "Exams", noun: "exam update" },
+  course: { link: (t: string) => `/courses/${t}`, label: "Research Courses", noun: "course" },
+  exam: { link: (t: string) => examHref(t), label: "Exam Updates", noun: "exam update" },
   examQuestion: { link: (t: string) => `/learn/questions/${t}`, label: "Question Bank", noun: "practice question" },
   contribution: { link: (t: string) => `/contributions/${t}`, label: "Contributions", noun: "contribution" },
   publication: { link: (t: string) => `/publications/${t}`, label: "Publications", noun: "publication" },

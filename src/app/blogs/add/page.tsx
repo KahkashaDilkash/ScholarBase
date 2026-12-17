@@ -15,7 +15,7 @@ export default function NewBlogPage() {
       title={CREATE_PAGE_TEXT.blog.title}
       description={CREATE_PAGE_TEXT.blog.description}
       backHref="/blogs"
-      backLabel="Back to Blogs"
+      backLabel="Back to Research Blogs"
       maxWidth="lg"
     >
       <ArticleComposer mode="create" slug={undefined} />

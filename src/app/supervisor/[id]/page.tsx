@@ -57,7 +57,7 @@ export async function generateMetadata({
       ? undefined
       : supervisor.author?.name || undefined,
     publishedTime: supervisor.createdAt,
-    section: "Supervisors",
+    section: "Supervisor Suggest",
   });
 }
 
@@ -77,7 +77,7 @@ export default async function SupervisorPage({
     return (
       <RemovedContentNotice
         backHref="/supervisor"
-        backLabel="Back to Supervisors"
+        backLabel="Back to Supervisor Suggest"
         entityId={removed.id}
         module="SUPERVISOR"
         ownerId={removed.authorId}
@@ -136,7 +136,7 @@ export default async function SupervisorPage({
               },
             }),
             buildBreadcrumbList([
-              { name: "Supervisors", path: "/supervisor" },
+              { name: "Supervisor Suggest", path: "/supervisor" },
               { name: supervisor.name, path: `/supervisor/${supervisor.id}` },
             ]),
           ]}
@@ -173,7 +173,7 @@ export default async function SupervisorPage({
       frozenOwnerId={supervisor.author?.id ?? null}
       frozenHasActiveAppeal={supervisor.hasActiveAppeal ?? false}
       backHref="/supervisor"
-      backLabel="Back to Supervisors"
+      backLabel="Back to Supervisor Suggest"
       authorId={supervisor.isAnonymous ? undefined : supervisor.authorId}
       isFollowing={supervisor.isAnonymous ? false : isFollowing}
       currentUserId={user?.id}

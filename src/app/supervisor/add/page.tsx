@@ -15,7 +15,7 @@ export default function NewSupervisorPage() {
       title={CREATE_PAGE_TEXT.supervisor.title}
       description={CREATE_PAGE_TEXT.supervisor.description}
       backHref="/supervisor"
-      backLabel="Back to Supervisors"
+      backLabel="Back to Supervisor Suggest"
     >
       <SupervisorForm mode="create" />
     </CreateOrEditPageShell>

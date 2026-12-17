@@ -15,7 +15,7 @@ export default function NewCoursePage() {
       title={CREATE_PAGE_TEXT.courses.title}
       description={CREATE_PAGE_TEXT.courses.description}
       backHref="/courses"
-      backLabel="Back to Courses"
+      backLabel="Back to Research Courses"
     >
       <CourseForm mode="create" />
     </CreateOrEditPageShell>

@@ -15,7 +15,7 @@ export default function PrivacyPolicyPage() {
       <div className="mx-auto max-w-4xl px-2 sm:px-4">
         <h1 className="sb-heading text-center">Privacy Policy</h1>
         <p className="sb-subtitle mt-4 text-center">
-          Last updated: Novermeber 22, 2026
+          Last updated: December 17, 2026
         </p>
         <div className="prose prose-lg prose-slate mx-auto mt-8 dark:prose-invert dark:prose-a:text-blue-300 dark:prose-strong:text-slate-100">
           <p>
@@ -129,6 +129,82 @@ export default function PrivacyPolicyPage() {
             </li>
           </ul>
 
+          <h3>1.5 Scholar Synth Data</h3>
+          <p>
+            Scholar Synth is our AI-assisted systematic literature review
+            workspace. When you use it, we process:
+          </p>
+          <ul>
+            <li>
+              <strong>Project and review data:</strong> Project titles, research
+              questions, PICO or other framework criteria, inclusion and
+              exclusion criteria, search queries and filters, imported paper
+              metadata, screening decisions and notes, extraction columns and
+              cells, verbatim quotes, quality appraisals, and collaborator
+              invitations.
+            </li>
+            <li>
+              <strong>Source documents:</strong> PDF, DOCX, TXT, and Markdown
+              files you upload from your device are parsed locally in your
+              browser, and the text needed for extraction is then sent to our
+              API and to a third-party AI provider. When you supply an Open
+              Access URL or Scholar Synth runs background enrichment for public
+              paper pages, we fetch and parse the Open Access PDF in memory. We
+              do not store the full PDF file as part of Scholar Synth; extracted
+              values, quotes, and generated structured summaries are saved to
+              your project and, where eligible, to public Scholar Synth paper
+              pages.
+            </li>
+            <li>
+              <strong>AI processing:</strong> Extracted source text, abstracts,
+              extraction instructions, and synthesis inputs are sent to Google
+              (Gemini API) and, for fallback extraction and background
+              enrichment, Groq Cloud as described in Section 4. Do not submit
+              text you do not have the right to process.
+            </li>
+            <li>
+              <strong>Bring your own key (BYOK):</strong> If you enter your own
+              Gemini API key, it is stored only in your browser&apos;s
+              localStorage and sent to our server solely to make the Gemini
+              request you asked for. We do not save it in our database. You are
+              responsible for that key and its use under Google&apos;s terms.
+            </li>
+            <li>
+              <strong>Usage limits:</strong> We record per-day extraction and
+              synthesis counts to enforce free daily quotas and prevent abuse.
+            </li>
+            <li>
+              <strong>OpenAlex:</strong> Search queries and scholarly metadata
+              requests are sent to OpenAlex to retrieve paper metadata. Public
+              Scholar Synth paper pages also rely on OpenAlex and Open Access
+              metadata.
+            </li>
+          </ul>
+
+          <h3>1.6 Learning Zone Data</h3>
+          <p>
+            Learning Zone lets you study exam questions, take CBT mocks, and
+            participate in leaderboards. We store:
+          </p>
+          <ul>
+            <li>
+              <strong>Study activity:</strong> Questions and explanations you
+              author, edits and correction reports, votes, bookmarks, comments,
+              and content reports.
+            </li>
+            <li>
+              <strong>Mock attempts:</strong> Selected answers, correctness,
+              time spent, scores, and attempt status. Mock attempts and
+              responses are tied to your account.
+            </li>
+            <li>
+              <strong>Leaderboards:</strong> Your profile name, handle, avatar,
+              verification badge, best score, accuracy, and completion time may
+              appear publicly on exam leaderboards, along with contributor
+              rankings based on question activity and reputation.
+            </li>
+          </ul>
+
           <h2>2. How We Use Your Information</h2>
           <p>We use your personal information for the following purposes:</p>
           <ul>
@@ -154,6 +230,16 @@ export default function PrivacyPolicyPage() {
               <strong>To Provide Scholar Shield:</strong> Run AI detection
               locally in your browser and process rewrite requests via our
               AI sub-processor to restructure flagged prose.
+            </li>
+            <li>
+              <strong>To Provide Scholar Synth:</strong> Run literature
+              searches, screening workflows, grounded extraction and synthesis,
+              and public paper pages and protocols.
+            </li>
+            <li>
+              <strong>To Provide Learning Zone:</strong> Deliver question
+              banks, timed CBT mocks, results, corrections, contributor
+              rankings, and leaderboards.
             </li>
             <li>
               <strong>To Ensure Security:</strong> Detect and prevent
@@ -210,11 +296,26 @@ export default function PrivacyPolicyPage() {
                 </li>
                 <li>
                   <strong>Google</strong> &mdash; OAuth authentication services
+                  and the Gemini API used by Scholar Synth for AI extraction
+                  and synthesis
                 </li>
                 <li>
                   <strong>Groq Cloud</strong> &mdash; AI sub-processor for
-                  Scholar Shield Humanizer rewrites only (Detector scans never
-                  leave your device)
+                  Scholar Shield Humanizer rewrites and Scholar Synth
+                  extraction fallback and background enrichment (Scholar Shield
+                  Detector scans never leave your device)
+                </li>
+                <li>
+                  <strong>OpenAlex</strong> &mdash; Scholarly search and paper
+                  metadata for Scholar Synth
+                </li>
+                <li>
+                  <strong>Upstash</strong> &mdash; Redis caching and rate
+                  limiting, and QStash background job queues
+                </li>
+                <li>
+                  <strong>Sentry</strong> &mdash; Error monitoring and
+                  diagnostics
                 </li>
               </ul>
             </li>
@@ -247,6 +348,16 @@ export default function PrivacyPolicyPage() {
             Scholar Shield Groq rewrite submissions are retained only in
             minimal rate-limit and abuse-prevention logs. Gemini Nano and Local
             CPU rewrites are processed locally in the browser.
+          </p>
+          <p>
+            Private Scholar Synth projects, screening records, extraction cells,
+            and collaborator records are deleted when you delete the project or
+            your account; a public protocol page you enabled is removed with the
+            project. Public Scholar Synth paper summaries built from public
+            OpenAlex and Open Access metadata are not tied to your account and
+            may remain available. Learning Zone mock attempts and responses are
+            deleted with your account, and deleted accounts are excluded from
+            leaderboards.
           </p>
 
           <h2>6. Data Security</h2>
@@ -361,8 +472,10 @@ export default function PrivacyPolicyPage() {
             use third-party tracking cookies for advertising. Scholar Shield
             Deep Scan caches model weights in your browser storage (IndexedDB
             / Cache API) so future scans work offline &mdash; clearing site
-            data removes this cache. You can control
-            cookie settings through your browser preferences.
+            data removes this cache. Scholar Synth stores an optional BYOK
+            Gemini API key in localStorage only; it is not a cookie and is
+            removed when you clear site data. You can control cookie settings
+            through your browser preferences.
           </p>
 
           <h2>9. International Data Transfers</h2>
@@ -371,7 +484,8 @@ export default function PrivacyPolicyPage() {
             other than your own. Our application and self-hosted data services
             run on Oracle Cloud Infrastructure through Coolify. Data may be
             processed in India and other locations used by external processors
-            such as Google, Resend, and Sentry. We ensure appropriate safeguards
+            such as Google (including Gemini), Groq Cloud, OpenAlex, Upstash,
+            Resend, and Sentry. We ensure appropriate safeguards
             are in place for international transfers, including Standard
             Contractual Clauses (SCCs) where required.
           </p>

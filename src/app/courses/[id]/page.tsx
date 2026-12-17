@@ -71,7 +71,7 @@ export default async function CourseDetailPage({
     return (
       <RemovedContentNotice
         backHref="/courses"
-        backLabel="Back to Courses"
+        backLabel="Back to Research Courses"
         entityId={removed.id}
         module="COURSE"
         ownerId={removed.authorId}
@@ -146,7 +146,7 @@ export default async function CourseDetailPage({
               },
             }),
             buildBreadcrumbList([
-              { name: "Courses", path: "/courses" },
+              { name: "Research Courses", path: "/courses" },
               { name: course.title, path: `/courses/${course.id}` },
             ]),
           ]}
@@ -160,7 +160,7 @@ export default async function CourseDetailPage({
       frozenOwnerId={course.author?.id ?? null}
       frozenHasActiveAppeal={course.hasActiveAppeal ?? false}
       backHref="/courses"
-      backLabel="Back to Courses"
+      backLabel="Back to Research Courses"
       authorHref={`/scholars/${course.author?.id}`}
       authorName={course.author?.name || "Scholar"}
       authorHandle={course.author?.handle || undefined}

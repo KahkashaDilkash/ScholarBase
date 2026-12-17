@@ -121,7 +121,7 @@ function OrcidIcon({ className }: { className?: string }) {
 const SECTIONS: SectionWithCount[] = [
   {
     key: "articles",
-    title: "Blogs",
+    title: "Research Blogs",
     emptyMessage: "No Blog posts published yet.",
     renderItems: (items: ArticleType[], currentUserId) =>
       items.map((a) => (
@@ -130,7 +130,7 @@ const SECTIONS: SectionWithCount[] = [
   },
   {
     key: "socialPosts",
-    title: "Feed Posts",
+    title: "Research Feed",
     emptyMessage: "No feed posts yet.",
     renderItems: (items: SocialPostType[], currentUserId) =>
       items.map((p) => (
@@ -226,7 +226,7 @@ const SECTIONS: SectionWithCount[] = [
   },
   {
     key: "exams",
-    title: "Exams",
+    title: "Exam Updates",
     emptyMessage: "No exam updates posted yet.",
     renderItems: (items: ExamType[], currentUserId) =>
       items.map((item) => (
@@ -248,7 +248,7 @@ const SECTIONS: SectionWithCount[] = [
   },
   {
     key: "surveys",
-    title: "Research Surveys",
+    title: "Research Survey",
     emptyMessage: "No research surveys created yet.",
     renderItems: (items: SurveyType[], currentUserId) =>
       items.map((s) => (
@@ -266,7 +266,7 @@ const SECTIONS: SectionWithCount[] = [
   },
   {
     key: "courses",
-    title: "Courses",
+    title: "Research Courses",
     emptyMessage: "No courses created yet.",
     renderItems: (items: CourseType[], currentUserId) =>
       items.map((c) => (

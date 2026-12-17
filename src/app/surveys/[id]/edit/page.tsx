@@ -56,7 +56,7 @@ export default async function EditSurveyPage({
       title={EDIT_PAGE_TEXT.surveys.title}
       description={EDIT_PAGE_TEXT.surveys.description}
       backHref={`/surveys/${id}`}
-      backLabel="Back to Survey"
+      backLabel="Back to Research Survey"
     >
       <SurveyForm mode="edit" initialData={serializedSurvey} />
     </CreateOrEditPageShell>

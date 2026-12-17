@@ -69,7 +69,7 @@ export default async function SinglePostPage({
     return (
       <RemovedContentNotice
         backHref="/feed"
-        backLabel="Back to Feed"
+        backLabel="Back to Research Feed"
         entityId={removed.id}
         module="SOCIAL_FEED"
         ownerId={removed.authorId}
@@ -112,7 +112,7 @@ export default async function SinglePostPage({
               image: p.imageUrl,
             }),
             buildBreadcrumbList([
-              { name: "Feed", path: "/feed" },
+              { name: "Research Feed", path: "/feed" },
               {
                 name: plainText(p.content, 58) ?? "Post",
                 path: `/feed/${p.id}`,
@@ -129,7 +129,7 @@ export default async function SinglePostPage({
       frozenOwnerId={p.author?.id ?? null}
       frozenHasActiveAppeal={p.hasActiveAppeal ?? false}
       backHref="/feed"
-      backLabel="Back to Feed"
+      backLabel="Back to Research Feed"
       authorHref={`/scholars/${p.author?.id}`}
       authorName={p.author?.name || "Scholar"}
       authorHandle={p.author?.handle || undefined}

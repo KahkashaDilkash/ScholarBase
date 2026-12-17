@@ -14,7 +14,7 @@ export default async function AddExamQuestionPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    redirect("/login?next=/learn/questions/add");
+    redirect("/login?next=/learn/add");
   }
 
   const subjects = await getExamSubjectsWithUnits();

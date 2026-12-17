@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   EXAM_QUESTION_SITEMAP_SHARDS,
   JOURNAL_SITEMAP_SHARDS,
+  SITEMAP_CACHE_SHARD_SIZE,
   SITEMAP_MAX_URLS,
   SITEMAP_WARN_THRESHOLD,
   STATIC_PATHS,
@@ -137,24 +138,24 @@ describe("sitemapShardCount", () => {
     expect(sitemapShardCount(0)).toBe(1);
   });
 
-  it("fits an exact file limit in one shard", () => {
-    expect(sitemapShardCount(SITEMAP_MAX_URLS)).toBe(1);
+  it("fits an exact shard batch in one shard", () => {
+    expect(sitemapShardCount(SITEMAP_CACHE_SHARD_SIZE)).toBe(1);
   });
 
-  it("adds a shard past the limit", () => {
-    expect(sitemapShardCount(SITEMAP_MAX_URLS + 1)).toBe(2);
+  it("adds a shard past the batch limit", () => {
+    expect(sitemapShardCount(SITEMAP_CACHE_SHARD_SIZE + 1)).toBe(2);
   });
 
-  it("splits 180k journals into four shards", () => {
-    expect(sitemapShardCount(180_000)).toBe(4);
+  it("splits 180k journals into twelve cache-safe shards", () => {
+    expect(sitemapShardCount(180_000)).toBe(12);
   });
 });
 
 describe("journalSitemapUrls", () => {
   it("covers the current 180k journal catalogue", () => {
-    expect(JOURNAL_SITEMAP_SHARDS * SITEMAP_MAX_URLS).toBeGreaterThanOrEqual(
-      180_000,
-    );
+    expect(
+      JOURNAL_SITEMAP_SHARDS * SITEMAP_CACHE_SHARD_SIZE,
+    ).toBeGreaterThanOrEqual(180_000);
   });
 
   it("lists every shard on the canonical host", () => {
@@ -169,9 +170,9 @@ describe("journalSitemapUrls", () => {
 
 describe("examQuestionSitemapUrls", () => {
   it("covers a 100k question bank", () => {
-    expect(EXAM_QUESTION_SITEMAP_SHARDS * SITEMAP_MAX_URLS).toBeGreaterThanOrEqual(
-      100_000,
-    );
+    expect(
+      EXAM_QUESTION_SITEMAP_SHARDS * SITEMAP_CACHE_SHARD_SIZE,
+    ).toBeGreaterThanOrEqual(100_000);
   });
 
   it("lists every shard on the canonical host", () => {

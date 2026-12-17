@@ -18,20 +18,20 @@ vi.mock("next/cache", () => ({
 
 import sitemap, { generateSitemaps } from "@/app/journal-finder/sitemap";
 import { SITE_URL } from "@/constants/seo";
-import { SITEMAP_MAX_URLS } from "@/lib/sitemap";
+import {
+  JOURNAL_SITEMAP_SHARDS,
+  SITEMAP_CACHE_SHARD_SIZE,
+} from "@/lib/sitemap";
 
 describe("journal sitemap shards", () => {
   beforeEach(() => {
     mocks.findMany.mockReset();
   });
 
-  it("enumerates four sitemaps without touching the database", async () => {
-    await expect(generateSitemaps()).resolves.toEqual([
-      { id: 0 },
-      { id: 1 },
-      { id: 2 },
-      { id: 3 },
-    ]);
+  it("enumerates every shard without touching the database", async () => {
+    await expect(generateSitemaps()).resolves.toEqual(
+      Array.from({ length: JOURNAL_SITEMAP_SHARDS }, (_, id) => ({ id })),
+    );
     expect(mocks.findMany).not.toHaveBeenCalled();
   });
 
@@ -49,8 +49,8 @@ describe("journal sitemap shards", () => {
     ]);
     expect(mocks.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        skip: SITEMAP_MAX_URLS,
-        take: SITEMAP_MAX_URLS,
+        skip: SITEMAP_CACHE_SHARD_SIZE,
+        take: SITEMAP_CACHE_SHARD_SIZE,
         orderBy: { id: "asc" },
       }),
     );

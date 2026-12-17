@@ -15,7 +15,7 @@ export default function TermsOfServicePage() {
       <div className="mx-auto max-w-4xl px-2 sm:px-4">
         <h1 className="sb-heading text-center">Terms of Service</h1>
         <p className="sb-subtitle mt-4 text-center">
-          Last updated: November 22, 2026
+          Last updated: December 17, 2026
         </p>
 
         <div className="prose prose-lg prose-slate mx-auto mt-8 dark:prose-invert dark:prose-a:text-blue-300 dark:prose-strong:text-slate-100">
@@ -119,7 +119,9 @@ export default function TermsOfServicePage() {
           <p>
             You retain all ownership rights to the content you post on
             ScholarBase, including publications, blog posts, comments, feed
-            updates, survey responses, and any other materials
+            updates, survey responses, Scholar Synth project inputs and saved
+            extraction results, Learning Zone questions, explanations,
+            corrections, and mock responses, and any other materials
             (&ldquo;Content&rdquo;).
           </p>
 
@@ -188,7 +190,8 @@ export default function TermsOfServicePage() {
             </li>
           </ul>
 
-          <h2>6. Scholar Shield and AI Tools</h2>
+          <h2>6. Scholar Shield, Scholar Synth, Learning Zone, and AI Tools</h2>
+          <h3>6.1 Scholar Shield</h3>
           <p>
             Scholar Shield provides an on-device AI writing-risk detector and
             three optional rewriting paths: local Gemini Nano in supported
@@ -226,6 +229,76 @@ export default function TermsOfServicePage() {
           <p>
             Scholar Shield requires a signed-in account. We may rate-limit or
             suspend Shield access for abuse.
+          </p>
+
+          <h3>6.2 Scholar Synth</h3>
+          <p>
+            Scholar Synth is an AI-assisted systematic literature review tool.
+            Search results, screening data, grounded extractions, citation
+            quotes, journal-tier badges, PRISMA counts, and synthesis reports
+            are research aids, not guarantees of accuracy. By using Scholar
+            Synth you agree to the following:
+          </p>
+          <ul>
+            <li>
+              <strong>Verify all outputs:</strong> Automated extraction and
+              synthesis can be incomplete, inaccurate, or omit relevant
+              research. Verify every citation, quote, extracted value, and
+              conclusion against the underlying source paper before relying on
+              it.
+            </li>
+            <li>
+              <strong>Your rights to documents:</strong> Only upload or process
+              documents you own or have permission to process. Do not submit
+              full text in violation of copyright or license terms. Local
+              files are parsed in your browser, and the text submitted for
+              extraction or synthesis is sent to our AI sub-processors as
+              described in our <a href="/privacy">Privacy Policy</a>.
+            </li>
+            <li>
+              <strong>Public pages:</strong> Protocols you choose to make public
+              and eligible Scholar Synth paper pages generated from public
+              metadata and Open Access sources may be publicly viewable and
+              indexed. Do not include confidential or sensitive personal data
+              in public projects. We may correct, remove, or stop publishing
+              generated pages at any time.
+            </li>
+            <li>
+              <strong>Bring your own key (BYOK):</strong> If you supply your own
+              Gemini API key, you are responsible for that key, its security,
+              usage charges, and compliance with Google&apos;s terms. The key is
+              stored in your browser&apos;s localStorage and sent to our server
+              only to make the request you initiate; we do not save it in our
+              database.
+            </li>
+            <li>
+              <strong>Quotas and fair use:</strong> Free daily quotas and rate
+              limits apply to shared AI features and may change. We may
+              rate-limit or suspend access for abuse.
+            </li>
+          </ul>
+
+          <h3>6.3 Learning Zone</h3>
+          <p>
+            Learning Zone questions, answer keys, explanations, correction
+            reports, mock scores, and leaderboards are community and study aids,
+            not official examination material or a guarantee of correctness.
+            Always confirm exam patterns, dates, notifications, results, and
+            official answer keys with the relevant examination authority. You
+            are responsible for the questions, explanations, corrections, and
+            other content you submit. Deleted accounts are excluded from
+            leaderboards, but public questions and comments may remain
+            anonymized as described in our{" "}
+            <a href="/privacy">Privacy Policy</a>.
+          </p>
+
+          <h3>6.4 General AI and Study Content</h3>
+          <p>
+            Scholar Shield, Scholar Synth, and Learning Zone outputs do not
+            constitute legal, medical, financial, academic, or professional
+            advice. You are responsible for independently checking all outputs
+            before using them in research, submissions, examinations, or
+            decisions.
           </p>
 
           <h2>7. Copyright and DMCA Compliance</h2>
@@ -273,6 +346,11 @@ export default function TermsOfServicePage() {
             posted by its users. We do not verify, endorse, or guarantee the
             accuracy, completeness, or usefulness of any Content. You rely on
             Content at your own risk.
+          </p>
+          <p>
+            Scholar Synth also relies on third-party scholarly metadata and AI
+            services, including OpenAlex, Google Gemini, and Groq Cloud. We do
+            not control their availability, accuracy, or outputs.
           </p>
           <p>
             The Service may contain links to third-party websites or resources.

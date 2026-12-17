@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(result);
   } catch (err) {
     console.error("[cron/enrich-synth-papers]", err);
-    return NextResponse.json({ success: false, error: "ScholarSynth enrichment cron failed" }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Scholar Synth enrichment cron failed" }, { status: 500 });
   } finally {
     release();
   }

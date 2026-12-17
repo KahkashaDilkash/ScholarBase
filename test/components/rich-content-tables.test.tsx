@@ -29,6 +29,36 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.restoreAllMocks();
+});
+
+/**
+ * Exam-imported LaTeX often carries a trailing `%` comment marker. KaTeX's
+ * default strict mode warns `commentAtEnd` on every render — one log line per
+ * page view on the server. Both pipelines (`RichContent` markdown and
+ * `InlineMarkdown` table cells) must silence strict warnings while still
+ * typesetting.
+ */
+it("does not warn when a rich body ends math with a comment marker", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+  act(() => {
+    root.render(<RichContent content={"Rate $x %$"} />);
+  });
+
+  expect(container.querySelector(".katex")).not.toBeNull();
+  expect(warn).not.toHaveBeenCalled();
+});
+
+it("does not warn when a table cell ends math with a comment marker", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+  act(() => {
+    root.render(<RichContent content={"| Rate |\n| --- |\n| $x %$ |"} />);
+  });
+
+  expect(container.querySelector("td .katex")).not.toBeNull();
+  expect(warn).not.toHaveBeenCalled();
 });
 
 it("renders inline markdown and math inside table cells", () => {

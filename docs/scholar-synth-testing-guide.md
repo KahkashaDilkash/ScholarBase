@@ -1,13 +1,13 @@
-# ScholarSynth — Complete Beginner-Friendly QA & End-to-End Testing Guide
+# Scholar Synth — Complete Beginner-Friendly QA & End-to-End Testing Guide
 
 > **Audience:** QA testers, engineers, and product reviewers—**no prior knowledge of academic research or systematic literature reviews is required.**  
-> **Purpose:** Walk through every single screen, button, keyboard shortcut, API endpoint, mobile layout, security rule, and edge case of **ScholarSynth** from start to finish.
+> **Purpose:** Walk through every single screen, button, keyboard shortcut, API endpoint, mobile layout, security rule, and edge case of **Scholar Synth** from start to finish.
 
 ---
 
 ## 1. Plain-English Glossary (Read First if You Are New to Academic Reviews)
 
-Before testing, here is what every academic term inside ScholarSynth means in plain English:
+Before testing, here is what every academic term inside Scholar Synth means in plain English:
 
 | Term | Plain-English Meaning |
 | --- | --- |
@@ -19,7 +19,7 @@ Before testing, here is what every academic term inside ScholarSynth means in pl
 | **WoS (`SSCI`, `SCIE`, `AHCI`, `ESCI`)** | *Web of Science* elite journal indexes (Social Sciences, Science, Arts & Humanities, Emerging Sources). |
 | **JCR Impact Factor (`IF`)** | Average yearly citations per article in a journal (e.g., `IF 7.6`). |
 | **DOI** | *Digital Object Identifier* — a permanent ID link for a paper (e.g., `10.1016/j.jcorpfin.2024.102`). Used to detect duplicate papers accurately. |
-| **ISSN / ISSN-L** | An 8-digit ID number for a **journal** (e.g., `0929-1199`), similar to a book's ISBN. ScholarSynth matches paper ISSNs against ScholarBase's `Journal` table to attach ABDC/Scopus/WoS badges. |
+| **ISSN / ISSN-L** | An 8-digit ID number for a **journal** (e.g., `0929-1199`), similar to a book's ISBN. Scholar Synth matches paper ISSNs against ScholarBase's `Journal` table to attach ABDC/Scopus/WoS badges. |
 | **`.ris` / `.bib` / `.csv` Exports** | Standard text file formats that research databases (Scopus, Web of Science, PubMed, Zotero) export when you download a list of search results. |
 | **PICO / SPIDER / PCC** | Structured brainstorming templates for breaking a research question into keyword groups (e.g., **P**opulation + **I**ntervention + **C**omparator + **O**utcome) to build `AND` / `OR` search formulas (**Boolean queries**). |
 | **Two-Stage Screening** | Real PRISMA reviews screen twice: **Stage 1 (`Title & Abstract`)** rejects obviously unrelated papers quickly; **Stage 2 (`Full-Text`)** checks the full PDF and requires choosing an **Exclusion Reason** (e.g., *"Wrong population"*). |
@@ -27,7 +27,7 @@ Before testing, here is what every academic term inside ScholarSynth means in pl
 | **Citation Snowballing** | Using 1 great paper to find more papers: **Backward Snowballing** = papers listed in its bibliography (`referenced_works`); **Forward Snowballing** = newer papers that cited it (`cited_by`). |
 | **Active Learning (`AI Priority`)** | After you include a few good papers, local AI (`all-MiniLM-L6-v2` embeddings, no external LLM needed) scores remaining unscreened papers by topic similarity and bubbles the best ones to the top. |
 | **OA PDF vs. Paywalled PDF** | **Open Access (OA) PDF** = legally free online PDF. **Paywalled PDF** = behind a university subscription; users drop this file locally into their browser so copyrighted PDFs **never** upload to ScholarBase's server. |
-| **Verbatim Quote Verification** | When Gemini extracts a fact (e.g., `"Sample size: 1,240 firms"`), it must also return the exact sentence copied from the paper. ScholarSynth runs a deterministic text check to badge it **Verified Quote** (green) or **Check Source** (amber). |
+| **Verbatim Quote Verification** | When Gemini extracts a fact (e.g., `"Sample size: 1,240 firms"`), it must also return the exact sentence copied from the paper. Scholar Synth runs a deterministic text check to badge it **Verified Quote** (green) or **Check Source** (amber). |
 | **BYOK (Bring Your Own Key)** | Free users get `15` AI extractions/day and `5` syntheses/day on ScholarBase's shared Gemini key. Power users can paste their own free Google AI Studio API key (stored only in browser `localStorage`) for unlimited extractions. |
 
 ---
@@ -60,7 +60,7 @@ Before testing live against a local, staging, or production database:
 | Project Cockpit | `/synth/[projectId]` | Project Owner + Invited Collaborators |
 | Public Protocol Page | `/synth/protocol/[slug]` | Anyone (only when `isPublicProtocol = true`) |
 | Paper Methodology Page | `/synth/papers/[slug]` | Anyone (indexed only when `isIndexable = true`) |
-| Journal Cross-Link | `/journal-finder/[id]` | Anyone (button: *"Screen papers from this journal in ScholarSynth →"*) |
+| Journal Cross-Link | `/journal-finder/[id]` | Anyone (button: *"Screen papers from this journal in Scholar Synth →"*) |
 | OpenAlex + Tier Search API | `GET /api/synth/search` | Public (IP rate-limited) & Logged-in |
 | RIS/BIB Journal Tagger API | `POST /api/synth/tag-journals` | Public (IP rate-limited, max 500/batch) |
 | DOI Metadata Backfill API | `POST /api/synth/enrich-dois` | Logged-in |
@@ -146,7 +146,7 @@ Save as `sample-library-paper.txt` (Note: the local dropzone accepts `.pdf`, `.d
 
 1. **Open `/synth` in an incognito/logged-out browser (also verify `/literature-review` redirects permanently to `/synth`).**
    - **Expect:** Hero section, creation form, and **Instant PRISMA Prep Tools** (`#free-tools`) load cleanly.
-   - **Check Sidebar:** Confirm **ScholarSynth** points directly to `/synth` in the left sidebar (desktop) and mobile drawer, right below Scholar Shield.
+   - **Check Sidebar:** Confirm **Scholar Synth** points directly to `/synth` in the left sidebar (desktop) and mobile drawer, right below Scholar Shield.
 2. **Test `Boolean Query Translator` (Default Tab in Free Toolkit):**
    - Switch between **PICO**, **SPIDER**, **PCC**, and **CUSTOM** pills → block titles update.
    - Type `"carbon pricing"` into one block and press `Enter` → pill appears; click trash icon on a pill → removes it.
@@ -181,7 +181,7 @@ Save as `sample-library-paper.txt` (Note: the local dropzone accepts `.pdf`, `.d
      - **Check** `Enable Blind Dual-Screening (Cohen's κ)`
    - Click **Create & Open Workspace** → redirects to `/synth/[projectId]`.
 4. **Verify Dashboard & Delete Modal:**
-   - Click **← All ScholarSynth Reviews** → confirm the new card shows `PICO · OWNER`, `0 Queued`, `0 Included`, `1 Reviewer`.
+   - Click **← All Scholar Synth Reviews** → confirm the new card shows `PICO · OWNER`, `0 Queued`, `0 Included`, `1 Reviewer`.
    - (Optional) Create a dummy second project, click its Trash icon → verify `ConfirmationModal` opens → confirm deletion removes it cleanly.
 
 ---
@@ -319,11 +319,11 @@ Switch to **4. PRISMA & Exports**:
 2. **Public Analyzed Papers Hub & Methodology Pages (`/synth/papers` & `/synth/papers/[slug]`):**
    - Visit `/synth/papers` → **Expect:** browseable directory with Journal Finder multi-select filters (`Scopus`, `Web of Science`, `JCR`, `SJR`, `ABDC`, `Open access`), keyword search (`?q=` automatically marked `noindex, follow`), sort (`Recently Analyzed` / `Most Cited`), and quick tier links (`ABDC A*`, `SJR Q1`, `JCR Q1`, `Web of Science Indexed`, `Diamond OA`).
    - Find a paper you extracted using **OA PDF** or **Local PDF** from a ranked journal (so `isIndexable = true` and `slug` is populated), or click any paper card on `/synth/papers`:
-     - **Expect:** Complete ABDC/SJR/JCR/Scopus/WoS badges, **Copy BibTeX / Copy APA / .BIB / .RIS** citation tools, quick **Review Dimension | Extracted Evidence** comparison table, **Structured Methodology & Evidence Breakdown** cards with verbatim quotes, clickable **Journal Profile** bridge back to `/journal-finder/[id]`, **More Analyzed Top-Tier Papers**, and **Extract & Add to ScholarSynth Matrix** CTA.
+     - **Expect:** Complete ABDC/SJR/JCR/Scopus/WoS badges, **Copy BibTeX / Copy APA / .BIB / .RIS** citation tools, quick **Review Dimension | Extracted Evidence** comparison table, **Structured Methodology & Evidence Breakdown** cards with verbatim quotes, clickable **Journal Profile** bridge back to `/journal-finder/[id]`, **More Analyzed Top-Tier Papers**, and **Extract & Add to Scholar Synth Matrix** CTA.
      - View Page Source (`Ctrl+U`): confirm `<meta name="robots" content="index, follow" />` and `<script type="application/ld+json">` (`ScholarlyArticle` + `BreadcrumbList`) when `isIndexable = true`.
    - Visit `/sitemap-index.xml` and `/synth/papers/sitemap/0.xml` → verify indexable `/synth/papers/...` URLs appear cleanly in the dedicated paper sitemap shard (and `/synth/papers` appears in `/sitemap.xml`).
 3. **Journal Finder Cross-Link:**
-   - Open any journal at `/journal-finder/[id]` → confirm **"Screen papers from this journal in ScholarSynth →"** link appears under the journal title, and **"Analyzed Top-Tier Papers in [Journal]"** lists any indexed papers belonging to that journal.
+   - Open any journal at `/journal-finder/[id]` → confirm **"Screen papers from this journal in Scholar Synth →"** link appears under the journal title, and **"Analyzed Top-Tier Papers in [Journal]"** lists any indexed papers belonging to that journal.
 
 ---
 
@@ -347,7 +347,7 @@ Switch to **4. PRISMA & Exports**:
 ### Suite 9: Background SEO Enrichment Cron & Coolify Scheduled Task (`V2`)
 
 #### How the Background Paper Enrichment Worker Operates
-Only this optional SEO enrichment endpoint (`GET /api/cron/enrich-synth-papers`) runs as a background scheduled task—all interactive ScholarSynth tools work live on demand without any cron. When triggered, each invocation performs these bounded steps:
+Only this optional SEO enrichment endpoint (`GET /api/cron/enrich-synth-papers`) runs as a background scheduled task—all interactive Scholar Synth tools work live on demand without any cron. When triggered, each invocation performs these bounded steps:
 
 1. **Security & Dual-API Availability Check:** Validates `Authorization: Bearer <CRON_SECRET>` (`verifyCronSecret()`) and reads `GEMINI_API_KEY` and `GROQ_API_KEY` (plus numbered `_1`…`_10` keys). There is no app-level provider cooldown: a `429` is handled per key by `callWithAiKeyRotation` (60 s), and the paper falls back to the other provider.
 2. **Distributed Lock:** Acquires `synth:seo-enrich:lock` (10-minute Redis TTL) so overlapping schedules return `409 locked` instead of racing.

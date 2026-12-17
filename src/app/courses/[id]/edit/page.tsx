@@ -52,7 +52,7 @@ export default async function EditCoursePage({
       title={EDIT_PAGE_TEXT.courses.title}
       description={EDIT_PAGE_TEXT.courses.description}
       backHref={`/courses/${course.id}`}
-      backLabel="Cancel and Back to Course"
+      backLabel="Cancel and Back to Research Course"
     >
       <CourseForm
         mode="edit"

@@ -35,7 +35,7 @@ import { GET as searchGet } from "@/app/api/synth/search/route";
 import { POST as tagJournalsPost } from "@/app/api/synth/tag-journals/route";
 import { GET as snowballGet } from "@/app/api/synth/snowball/route";
 
-describe("ScholarSynth API Routes", () => {
+describe("Scholar Synth API Routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     checkRateLimitMock.mockResolvedValue({ allowed: true, degraded: false });

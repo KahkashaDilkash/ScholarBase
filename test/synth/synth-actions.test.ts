@@ -32,7 +32,7 @@ import {
   submitScreeningDecisionAction,
 } from "@/app/actions/synth";
 
-describe("ScholarSynth server actions security & validation", () => {
+describe("Scholar Synth server actions security & validation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getActiveUserMock.mockResolvedValue({
@@ -89,13 +89,13 @@ describe("ScholarSynth server actions security & validation", () => {
 
   it("enforces owner role before removing a collaborator", async () => {
     assertProjectRoleMock.mockRejectedValue(
-      new Error("You do not have permission for this ScholarSynth project."),
+      new Error("You do not have permission for this Scholar Synth project."),
     );
 
     const res = await removeCollaboratorAction("proj-1", "collab-2");
     expect(res).toEqual({
       success: false,
-      error: "You do not have permission for this ScholarSynth project.",
+      error: "You do not have permission for this Scholar Synth project.",
     });
     expect(assertProjectRoleMock).toHaveBeenCalledWith("proj-1", "user-1", "OWNER");
   });
