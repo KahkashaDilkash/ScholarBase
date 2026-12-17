@@ -28,6 +28,7 @@ vi.mock("@/lib/auth", () => ({
 type FindManyArgs = Record<string, unknown>;
 
 const articleFindMany = vi.fn(async (_args?: FindManyArgs) => []);
+const examQuestionFindMany = vi.fn(async (_args?: FindManyArgs) => []);
 const eventFindMany = vi.fn(async (_args?: FindManyArgs) => [
   {
     id: "ev-1",
@@ -45,6 +46,7 @@ vi.mock("@/lib/db", () => ({
   default: {
     callForPaper: { findMany: eventFindMany },
     article: { findMany: articleFindMany },
+    examQuestion: { findMany: examQuestionFindMany },
   },
 }));
 
@@ -61,6 +63,10 @@ vi.mock("@/lib/tri-split/overlay", () => ({ getLiveOverlay }));
 const { createContentTrending, TRENDING_PAGE_SIZE } = await import(
   "@/lib/tri-split/trending"
 );
+const { getTrendingCallForPapers, getTrendingExamQuestions } = await import(
+  "@/lib/trending"
+);
+const { cardRelationsFor } = await import("@/lib/tri-split/card-relations");
 
 describe("content trending", () => {
   beforeEach(() => {
@@ -96,15 +102,49 @@ describe("content trending", () => {
 
   it("requests no viewer state in the cached batch", async () => {
     await createContentTrending({
-      module: "CALL_FOR_PAPER",
-      tag: "callForPapers",
-      type: "callForPaper",
+      module: "ARTICLE",
+      tag: "articles",
+      type: "article",
     }).fetch();
 
+    const args = articleFindMany.mock.calls[0][0]!;
+    const include = args.include as Record<string, unknown>;
+    // The batch has to be shareable: relation projections only, never the
+    // viewer's votes, bookmarks or follow graph.
+    expect(Object.keys(include).sort()).toEqual(["author"]);
+    for (const forbidden of ["votes", "bookmarks", "followers"]) {
+      expect(include[forbidden]).toBeUndefined();
+    }
+    expect(
+      (include.author as { select?: Record<string, unknown> }).select?.followers,
+    ).toBeUndefined();
+  });
+
+  it("includes the exam question relations its card renders", async () => {
+    await getTrendingExamQuestions();
+
+    const args = examQuestionFindMany.mock.calls[0][0]!;
+    expect(args.include).toEqual(cardRelationsFor("EXAM_QUESTION"));
+    expect(args.include).toMatchObject({
+      subject: { select: expect.objectContaining({ name: true, slug: true }) },
+      unit: {
+        select: expect.objectContaining({ unitNumber: true, title: true }),
+      },
+      paper: { select: expect.objectContaining({ year: true, session: true }) },
+      questionGroup: {
+        select: expect.objectContaining({ stimulusText: true, imageUrl: true }),
+      },
+    });
+  });
+
+  it("includes the call-for-paper journal relation its card renders", async () => {
+    await getTrendingCallForPapers();
+
     const args = eventFindMany.mock.calls[0][0]!;
-    // The batch has to be shareable, so the only relation it may read is the
-    // author projection. Votes and bookmarks come from the overlay.
-    expect(Object.keys(args.include as object).sort()).toEqual(["author"]);
+    expect(args.include).toEqual(cardRelationsFor("CALL_FOR_PAPER"));
+    expect(args.include).toMatchObject({
+      journal: { select: { id: true, title: true } },
+    });
   });
 
   it("stamps the TrendingItem discriminator and the raw score", async () => {

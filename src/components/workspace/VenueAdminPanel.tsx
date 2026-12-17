@@ -168,7 +168,7 @@ function CreateVenueCard() {
 
         {step === "identity" ? <section className="space-y-5">
           <header><h3 className="text-lg font-semibold text-slate-950 dark:text-slate-50">Give it a clear identity</h3><p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">Readers will see this name and URL on every article, issue, and citation.</p></header>
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <FieldLabel htmlFor="venue-name" tip="The title readers will see and the title that should match your ISSN application.">Name</FieldLabel>
               <input id="venue-name" type="text" value={name} onChange={(event) => updateDraftField("name", event.target.value)} maxLength={MAX_VENUE_NAME} className="sb-input" placeholder="Indian Journal of Optics" autoFocus />
@@ -446,7 +446,7 @@ function VenueCard({ venue }: { venue: VenueAdminRow }) {
               },
             ]);
           }}
-          className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto]"
+          className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto]"
         >
           <input type="hidden" name="venueId" value={venue.id} />
           <div>
@@ -531,7 +531,7 @@ export function VenueAdminPanel({ venues }: { venues: VenueAdminRow[] }) {
         </div>
 
         {venues.length > 0 ? (
-          <div className="sb-card grid gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+          <div className="sb-card grid grid-cols-1 gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
             <div className="relative">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"

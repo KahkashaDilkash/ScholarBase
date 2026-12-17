@@ -99,7 +99,7 @@ function PublishForm({ candidate }: { candidate: PublishCandidate }) {
         </Field>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {candidate.venueType === "CONFERENCE" ? <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900 dark:border-blue-500/30 dark:bg-blue-900/20 dark:text-blue-100">{candidate.editionLabel ?? "No edition assigned"}{candidate.editionVolume ? ` · proceedings volume ${candidate.editionVolume}` : " · assign a volume in edition settings"}</p> : null}
         <Field
           label="Volume"
@@ -143,7 +143,7 @@ function PublishForm({ candidate }: { candidate: PublishCandidate }) {
         </Field>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field
           label="First page"
           tooltip="The first page in the issue. Letters and digits are allowed for e-locators such as e0123."

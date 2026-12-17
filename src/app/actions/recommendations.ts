@@ -8,6 +8,10 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { readFormValue, assertRichTextWithinLimit } from "@/lib/form";
 import { MAX_RECOMMENDATION_FEEDBACK } from "@/lib/constants";
 import { revalidateBookmarkersForDeletedContent, revalidateProfileContent } from "@/lib/tri-split/modules/profile-tab";
+import {
+  CARD_AUTHOR_SELECT,
+  cardRelationsFor,
+} from "@/lib/tri-split/card-relations";
 import { hideContentActivity } from "@/lib/activity";
 import { notifyFollowersOfActivity, notifyUserById, deleteAllNotificationsForContent, deleteAuthorNotificationsForContent } from "@/lib/notifications";
 
@@ -102,12 +106,10 @@ export async function createRecommendation(
         // Include the relations the client-side caches expect so optimistic
         // list updates render correctly (owner detection, header, etc.)
         include: {
+          ...cardRelationsFor("RECOMMENDATION"),
           author: {
             select: {
-              id: true,
-              name: true,
-              handle: true,
-              avatarUrl: true, institutionVerifiedAt: true,
+              ...CARD_AUTHOR_SELECT,
               followers: {
                 where: { followerId: user.id },
                 select: { followerId: true },
@@ -262,9 +264,7 @@ export async function updateRecommendation(
         },
         include: {
           // Include relations so client caches render owner/header correctly
-          author: {
-            select: { id: true, name: true, handle: true, avatarUrl: true, institutionVerifiedAt: true },
-          },
+          ...cardRelationsFor("RECOMMENDATION"),
           supervisor: { select: { id: true, name: true } },
         },
       });

@@ -154,7 +154,7 @@ export default function RecommendationForm({
         </Select>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <div>
         <FieldLabel tip={RECOMMENDATION_TURNAROUND_TIP}>
           Feedback Turnaround Time (days)

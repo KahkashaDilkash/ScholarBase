@@ -16,6 +16,7 @@ import { andWhereClauses, buildFilterWhere } from "@/lib/list-filters/where";
 
 import { createTriSplitList, type TriSplitLoader } from "./index";
 import { reviveDates } from "./cache";
+import { cardRelationsFor } from "./card-relations";
 import { MODERATION_STATE_KEYS, type StitchOptions } from "./stitch";
 
 /** The counter triple every content module materializes. */
@@ -237,7 +238,9 @@ export function createContentList(
     tag: args.tag,
     model: config.model,
     where: args.where,
-    select: args.select,
+    // Shared card relations first, so a module's own projection can override
+    // any entry (the feed supplies its own author block).
+    select: { ...cardRelationsFor(args.module), ...args.select },
     searchFields: args.searchFields,
     filterSpec: args.filters,
     sorts: args.sorts,

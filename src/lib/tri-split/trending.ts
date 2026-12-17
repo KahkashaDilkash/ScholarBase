@@ -27,8 +27,11 @@
  *  2. The projection is `include` (all scalars), not an explicit `select`. The
  *     Trending tab renders the same cards as the All tab but through a looser
  *     `TrendingItem` type, so a hand-written projection here would be a second
- *     thing to keep in step with every card. `dateKeys` therefore comes from
- *     the DMMF (see `./dates`) instead of a literal list.
+ *     thing to keep in step with every card. Relations a card actually renders
+ *     beyond the author come from the shared `cardRelationsFor` map (see
+ *     `card-relations.ts`), because `include` alone only reaches scalars.
+ *     `dateKeys` therefore comes from the DMMF (see `./dates`) instead of a
+ *     literal list.
  */
 import { revalidateTag } from "next/cache";
 
@@ -37,6 +40,7 @@ import prisma from "@/lib/db";
 import { ENTITY_CONFIG, type ModuleKey } from "@/lib/transactions";
 
 import { createCachedPage } from "./cache";
+import { cardRelationsFor, CARD_SCHOLAR_SELECT } from "./card-relations";
 import { MODERATION_STATE_KEYS } from "./stitch";
 import { dateKeysForModel, pascal } from "./dates";
 import { getLiveOverlay } from "./overlay";
@@ -44,15 +48,6 @@ import { stitchLiveState, type StitchOptions } from "./stitch";
 
 /** How many rows a Trending tab shows. Fixed, like the existing `take: 10`. */
 export const TRENDING_PAGE_SIZE = 10;
-
-/** The author projection the Trending cards render, unchanged from before. */
-const AUTHOR_SELECT = {
-  id: true,
-  name: true,
-  handle: true,
-  avatarUrl: true,
-  institutionVerifiedAt: true,
-} as const;
 
 /** Counter columns overlaid live for every viewer. */
 const TRENDING_COUNTER_KEYS = [
@@ -91,7 +86,9 @@ export function createContentTrending(args: {
       (prismaDelegate(config.model).findMany({
         // RULE 4: soft-deleted rows never reach a public list.
         where: { isDeleted: false, ...args.where },
-        include: { author: { select: AUTHOR_SELECT } },
+        // The same shared relation projection the All tab selects, so a
+        // relation-backed chip cannot appear on one tab and vanish on the other.
+        include: cardRelationsFor(args.module),
         // RULE 2: ranked by the materialized score, never computed on read.
         orderBy: { trendingScore: "desc" },
         take: TRENDING_PAGE_SIZE,
@@ -162,16 +159,8 @@ export function createScholarsTrending(): TrendingLoader<Record<string, unknown>
   // No `followers` filter here: that relation IS viewer state, and baking it
   // into a shared cached entry would leak one visitor's follow graph to another.
   const select = {
-    id: true,
-    name: true,
-    handle: true,
-    avatarUrl: true,
-    institutionVerifiedAt: true,
-    bio: true,
-    reputation: true,
+    ...CARD_SCHOLAR_SELECT,
     trendingScore: true,
-    followersCount: true,
-    followingCount: true,
   } as unknown as Record<string, unknown>;
 
   const loadBatch = createCachedPage<Record<string, unknown>, []>(

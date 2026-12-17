@@ -133,6 +133,30 @@ describe("MockLauncherClient paper discovery", () => {
     );
   });
 
+  it("bounds the drill select grid to one column on narrow viewports", () => {
+    act(() => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <ToastProvider>
+            <MockLauncherClient
+              subjects={subjects}
+              papers={papers(EXAM_LIST_PAGE_SIZE)}
+              initialFilterValues={{}}
+            />
+          </ToastProvider>
+        </QueryClientProvider>,
+      );
+    });
+
+    const selects = Array.from(
+      container.querySelectorAll<HTMLSelectElement>('select[name], select'),
+    );
+    const drillGrid = selects[0]?.closest("form")?.querySelector("div.grid");
+    expect(drillGrid).not.toBeNull();
+    expect(drillGrid?.className).toContain("grid-cols-1");
+    expect(drillGrid?.className).toContain("sm:grid-cols-3");
+  });
+
   it("loads the next page with the active subject filter and a cursor", async () => {
     act(() => {
       root.render(

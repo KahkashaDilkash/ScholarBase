@@ -245,7 +245,7 @@ export function VenueSettingsForm({ venue, section = "general", onContinue, cont
       </>}
       {section === "general" && <section className="sb-card space-y-4">
         <div><h2 className="sb-heading text-lg">{venue.name}</h2><p className="mt-1 text-base text-slate-600 dark:text-slate-300">{venue.type === "JOURNAL" ? "Journal" : "Conference"} profile and publishing metadata.</p></div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <TextField id={`${venue.id}-name`} name="name" label="Venue name" value={draft.name} onValueChange={(value) => updateDraftField("name", value)} maxLength={MAX_VENUE_NAME} required tip="The public name of the journal or conference. Changing it does not change the permanent URL." />
           <TextField id={`${venue.id}-editor`} name="editorName" label="Editor-in-chief" value={draft.editorName} onValueChange={(value) => updateDraftField("editorName", value)} maxLength={MAX_VENUE_EDITOR_NAME} required tip="The named editor shown in public metadata and required before publishing." />
           <TextField id={`${venue.id}-affiliation`} name="editorAffiliation" label="Editor affiliation" optional value={draft.editorAffiliation} onValueChange={(value) => updateDraftField("editorAffiliation", value)} maxLength={MAX_VENUE_EDITOR_AFFILIATION} tip="The editor's institution or department." />
@@ -407,7 +407,7 @@ export function VenueSettingsForm({ venue, section = "general", onContinue, cont
         <div className="space-y-4">
           {board.map((row, index) => (
             <div key={index} className="rounded-lg border border-(--card-border) p-4">
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <TextField id={`${venue.id}-board-name-${index}`} name="boardName" label="Name" value={row.name} onValueChange={(value) => updateBoard(index, "name", value)} maxLength={MAX_VENUE_BOARD_NAME} required tip="The board member's public name." />
                 <TextField id={`${venue.id}-board-role-${index}`} name="boardRoleTitle" label="Role" value={row.roleTitle} onValueChange={(value) => updateBoard(index, "roleTitle", value)} maxLength={MAX_VENUE_BOARD_ROLE} required tip="For example, Associate Editor or Advisory Board Member." />
                 <TextField id={`${venue.id}-board-affiliation-${index}`} name="boardAffiliation" label="Affiliation" optional value={row.affiliation} onValueChange={(value) => updateBoard(index, "affiliation", value)} maxLength={MAX_VENUE_BOARD_AFFILIATION} tip="Institution or department, if available." />
@@ -514,7 +514,7 @@ export function VenueSettingsPanel({
             }
             /6 ready)
           </summary>
-          <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
+          <ul className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {issnReadinessChecklist({
               ...selected,
               boardMemberCount: selected.board.length,

@@ -782,7 +782,7 @@ export default function SurveyForm({
               {blocks.map((block, i) => (
                 <div
                   key={block.id}
-                  className="grid gap-3 border-t border-slate-200 bg-transparent p-0 pt-3 first:border-t-0 first:pt-0 dark:border-slate-700 sm:flex sm:flex-wrap sm:items-center sm:gap-2 sm:rounded-lg sm:border sm:bg-slate-50 sm:p-2 sm:dark:bg-slate-800"
+                  className="grid grid-cols-1 gap-3 border-t border-slate-200 bg-transparent p-0 pt-3 first:border-t-0 first:pt-0 dark:border-slate-700 sm:flex sm:flex-wrap sm:items-center sm:gap-2 sm:rounded-lg sm:border sm:bg-slate-50 sm:p-2 sm:dark:bg-slate-800"
                 >
                   <input
                     type="text"

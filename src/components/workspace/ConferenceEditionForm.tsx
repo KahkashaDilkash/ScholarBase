@@ -80,7 +80,7 @@ export function ConferenceEditionForm({ venueId }: { venueId: string }) {
   });
 
   return (
-    <form action={action} className="mt-4 grid gap-4 sm:grid-cols-2">
+    <form action={action} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
       <input type="hidden" name="venueId" value={venueId} />
       <div className="sm:col-span-2 border-b border-(--card-border) pb-1"><h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Edition identity</h3><p className="mt-1 text-xs text-slate-500">Define the occurrence and its permanent citation key.</p></div>
       <div><FieldLabel htmlFor={`${venueId}-edition-year`} tip="The calendar year of this actual conference occurrence.">Year</FieldLabel><input required id={`${venueId}-edition-year`} name="year" type="number" min="2000" max="2200" className="sb-input" placeholder="2027" {...input("year")} /></div>

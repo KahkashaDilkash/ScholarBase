@@ -51,6 +51,7 @@ describe("Select", () => {
     expect(wrapper).not.toBeNull();
     expect(trigger).not.toBeNull();
     expect(wrapper?.className).toContain("min-w-0");
+    expect(wrapper?.className).toContain("max-w-full");
     expect(wrapper?.className).toContain("w-full");
     expect(wrapper?.className).not.toContain("border");
     expect(wrapper?.className).not.toContain("rounded-lg");

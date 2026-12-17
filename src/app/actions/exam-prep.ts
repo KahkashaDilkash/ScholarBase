@@ -25,6 +25,7 @@ import {
   revalidateContent,
 } from "@/lib/tri-split/modules/registry";
 import { normalizePageSize } from "@/lib/tri-split/cache";
+import { CARD_AUTHOR_SELECT } from "@/lib/tri-split/card-relations";
 import {
   buildQuestionSlug,
   createExamQuestionSchema,
@@ -37,14 +38,6 @@ import {
   updateExamQuestionSchema,
 } from "@/lib/exam-prep/validation";
 import { INITIAL_SYLLABUS_SUBJECTS } from "@/lib/exam-prep/syllabus";
-
-const AUTHOR_SELECT = {
-  id: true,
-  name: true,
-  handle: true,
-  avatarUrl: true,
-  institutionVerifiedAt: true,
-} as const;
 
 async function ensureSyllabusSeeded() {
   for (const subj of INITIAL_SYLLABUS_SUBJECTS) {
@@ -212,7 +205,7 @@ export const getExamQuestionBySlugOrId = cache(
       include: {
         author: {
           select: {
-            ...AUTHOR_SELECT,
+            ...CARD_AUTHOR_SELECT,
             ...(viewerId
               ? {
                   followers: {
@@ -240,7 +233,7 @@ export const getExamQuestionBySlugOrId = cache(
           orderBy: [{ totalVotes: "desc" }, { createdAt: "desc" }],
           take: COMMENT_PAGE_SIZE,
           include: {
-            author: { select: AUTHOR_SELECT },
+            author: { select: CARD_AUTHOR_SELECT },
             ...(viewerId
               ? { votes: { where: { userId: viewerId }, select: { voteType: true } } }
               : {}),

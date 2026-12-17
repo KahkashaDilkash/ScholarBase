@@ -8,6 +8,10 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { readFormValue, assertRichTextWithinLimit } from "@/lib/form";
 import { MAX_JOURNAL_REVIEW_FEEDBACK } from "@/lib/constants";
 import { revalidateBookmarkersForDeletedContent, revalidateProfileContent } from "@/lib/tri-split/modules/profile-tab";
+import {
+  CARD_AUTHOR_SELECT,
+  cardRelationsFor,
+} from "@/lib/tri-split/card-relations";
 import { hideContentActivity } from "@/lib/activity";
 import { notifyFollowersOfActivity, notifyUserById, deleteAllNotificationsForContent, deleteAuthorNotificationsForContent } from "@/lib/notifications";
 
@@ -39,6 +43,7 @@ export async function getJournalReviews(
     take,
     orderBy: { createdAt: "desc" },
     select: {
+      ...cardRelationsFor("JOURNAL_REVIEW"),
       id: true,
       createdAt: true,
       updatedAt: true,
@@ -53,17 +58,12 @@ export async function getJournalReviews(
       authorId: true,
       author: {
         select: {
-          id: true,
-          name: true,
-          handle: true,
-          avatarUrl: true,
-          institutionVerifiedAt: true,
+          ...CARD_AUTHOR_SELECT,
           followers: userId
             ? { where: { followerId: userId }, select: { followerId: true } }
             : false,
         },
       },
-      journal: { select: { id: true, title: true } },
       totalVotes: true,
       totalBookmarks: true,
       totalComments: true,
@@ -213,20 +213,16 @@ export async function createJournalReview(
         // Include the relations the client-side caches expect so optimistic
         // list updates render correctly (owner detection, header, etc.)
         include: {
+          ...cardRelationsFor("JOURNAL_REVIEW"),
           author: {
             select: {
-              id: true,
-              name: true,
-              handle: true,
-              avatarUrl: true,
-              institutionVerifiedAt: true,
+              ...CARD_AUTHOR_SELECT,
               followers: {
                 where: { followerId: user.id },
                 select: { followerId: true },
               },
             },
           },
-          journal: { select: { id: true, title: true } },
           votes: { where: { userId: user.id }, select: { voteType: true } },
           bookmarks: { where: { userId: user.id }, select: { id: true } },
         },
@@ -384,16 +380,7 @@ export async function updateJournalReview(
           editedAt: new Date(),
         },
         include: {
-          author: {
-            select: {
-              id: true,
-              name: true,
-              handle: true,
-              avatarUrl: true,
-              institutionVerifiedAt: true,
-            },
-          },
-          journal: { select: { id: true, title: true } },
+          ...cardRelationsFor("JOURNAL_REVIEW"),
         },
       });
 

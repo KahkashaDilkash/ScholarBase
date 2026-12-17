@@ -404,7 +404,7 @@ export function OutreachPanel() {
 
       {view === "contacts" ? (
         <>
-          <div className="grid gap-6 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-3 lg:grid-cols-4">
             <div className="col-span-3 sm:col-span-2">
               <OutreachForm onCreated={showFirstPage} />
             </div>

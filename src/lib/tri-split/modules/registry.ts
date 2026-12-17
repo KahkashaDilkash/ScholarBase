@@ -46,6 +46,7 @@ import {
   CONTENT_COUNTER_KEYS,
   type ContentListArgs,
 } from "../content";
+import { CARD_SCHOLAR_SELECT } from "../card-relations";
 import { revalidateProfileContent } from "./profile-tab";
 import { reviveDates } from "../cache";
 
@@ -67,44 +68,7 @@ const ARTICLE_SELECT = {
   totalVotes: true,
   totalBookmarks: true,
   totalComments: true,
-  author: {
-    select: {
-      id: true,
-      name: true,
-      handle: true,
-      avatarUrl: true,
-      institutionVerifiedAt: true,
-    },
-  },
 } as unknown as Record<string, unknown>;
-
-/**
- * Viewer-agnostic scholar projection. Deliberately has no `followers` filter:
- * that relation IS the identity leak this shape removes. Follow state arrives
- * from the live overlay instead.
- */
-const SCHOLAR_SELECT = {
-  id: true,
-  name: true,
-  handle: true,
-  avatarUrl: true,
-  institutionVerifiedAt: true,
-  bio: true,
-  reputation: true,
-  createdAt: true,
-  // RULE 6: materialized counters, not a live COUNT(*) subquery.
-  followersCount: true,
-  followingCount: true,
-} as unknown as Record<string, unknown>;
-
-/** The author projection every content card renders. */
-const AUTHOR_SELECT = {
-  id: true,
-  name: true,
-  handle: true,
-  avatarUrl: true,
-  institutionVerifiedAt: true,
-} as const;
 
 /** RULE 2: materialized counters and moderation flags, never relation counts. */
 const COMMON_TAIL = {
@@ -118,9 +82,6 @@ const COMMON_TAIL = {
 } as const;
 
 const DATES = ["createdAt", "updatedAt", "editedAt"] as const;
-
-/** Shorthand: author block appended to a projection. */
-const AUTHOR = { select: AUTHOR_SELECT } as unknown as Record<string, unknown>;
 
 /**
  * Per-module config, keyed by `ENTITY_CONFIG` module name.
@@ -204,7 +165,7 @@ export const CONTENT_LIST_CONFIGS = {
         model: "user",
         where: { isDeleted: false },
         keyParts: ["latest"],
-        select: SCHOLAR_SELECT,
+        select: { ...CARD_SCHOLAR_SELECT },
         orderBy: { createdAt: "desc" },
         dateKeys: ["createdAt"],
         counterKeys: ["reputation", "followersCount", "followingCount"],
@@ -222,7 +183,7 @@ export const CONTENT_LIST_CONFIGS = {
         model: "user",
         where: { isDeleted: false },
         keyParts: ["reputation"],
-        select: SCHOLAR_SELECT,
+        select: { ...CARD_SCHOLAR_SELECT },
         orderBy: { reputation: "desc", createdAt: "desc" },
         dateKeys: ["createdAt"],
         counterKeys: ["reputation", "followersCount", "followingCount"],
@@ -253,7 +214,6 @@ export const CONTENT_LIST_CONFIGS = {
       editedAt: true,
       authorId: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
     } as unknown as Record<string, unknown>,
     searchFields: [
       { field: "title" },
@@ -283,7 +243,6 @@ export const CONTENT_LIST_CONFIGS = {
       editedAt: true,
       authorId: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
     } as unknown as Record<string, unknown>,
     searchFields: [{ field: "title" }, { field: "message" }],
     dateKeys: DATES,
@@ -306,7 +265,6 @@ export const CONTENT_LIST_CONFIGS = {
       editedAt: true,
       authorId: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
     } as unknown as Record<string, unknown>,
     searchFields: [
       { field: "name" },
@@ -338,7 +296,6 @@ export const CONTENT_LIST_CONFIGS = {
       editedAt: true,
       authorId: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
     } as unknown as Record<string, unknown>,
     searchFields: [
       { field: "title" },
@@ -379,7 +336,6 @@ export const CONTENT_LIST_CONFIGS = {
       editedAt: true,
       authorId: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
     } as unknown as Record<string, unknown>,
     searchFields: [
       { field: "title" },
@@ -437,7 +393,6 @@ export const CONTENT_LIST_CONFIGS = {
       authorId: true,
       isAnonymous: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
     } as unknown as Record<string, unknown>,
     searchFields: [
       { field: "title" },
@@ -473,7 +428,6 @@ export const CONTENT_LIST_CONFIGS = {
       editedAt: true,
       authorId: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
     } as unknown as Record<string, unknown>,
     searchFields: [
       { field: "title" },
@@ -522,11 +476,6 @@ export const CONTENT_LIST_CONFIGS = {
       editedAt: true,
       authorId: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
-      subject: { select: { id: true, name: true, slug: true, code: true } },
-      unit: { select: { id: true, unitNumber: true, code: true, title: true, slug: true } },
-      paper: { select: { id: true, title: true, slug: true, year: true, session: true, shift: true, cycleKey: true } },
-      questionGroup: { select: { id: true, title: true, stimulusText: true, imageUrl: true, imageAlt: true } },
     } as unknown as Record<string, unknown>,
     searchFields: [{ field: "stem" }, { field: "topic" }],
     buildWhere: (args: Record<string, unknown>) => ({
@@ -567,7 +516,6 @@ export const CONTENT_LIST_CONFIGS = {
       editedAt: true,
       authorId: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
     } as unknown as Record<string, unknown>,
     searchFields: [{ field: "title" }, { field: "description" }],
     dateKeys: DATES,
@@ -587,7 +535,6 @@ export const CONTENT_LIST_CONFIGS = {
       location: true,
       publisher: true,
       journalId: true,
-      journal: { select: { id: true, title: true } },
       deadline: true,
       description: true,
       imageUrl: true,
@@ -598,7 +545,6 @@ export const CONTENT_LIST_CONFIGS = {
       editedAt: true,
       authorId: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
     } as unknown as Record<string, unknown>,
     searchFields: [
       { field: "title" },
@@ -634,7 +580,6 @@ export const CONTENT_LIST_CONFIGS = {
       editedAt: true,
       authorId: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
     } as unknown as Record<string, unknown>,
     searchFields: [
       { field: "university" },
@@ -680,7 +625,6 @@ export const CONTENT_LIST_CONFIGS = {
       editedAt: true,
       authorId: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
     } as unknown as Record<string, unknown>,
     searchFields: [
       { field: "title" },
@@ -721,7 +665,6 @@ export const CONTENT_LIST_CONFIGS = {
       authorId: true,
       isAnonymous: true,
       ...COMMON_TAIL,
-      author: AUTHOR,
     } as unknown as Record<string, unknown>,
     searchFields: [
       { field: "name" },

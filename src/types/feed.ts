@@ -29,6 +29,8 @@ import type { MentionUser } from "@/components/interactions/CommentThread";
  * only as the cached fallback for signed-out viewers — signed-in viewers get
  * live values from the overlay, which overrides these.
  */
+import { CARD_AUTHOR_SELECT } from "@/lib/tri-split/card-relations";
+
 export const PUBLIC_SOCIAL_POST_SELECT = {
   id: true,
   content: true,
@@ -46,15 +48,7 @@ export const PUBLIC_SOCIAL_POST_SELECT = {
   totalVotes: true,
   totalBookmarks: true,
   totalComments: true,
-  author: {
-    select: {
-      id: true,
-      name: true,
-      handle: true,
-      avatarUrl: true,
-      institutionVerifiedAt: true,
-    },
-  },
+  author: { select: CARD_AUTHOR_SELECT },
 } as const satisfies Prisma.SocialPostSelect;
 
 /** Viewer-agnostic post row, exactly as Prisma returns it. */

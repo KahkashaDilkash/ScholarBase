@@ -207,7 +207,7 @@ function CreditRolePicker({
       <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
         Select every role this contributor performed.
       </p>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {CREDIT_ROLES.map(([role, description]) => {
           const id = `${idPrefix}-${role.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
           return (
@@ -740,7 +740,7 @@ export function ManuscriptSubmissionForm(props: ManuscriptSubmissionProps) {
                   </button>
                 </div>
 
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <FieldLabel
                       htmlFor={`coauthor-name-${row.key}`}

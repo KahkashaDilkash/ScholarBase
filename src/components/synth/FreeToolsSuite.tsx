@@ -600,7 +600,7 @@ export function FreeToolsSuite({
             </div>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {blocks.map((block) => (
               <div
                 key={block.id}
@@ -658,7 +658,7 @@ export function FreeToolsSuite({
             ))}
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {(Object.keys(DB_LABELS) as SearchDatabaseTarget[]).map((db) => (
               <div
                 key={db}
@@ -787,13 +787,13 @@ export function FreeToolsSuite({
                   {previewResults.length} OpenAlex papers — click a title to open the record, or send any paper into a review workspace to screen &amp; extract:
                 </span>
                 {projects.length > 0 && (
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex min-w-0 w-full items-center gap-2 sm:w-auto sm:shrink-0">
                     <span className="text-xs font-semibold text-slate-500 sm:text-sm">Target:</span>
                     <Select
                       value={targetProjectId}
                       onChange={(e) => setTargetProjectId(e.target.value)}
                       aria-label="Target Scholar Synth Review Project"
-                      containerClassName="w-56"
+                      containerClassName="min-w-0 flex-1 sm:w-56 sm:flex-none"
                       className="!py-1.5 !text-sm"
                     >
                       {projects.map((proj) => (

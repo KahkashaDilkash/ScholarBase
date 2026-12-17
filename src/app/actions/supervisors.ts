@@ -7,6 +7,10 @@ import {
   revalidateContent,
 } from "@/lib/tri-split/modules/registry";
 import { revalidateBookmarkersForDeletedContent } from "@/lib/tri-split/modules/profile-tab";
+import {
+  CARD_AUTHOR_SELECT,
+  cardRelationsFor,
+} from "@/lib/tri-split/card-relations";
 import { hideContentActivity } from "@/lib/activity";
 
 import { cache } from "react";
@@ -45,6 +49,7 @@ export const getSupervisor = cache(async (id: string, userId?: string) => {
   return prisma.supervisor.findUnique({
     where: { id, isDeleted: false },
     select: {
+      ...cardRelationsFor("SUPERVISOR"),
       id: true,
       name: true,
       university: true,
@@ -56,10 +61,7 @@ export const getSupervisor = cache(async (id: string, userId?: string) => {
       editedAt: true,
       author: {
         select: {
-          id: true,
-          name: true,
-          handle: true,
-          avatarUrl: true, institutionVerifiedAt: true,
+          ...CARD_AUTHOR_SELECT,
           followers: userId
             ? { where: { followerId: userId }, select: { followerId: true } }
             : false,
@@ -81,6 +83,7 @@ export const getSupervisor = cache(async (id: string, userId?: string) => {
         orderBy: { createdAt: "desc" },
         take: 1,
         select: {
+          ...cardRelationsFor("RECOMMENDATION"),
           id: true,
           createdAt: true,
           updatedAt: true,
@@ -95,10 +98,7 @@ export const getSupervisor = cache(async (id: string, userId?: string) => {
           authorId: true,
           author: {
             select: {
-              id: true,
-              name: true,
-              handle: true,
-              avatarUrl: true, institutionVerifiedAt: true,
+              ...CARD_AUTHOR_SELECT,
               followers: userId
                 ? {
                     where: { followerId: userId },
@@ -137,7 +137,7 @@ export const getSupervisor = cache(async (id: string, userId?: string) => {
           parentId: true,
           authorId: true,
           author: {
-            select: { id: true, name: true, handle: true, avatarUrl: true, institutionVerifiedAt: true },
+            select: CARD_AUTHOR_SELECT,
           },
           totalVotes: true,
           totalReplies: true,
@@ -175,6 +175,7 @@ export async function getSupervisorRecommendations(
     take,
     orderBy: { createdAt: "desc" },
     select: {
+      ...cardRelationsFor("RECOMMENDATION"),
       id: true,
       createdAt: true,
       updatedAt: true,
@@ -190,10 +191,7 @@ export async function getSupervisorRecommendations(
       authorId: true,
       author: {
         select: {
-          id: true,
-          name: true,
-          handle: true,
-          avatarUrl: true, institutionVerifiedAt: true,
+          ...CARD_AUTHOR_SELECT,
           followers: userId
             ? { where: { followerId: userId }, select: { followerId: true } }
             : false,
@@ -279,12 +277,10 @@ export async function createSupervisor(formData: FormData) {
         authorId: user.id,
       },
       include: {
+        ...cardRelationsFor("SUPERVISOR"),
         author: {
           select: {
-            id: true,
-            name: true,
-            handle: true,
-            avatarUrl: true, institutionVerifiedAt: true,
+            ...CARD_AUTHOR_SELECT,
             followers: {
               where: { followerId: user.id },
               select: { followerId: true },
@@ -369,13 +365,10 @@ export async function updateSupervisor(
       where: { id: supervisorId },
       data: { name, university, department, about, isAnonymous, editedAt: new Date() },
       include: {
+        ...cardRelationsFor("SUPERVISOR"),
         author: {
           select: {
-            id: true,
-            name: true,
-            handle: true,
-            avatarUrl: true,
-            institutionVerifiedAt: true,
+            ...CARD_AUTHOR_SELECT,
             followers: {
               where: { followerId: user.id },
               select: { followerId: true },

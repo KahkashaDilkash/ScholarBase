@@ -174,7 +174,7 @@ export default function CourseForm({
         onValueChange={(value) => updateDraftField("title", value)}
       />
 
-      <div className="grid gap-5 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
         <TextField
           id="course-provider"
           name="provider"
@@ -215,7 +215,7 @@ export default function CourseForm({
         </div>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
         <div>
           <FieldLabel optional tip={COURSE_FORMAT_TIP}>Format</FieldLabel>
           <Select
@@ -290,7 +290,7 @@ export default function CourseForm({
         </div>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
         <div>
           <FieldLabel tip={COURSE_PRICING_TIP}>Free or Paid</FieldLabel>
           <Select

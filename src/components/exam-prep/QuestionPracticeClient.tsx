@@ -209,7 +209,7 @@ export function QuestionPracticeClient({ question }: QuestionPracticeClientProps
           />
         ) : null}
 
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {options.map((opt) => {
             const isSelected = selectedIds.includes(opt.id);
             const isCorrect = question.correctOptionIds.includes(opt.id);

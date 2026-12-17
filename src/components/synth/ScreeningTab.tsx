@@ -718,7 +718,7 @@ export function ScreeningTab({
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_280px]">
           {/* Active Paper Card */}
           <div className="space-y-4 rounded-3xl border border-slate-200/80 bg-white/95 p-4 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900/90">
             <div className="flex items-center justify-between gap-2 text-xs text-slate-500 sm:text-sm">
@@ -935,7 +935,7 @@ export function ScreeningTab({
                     <X className="h-4 w-4 text-rose-600" />
                   </button>
                 </div>
-                <div className="grid gap-1.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   {STANDARD_EXCLUSION_REASONS.map((reason) => (
                     <button
                       key={reason}

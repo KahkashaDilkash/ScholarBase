@@ -177,7 +177,7 @@ export function QuestionComposer({
       className="sb-surface-strong flex flex-col gap-5 p-4 sm:p-6 md:p-10"
     >
       <CautionNote />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <FieldLabel
             htmlFor="q-subject"
@@ -227,7 +227,7 @@ export function QuestionComposer({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <FieldLabel htmlFor="q-type">Question Format</FieldLabel>
           <Select

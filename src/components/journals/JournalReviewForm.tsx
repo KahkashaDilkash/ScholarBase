@@ -189,7 +189,7 @@ export default function JournalReviewForm({
       {/* __JR_FORM_PART_1__ */}
 
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div>
           <label className="block text-sm font-semibold text-slate-700 mb-2 inline-flex items-center gap-1.5">
             Decision Turnaround (days)

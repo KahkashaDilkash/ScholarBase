@@ -59,7 +59,7 @@ export function ConferenceProgramForm({ editionId }: { editionId: string }) {
       updateDraftField(key, event.target.value),
   });
 
-  return <form action={action} className="mt-4 grid gap-3 sm:grid-cols-2">
+  return <form action={action} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
     <input type="hidden" name="editionId" value={editionId} />
     <div><label className="sb-label inline-flex items-center gap-1.5" htmlFor={`${editionId}-program-type`}>Type <InfoTooltip message="Use Paper or Poster for accepted submissions; use Keynote, Workshop, or Break for event sessions." /></label><Select id={`${editionId}-program-type`} name="type" className="sb-input" {...input("type")}><option value="KEYNOTE">Keynote</option><option value="INVITED_TALK">Invited talk</option><option value="PAPER">Paper</option><option value="POSTER">Poster</option><option value="WORKSHOP">Workshop</option><option value="BREAK">Break</option><option value="OTHER">Other</option></Select></div>
     <TextField id={`${editionId}-program-title`} name="title" label="Title" tip="The public schedule title, up to 200 characters." maxLength={200} className="sb-input" required {...text("title")} />

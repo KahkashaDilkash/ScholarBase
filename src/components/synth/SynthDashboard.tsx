@@ -313,7 +313,7 @@ export function SynthDashboard({
             </div>
           )}
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <TextField
               id="synth-project-title"
               name="title"
@@ -362,7 +362,7 @@ export function SynthDashboard({
             placeholder="How does mandatory ESG reporting affect firm cost of equity across ABDC A*/A studies?"
           />
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
               <FieldLabel htmlFor="synth-inc" optional>
                 Inclusion Criteria (one per line)
@@ -448,7 +448,7 @@ export function SynthDashboard({
 
       {/* Existing Projects Grid */}
       {projects.length > 0 && (
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {projects.map((p) => (
             <div
               key={p.id}

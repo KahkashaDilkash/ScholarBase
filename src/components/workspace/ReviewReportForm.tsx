@@ -69,7 +69,7 @@ export function ReviewReportForm({
     <form action={formAction} className="space-y-3">
       <input name="manuscriptId" type="hidden" value={manuscriptId} />
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <FieldLabel htmlFor="review-score" tip="1 is fatally flawed, 10 is publishable as is. The editor compares this number across reports.">
             Score

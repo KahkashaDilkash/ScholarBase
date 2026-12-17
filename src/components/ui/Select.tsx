@@ -138,7 +138,7 @@ export function Select({
     <div
       {...rest}
       ref={rootRef}
-      className={`relative min-w-0 ${containerClassName}`.trim()}
+      className={`relative min-w-0 max-w-full ${containerClassName}`.trim()}
       data-select-root=""
     >
       <select

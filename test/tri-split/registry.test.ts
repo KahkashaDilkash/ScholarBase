@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ENTITY_CONFIG } from "@/lib/transactions";
 import { CONTENT_COUNTER_KEYS, type ContentListArgs } from "@/lib/tri-split/content";
+import { cardRelationsFor } from "@/lib/tri-split/card-relations";
 import {
   CONTENT_LIST_CONFIGS,
   CONTENT_LIST_KEYS,
@@ -44,6 +45,12 @@ describe("CONTENT_LIST_CONFIGS", () => {
   const entries = CONTENT_KEYS.map(
     (key) => [key, CONTENT_LIST_CONFIGS[key] as ContentListArgs] as const,
   );
+
+  /** The projection `createContentList` actually sends to Prisma. */
+  const effectiveSelect = (config: ContentListArgs): Record<string, unknown> => ({
+    ...cardRelationsFor(config.module),
+    ...config.select,
+  });
 
   it("wires up every listing surface: 16 content modules + the scholar directory", () => {
     expect(CONTENT_LIST_KEYS.length).toBe(16);
@@ -136,7 +143,9 @@ describe("CONTENT_LIST_CONFIGS", () => {
   );
 
   it.each(entries)("%s selects its author relation", (_key, config) => {
-    const author = config.select.author as { select?: Record<string, unknown> };
+    const author = effectiveSelect(config).author as {
+      select?: Record<string, unknown>;
+    };
     expect(author).toBeDefined();
     for (const field of ["id", "name", "handle", "avatarUrl"]) {
       expect(author.select?.[field], field).toBe(true);
@@ -150,15 +159,57 @@ describe("CONTENT_LIST_CONFIGS", () => {
       // cached select means one viewer's state can be shared with everyone, or
       // reintroduced as a client-supplied filter. Viewer state belongs to the
       // live overlay only.
+      const select = effectiveSelect(config);
       for (const forbidden of ["votes", "bookmarks", "followers"]) {
-        expect(config.select[forbidden], `${key}.select.${forbidden}`).toBeUndefined();
+        expect(select[forbidden], `${key}.select.${forbidden}`).toBeUndefined();
       }
-      const author = config.select.author as
+      const author = select.author as
         | { select?: Record<string, unknown> }
         | undefined;
       expect(author?.select?.followers, `${key}.author.select.followers`).toBeUndefined();
     },
   );
+
+  it("keeps card-specific relations in the shared map only", () => {
+    // A relation-backed chip (call-for-paper journal, exam-question taxonomy)
+    // is declared once in `cardRelationsFor`; module configs keep only their
+    // scalar projection so the two tabs cannot drift apart.
+    const callForPaper = CONTENT_LIST_CONFIGS.CALL_FOR_PAPER as ContentListArgs;
+    expect(callForPaper.select.journal).toBeUndefined();
+    const examQuestion = CONTENT_LIST_CONFIGS.EXAM_QUESTION as ContentListArgs;
+    for (const relation of ["subject", "unit", "paper", "questionGroup"]) {
+      expect(examQuestion.select[relation], relation).toBeUndefined();
+    }
+    expect(cardRelationsFor("EXAM_QUESTION")).toMatchObject({
+      author: expect.any(Object),
+      subject: expect.any(Object),
+      unit: expect.any(Object),
+      paper: expect.any(Object),
+      questionGroup: expect.any(Object),
+    });
+    expect(cardRelationsFor("CALL_FOR_PAPER")).toMatchObject({
+      author: expect.any(Object),
+      journal: expect.any(Object),
+    });
+    expect(cardRelationsFor("JOURNAL_REVIEW")).toMatchObject({
+      author: expect.any(Object),
+      journal: expect.any(Object),
+    });
+    expect(cardRelationsFor("RECOMMENDATION")).toMatchObject({
+      author: expect.any(Object),
+    });
+  });
+
+  it("adds the shared author projection to every entity module", () => {
+    // The module map is exhaustive, so a module added to ENTITY_CONFIG cannot
+    // quietly skip the author relation every card renders.
+    for (const moduleKey of Object.keys(ENTITY_CONFIG)) {
+      expect(
+        cardRelationsFor(moduleKey as keyof typeof ENTITY_CONFIG).author,
+        moduleKey,
+      ).toBeDefined();
+    }
+  });
 
   it.each(entries)("%s declares at least one search field", (_key, config) => {
     expect((config.searchFields ?? []).length).toBeGreaterThan(0);
