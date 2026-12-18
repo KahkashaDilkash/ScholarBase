@@ -1,0 +1,462 @@
+/**
+ * Normalizes flat "Match List I with List II" text into a two-column Markdown
+ * table.
+ *
+ * The vision extractor is asked to emit match lists as Markdown tables, but
+ * LLM output is not guaranteed. When it emits one item per line the reader
+ * (RichContent with `preserveLineBreaks`) faithfully renders a long stack of
+ * lines instead of two columns. This module is the single normalizer used by
+ * both the importer and the existing-row backfill.
+ *
+ * It is deliberately conservative: it returns the input unchanged unless it
+ * can see both list headers and at least two items per list.
+ */
+
+const HEADER_I =
+  /^\s*(?:[*_>]\s*)*\**\s*list\s*[-–—:]?\s*(?:i|1)(?![ivx0-9])/i;
+const HEADER_II =
+  /^\s*(?:[*_>]\s*)*\**\s*list\s*[-–—:]?\s*(?:ii|2)(?![ivx0-9])/i;
+
+const ITEM =
+  /^\s*(?:[*•\-]\s+)?(?:\*\*)?(?:\(([A-Za-z]{1,4}|[0-9]{1,2})\)|([A-Za-z]{1,4}|[0-9]{1,2})([.)]))\s*(?:\*\*)?\s*(.*)$/;
+
+const TERMINATOR =
+  /^\s*(?:[*_>]\s*)*\**\s*(?:choose|select|which|find|identify|match|answer|codes?|options?|directions?|note|hint|solution|explanation)\b/i;
+
+const HTML_TAG = /<[a-z][^>]*>/i;
+const TABLE_DIVIDER = /\|\s*:?-{3,}/;
+
+/**
+ * True when the text already contains a Markdown pipe table.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function hasMarkdownTable(text) {
+  return typeof text === "string" && TABLE_DIVIDER.test(text);
+}
+
+/**
+ * @param {string} line
+ * @returns {boolean}
+ */
+function isListIHeader(line) {
+  return HEADER_I.test(line);
+}
+
+/**
+ * @param {string} line
+ * @returns {boolean}
+ */
+function isListIIHeader(line) {
+  return HEADER_II.test(line);
+}
+
+/**
+ * @param {string} line
+ * @returns {string}
+ */
+function cleanHeader(line) {
+  return line
+    .trim()
+    .replace(/^[*_>\s]+/, "")
+    .replace(/[*_\s]+$/, "")
+    .trim();
+}
+
+/**
+ * @param {string} line
+ * @returns {{ token: string, marker: string, text: string, raw: string } | null}
+ */
+function parseItem(line) {
+  const match = ITEM.exec(line);
+  if (!match) return null;
+  const parenToken = match[1];
+  const plainToken = match[2];
+  const token = parenToken ?? plainToken ?? "";
+  const marker = parenToken ? `(${parenToken})` : `${plainToken}${match[3] ?? "."}`;
+  const text = (match[4] ?? "").trim();
+  if (!token) return null;
+  // "Name)" at the end of a wrapped header is not an item: an unparenthesized
+  // marker with no text is far more likely a header continuation.
+  if (!text && !parenToken) return null;
+  const raw = line
+    .trim()
+    .replace(/^[*•\-]\s+/, "")
+    .replace(/\s+/g, " ");
+  return { token, marker, text, raw };
+}
+
+/**
+ * @param {string} token
+ * @returns {"roman" | "alpha" | "numeric" | "other"}
+ */
+function tokenType(token) {
+  if (/^\d{1,2}$/.test(token)) return "numeric";
+  if (/^[IVX]+$/.test(token) || /^[ivx]+$/.test(token)) return "roman";
+  if (/^[A-Za-z]$/.test(token)) return "alpha";
+  return "other";
+}
+
+/**
+ * @param {Array<{ token: string, raw: string }>} left
+ * @param {Array<{ token: string, raw: string }>} right
+ * @returns {Array<[string, string]> | null}
+ */
+function zipRows(left, right) {
+  if (left.length < 2 || right.length < 2) return null;
+  const rows = [];
+  for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+    rows.push([left[i]?.raw ?? "", right[i]?.raw ?? ""]);
+  }
+  return rows;
+}
+
+/**
+ * Pair items in reading order for interleaved layouts.
+ *
+ * @param {Array<{ token: string, raw: string }>} items
+ * @returns {Array<[string, string]>}
+ */
+function pairSequential(items) {
+  const rows = [];
+  for (let i = 0; i < items.length; i += 2) {
+    rows.push([items[i]?.raw ?? "", items[i + 1]?.raw ?? ""]);
+  }
+  return rows;
+}
+
+/**
+ * @param {Array<{ token: string, raw: string }>} items
+ * @returns {Array<[string, string]> | null}
+ */
+function rowsFromItems(items) {
+  if (items.length < 4) return null;
+  const types = items.map((item) => tokenType(item.token));
+  if (types.some((type) => type === "other")) return null;
+
+  const first = types[0];
+  const firstChange = types.findIndex((type) => type !== first);
+  if (firstChange < 0) return null;
+  const second = types[firstChange];
+
+  // A return to the first marker family means the two lists alternate.
+  if (types.slice(firstChange).some((type) => type === first)) {
+    const alternates = types.every((type, index) =>
+      index % 2 === 0 ? type === first : type === second,
+    );
+    return alternates ? pairSequential(items) : null;
+  }
+
+  const left = items.slice(0, firstChange);
+  const right = items.slice(firstChange);
+  if (right.some((item) => tokenType(item.token) === first)) return null;
+  return zipRows(left, right);
+}
+
+/**
+ * @param {string} line
+ * @returns {boolean}
+ */
+function isBoldOnly(line) {
+  return /^\s*\*\*[^*]+\*\*\s*$/.test(line) || /^\s*__[^_]+__\s*$/.test(line);
+}
+
+/**
+ * Join a wrapped line without inventing a space after a hyphenated word.
+ *
+ * @param {string} previous
+ * @param {string} next
+ * @returns {string}
+ */
+function smartJoin(previous, next) {
+  if (!previous) return next;
+  if (!next) return previous;
+  return /[-–—/]$/.test(previous) ? `${previous}${next}` : `${previous} ${next}`;
+}
+
+/**
+ * @param {string} line
+ * @returns {boolean}
+ */
+function isCodesTrailer(line) {
+  return /^\s*[A-Za-z().,;:&\s-]*\bcodes?\b\s*[.:]?\s*$/i.test(line);
+}
+
+/**
+ * @param {string} line
+ * @param {boolean} [allowInitial]
+ * @returns {{ before: string, marker: string, token: string, rest: string } | null}
+ */
+function findEmbeddedItem(line, allowInitial = false) {
+  const pattern =
+    /(?:^|\s)((?:\([A-Za-z0-9]{1,4}\)|[A-Z][.)]|[IVX]{1,4}[.)]|[0-9]{1,2}[.)]))\s+(\S.*)$/g;
+  let match;
+  while ((match = pattern.exec(line))) {
+    const before = line.slice(0, match.index).trim();
+    // "Frank W. Young" is a name, not a new item. A single-letter marker is
+    // only treated as an item when the word before it is not a name.
+    if (!allowInitial && /^[A-Z][.)]$/.test(match[1])) {
+      const previousWord = before.split(/\s+/).pop() ?? "";
+      const looksLikeName =
+        !before ||
+        /^[A-Z][a-z]/.test(previousWord) ||
+        /^[A-Z]\.?$/.test(previousWord) ||
+        /^[A-Z](\.[A-Z])+\.?$/.test(previousWord);
+      if (looksLikeName) {
+        pattern.lastIndex = match.index + 1;
+        continue;
+      }
+    }
+    return {
+      before,
+      marker: match[1],
+      token: match[1].replace(/[().]/g, ""),
+      rest: match[2],
+    };
+  }
+  return null;
+}
+
+/**
+ * Split a line that concatenated several items without newlines
+ * ("I. NAD II. SWAYAM III. NDL") into individual items.
+ *
+ * @param {{ marker: string, text: string }} item
+ * @returns {Array<{ token: string, raw: string }>}
+ */
+function expandItem(item) {
+  const out = [];
+  let marker = item.marker;
+  let rest = item.text;
+  for (;;) {
+    const embedded = findEmbeddedItem(rest);
+    if (!embedded) {
+      out.push({
+        token: marker.replace(/[().]/g, ""),
+        raw: `${marker} ${rest}`.trim(),
+      });
+      break;
+    }
+    out.push({
+      token: marker.replace(/[().]/g, ""),
+      raw: `${marker} ${embedded.before}`.trim(),
+    });
+    marker = embedded.marker;
+    rest = embedded.rest;
+  }
+  return out;
+}
+
+/**
+ * @param {string} text
+ * @returns {string}
+ */
+export function normalizeMatchListText(text) {
+  if (typeof text !== "string" || text.trim().length === 0) return text;
+  // Hand-authored rich HTML owns its own layout.
+  if (HTML_TAG.test(text)) return text;
+  // Already structured (or contains an unrelated table): never rewrite.
+  if (TABLE_DIVIDER.test(text)) return text;
+
+  const lines = text.split("\n");
+  const hasExplicitHeaders = lines.some(
+    (line) => isListIHeader(line) || isListIIHeader(line),
+  );
+
+  // Some papers title the columns "Test"/"Situation" instead of List I/II.
+  // Only bold-only lines whose next non-blank line is an item qualify.
+  const genericHeaderIndexes = [];
+  if (!hasExplicitHeaders) {
+    for (let index = 0; index < lines.length; index += 1) {
+      if (!isBoldOnly(lines[index])) continue;
+      let next = index + 1;
+      while (next < lines.length && !lines[next].trim()) next += 1;
+      if (next < lines.length && parseItem(lines[next])) {
+        genericHeaderIndexes.push(index);
+      }
+    }
+  }
+  if (!hasExplicitHeaders && genericHeaderIndexes.length < 2) return text;
+
+  const start = hasExplicitHeaders
+    ? lines.findIndex((line) => isListIHeader(line) || isListIIHeader(line))
+    : genericHeaderIndexes[0];
+
+  /** @type {Array<{ type: "header", kind: "I" | "II", text: string } | { type: "item", token: string, raw: string }>} */
+  const entries = [];
+
+  /**
+   * @param {number} index
+   * @returns {"I" | "II" | null}
+   */
+  const headerKindAt = (index) => {
+    if (isListIIHeader(lines[index])) return "II";
+    if (isListIHeader(lines[index])) return "I";
+    // "LIST (Commission Chairman)" after an explicit "LIST I" is the second
+    // column even though it lost its numeral in extraction.
+    if (
+      /^\s*(?:[*_>]\s*)*\**\s*list\s*[-–—:]?\s*\(/i.test(lines[index]) &&
+      entries.some((entry) => entry.type === "header" && entry.kind === "I")
+    ) {
+      return "II";
+    }
+    if (!hasExplicitHeaders) {
+      const genericIndex = genericHeaderIndexes.indexOf(index);
+      if (genericIndex === 0) return "I";
+      if (genericIndex === 1) return "II";
+    }
+    return null;
+  };
+
+  let i = start;
+  let stoppedAt = lines.length;
+  /** @type {{ type: "header", kind: "I" | "II", text: string } | { type: "item", token: string, raw: string } | null} */
+  let open = null;
+
+  const nextNonBlank = (index) => {
+    let next = index + 1;
+    while (next < lines.length && !lines[next].trim()) next += 1;
+    return next;
+  };
+
+  const isTerminatorLine = (index) => {
+    if (!TERMINATOR.test(lines[index])) return false;
+    if (/[?:.]\s*$/.test(lines[index])) return true;
+    const next = nextNonBlank(index);
+    if (next >= lines.length) return true;
+    return !parseItem(lines[next]) && !headerKindAt(next);
+  };
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const kind = headerKindAt(i);
+    if (kind) {
+      const header = { type: "header", kind, text: cleanHeader(line) };
+      entries.push(header);
+      open = header;
+      i += 1;
+      continue;
+    }
+    const item = parseItem(line);
+    if (item) {
+      for (const piece of expandItem(item)) {
+        const entry = { type: "item", token: piece.token, raw: piece.raw };
+        entries.push(entry);
+        open = entry;
+      }
+      i += 1;
+      continue;
+    }
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+    if (isTerminatorLine(i)) {
+      stoppedAt = i;
+      break;
+    }
+    if (!open) return text;
+    // A trailing "Codes" caption belongs to the options block, not the item.
+    if (
+      open.type === "item" &&
+      entries.filter((entry) => entry.type === "item").length >= 4 &&
+      isCodesTrailer(line)
+    ) {
+      stoppedAt = i;
+      break;
+    }
+    // "The correct code is:" after the pairs is an options caption too.
+    if (
+      open.type === "item" &&
+      entries.filter((entry) => entry.type === "item").length >= 4 &&
+      /:\s*$/.test(line)
+    ) {
+      stoppedAt = i;
+      break;
+    }
+    // Wrapped item text or a multi-line header title.
+    if (open.type === "item") {
+      const embedded = findEmbeddedItem(line);
+      if (embedded) {
+        if (embedded.before) open.raw = smartJoin(open.raw, embedded.before);
+        for (const piece of expandItem({
+          marker: embedded.marker,
+          text: embedded.rest,
+        })) {
+          const entry = { type: "item", token: piece.token, raw: piece.raw };
+          entries.push(entry);
+          open = entry;
+        }
+        i += 1;
+        continue;
+      }
+      open.raw = smartJoin(open.raw, line.trim());
+    } else {
+      const embedded = findEmbeddedItem(line, true);
+      if (embedded) {
+        if (embedded.before) open.text = smartJoin(open.text, embedded.before);
+        for (const piece of expandItem({
+          marker: embedded.marker,
+          text: embedded.rest,
+        })) {
+          const entry = { type: "item", token: piece.token, raw: piece.raw };
+          entries.push(entry);
+          open = entry;
+        }
+        i += 1;
+        continue;
+      }
+      open.text = smartJoin(open.text, line.trim());
+    }
+    i += 1;
+  }
+
+  const headerI = entries.find((e) => e.type === "header" && e.kind === "I");
+  const headerII = entries.find((e) => e.type === "header" && e.kind === "II");
+  if (!headerI || !headerII) return text;
+
+  const iIndex = entries.indexOf(headerI);
+  const iiIndex = entries.indexOf(headerII);
+  if (iiIndex < iIndex) return text;
+
+  const between = entries
+    .slice(iIndex + 1, iiIndex)
+    .filter((e) => e.type === "item");
+  const after = entries.slice(iiIndex + 1).filter((e) => e.type === "item");
+
+  /** @type {Array<[string, string]> | null} */
+  let rows = null;
+  if (between.length >= 2) {
+    if (after.some((item) => tokenType(item.token) === "alpha")) return text;
+    rows = zipRows(between, after);
+  } else {
+    rows = rowsFromItems(after);
+  }
+  if (!rows) return text;
+  if (
+    [headerI.text, headerII.text, ...rows.flat()].some((cell) =>
+      cell.includes("|"),
+    )
+  ) {
+    return text;
+  }
+
+  const table = [
+    `| ${headerI.text} | ${headerII.text} |`,
+    "| --- | --- |",
+    ...rows.map(([left, right]) => `| ${left} | ${right} |`),
+  ];
+
+  const prefix = lines.slice(0, start);
+  const suffix = lines.slice(stoppedAt);
+  while (prefix.length && !prefix[prefix.length - 1].trim()) prefix.pop();
+  while (suffix.length && !suffix[0].trim()) suffix.shift();
+
+  return [
+    ...prefix,
+    ...(prefix.length ? [""] : []),
+    ...table,
+    ...(suffix.length ? ["", ...suffix] : []),
+  ].join("\n");
+}

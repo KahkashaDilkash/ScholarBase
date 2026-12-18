@@ -16,6 +16,7 @@ import {
 } from "@/lib/mentions";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { InlineMarkdown } from "@/components/content/InlineMarkdown";
+import { normalizeExamText } from "@/lib/exam-prep/exam-text.mjs";
 
 /**
  * User-authored LaTeX must not spam server logs with KaTeX's strict-mode
@@ -44,6 +45,13 @@ type RichContentProps = {
    * Opt in for content whose source treats a newline as meaningful.
    */
   preserveLineBreaks?: boolean;
+  /**
+   * Normalize exam text at render time: flat "Match List I with List II"
+   * becomes a two-column table and inline Assertion (A) / Reason (R) labels
+   * become separate paragraphs, even when the stored row predates the
+   * import/backfill normalization.
+   */
+  normalizeExamContent?: boolean;
 };
 
 const htmlLikePattern =
@@ -132,6 +140,7 @@ export function RichContent({
   compact = false,
   mentions,
   preserveLineBreaks = false,
+  normalizeExamContent = false,
 }: RichContentProps) {
   const router = useRouter();
   const normalized = content?.trim();
@@ -160,10 +169,17 @@ export function RichContent({
     [safeHtml, mentions],
   );
 
-  const renderedMarkdown = useMemo(
+  const markdownSource = useMemo(
     () =>
-      !isHtml ? linkifyMentionsInMarkdown(content ?? "", mentions) : "",
-    [isHtml, content, mentions],
+      normalizeExamContent
+        ? normalizeExamText(content ?? "")
+        : content ?? "",
+    [content, normalizeExamContent],
+  );
+
+  const renderedMarkdown = useMemo(
+    () => (!isHtml ? linkifyMentionsInMarkdown(markdownSource, mentions) : ""),
+    [isHtml, markdownSource, mentions],
   );
 
   const segments = useMemo(

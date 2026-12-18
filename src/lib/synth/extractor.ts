@@ -51,7 +51,7 @@ export function resolveGeminiApiKey(byokKey?: string | null): {
   if (userKey) {
     return { apiKey: userKey, isByok: true };
   }
-  // Round-robin over GEMINI_API_KEY + GEMINI_API_KEY_1.._10 so concurrent
+  // Round-robin over GEMINI_API_KEY + GEMINI_API_KEY_1.._20 so concurrent
   // requests spread over the free-tier quotas instead of all sharing one key.
   const serverKey = pickAiApiKey("gemini");
   if (!serverKey) {

@@ -119,6 +119,7 @@ export function QuestionPracticeClient({
             <RichContent
               content={question.questionGroup.stimulusText}
               preserveLineBreaks
+              normalizeExamContent
             />
           </div>
         </details>
@@ -128,6 +129,7 @@ export function QuestionPracticeClient({
         <RichContent
           content={question.stem}
           preserveLineBreaks
+          normalizeExamContent
           className="text-base font-medium leading-relaxed text-slate-950 dark:text-slate-50 sm:text-lg"
         />
 
@@ -260,6 +262,7 @@ export function QuestionPracticeClient({
             <RichContent
               content={question.explanation}
               preserveLineBreaks
+              normalizeExamContent
               className="text-sm leading-relaxed text-slate-800 dark:text-slate-200"
             />
           ) : (

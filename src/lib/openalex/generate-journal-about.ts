@@ -554,7 +554,7 @@ export async function runJournalAboutGeneration(options?: {
   const groqApiKey = pickAiApiKey("groq", "background") ?? undefined;
   if (!geminiApiKey && !groqApiKey) {
     throw new Error(
-      "No AI key for scheduled work: configure GEMINI_API_KEY_1.._10 or GROQ_API_KEY_1.._10 (the unnumbered keys are reserved for user-facing requests)",
+      "No AI key for scheduled work: configure GEMINI_API_KEY_1.._20 or GROQ_API_KEY_1.._20 (the unnumbered keys are reserved for user-facing requests)",
     );
   }
 

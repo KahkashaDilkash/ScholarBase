@@ -22,6 +22,7 @@ import pg from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { hasMarkdownTable, normalizeExamText } from "../../src/lib/exam-prep/exam-text.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TAXONOMY_PATH = path.join(__dirname, "syllabus_taxonomy.json");
@@ -177,6 +178,11 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
   const baseDir = path.dirname(filePath);
   const payload = JSON.parse(fs.readFileSync(filePath, "utf8"));
   validatePaperPayload(payload);
+  const matchGroupKeys = new Set(
+    (payload.questions ?? [])
+      .filter((q) => q.questionType === "MATCH_THE_FOLLOWING" && q.groupKey)
+      .map((q) => q.groupKey),
+  );
   const extraction = payload.extraction;
   if (extraction && extraction.complete !== true && !allowIncomplete) {
     const missing = Array.isArray(extraction.missingQuestionNumbers)
@@ -254,17 +260,20 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
   const groupIdByKey = new Map();
   for (const grp of payload.groups ?? []) {
     const grpImageUrl = await resolveVisualUrl(storage, baseDir, paper.slug, authorId, grp);
+    const stimulusText = matchGroupKeys.has(grp.groupKey)
+      ? normalizeExamText(grp.stimulusText)
+      : grp.stimulusText;
     const match = existingGroups.find(
       (eg) =>
         (grp.title && eg.title === grp.title) ||
-        eg.stimulusText.slice(0, 120) === (grp.stimulusText ?? "").slice(0, 120),
+        eg.stimulusText.slice(0, 120) === (stimulusText ?? "").slice(0, 120),
     );
     if (match) {
       await prisma.questionGroup.update({
         where: { id: match.id },
         data: {
           title: grp.title ?? null,
-          stimulusText: grp.stimulusText,
+          stimulusText,
           imageUrl: grpImageUrl,
           imageAlt: grp.visual?.alt ?? null,
         },
@@ -275,7 +284,7 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
         data: {
           paperId: paper.id,
           title: grp.title ?? null,
-          stimulusText: grp.stimulusText,
+          stimulusText,
           imageUrl: grpImageUrl,
           imageAlt: grp.visual?.alt ?? null,
         },
@@ -309,14 +318,22 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
       text: opt.text,
       externalOptionId: opt.externalOptionId ?? null,
     }));
-    const indexable = publish && isIndexableQuestion(q, unitId);
+    const stem = normalizeExamText(q.stem);
+    const explanation = q.explanation
+      ? normalizeExamText(q.explanation)
+      : q.explanation;
+    if (q.questionType === "MATCH_THE_FOLLOWING" && !hasMarkdownTable(stem)) {
+      console.warn(`Match list without a table after normalization: ${q.slug}`);
+    }
+    const indexable =
+      publish && isIndexableQuestion({ ...q, stem, explanation }, unitId);
     const qImageUrl = await resolveVisualUrl(storage, baseDir, paper.slug, authorId, q);
     const questionGroupId = q.groupKey ? groupIdByKey.get(q.groupKey) ?? null : null;
 
     await prisma.examQuestion.upsert({
       where: { slug: q.slug },
       update: {
-        stem: q.stem,
+        stem,
         questionNumber: q.questionNumber ?? null,
         externalQuestionId: q.externalQuestionId ?? null,
         questionType: q.questionType ?? "SINGLE_CHOICE",
@@ -327,7 +344,7 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
         options,
         correctOptionIds: q.correctOptionIds ?? [],
         answerStatus: q.answerStatus ?? "SINGLE",
-        explanation: q.explanation ?? null,
+        explanation: explanation ?? null,
         reviewStatus: q.explanation ? "VERIFIED" : "AUTO_EXTRACTED",
         unitId,
         topic: q.topic ?? null,
@@ -347,13 +364,13 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
         externalQuestionId: q.externalQuestionId ?? null,
         topic: q.topic ?? null,
         questionType: q.questionType ?? "SINGLE_CHOICE",
-        stem: q.stem,
+        stem,
         imageUrl: qImageUrl,
         imageAlt: q.visual?.alt ?? null,
         options,
         correctOptionIds: q.correctOptionIds ?? [],
         answerStatus: q.answerStatus ?? "SINGLE",
-        explanation: q.explanation ?? null,
+        explanation,
         authorId,
       },
     });

@@ -19,7 +19,7 @@ import {
 const ENV_NAMES = [
   "GEMINI_API_KEY",
   "GROQ_API_KEY",
-  ...Array.from({ length: 10 }, (_, index) => [
+  ...Array.from({ length: 20 }, (_, index) => [
     `GEMINI_API_KEY_${index + 1}`,
     `GROQ_API_KEY_${index + 1}`,
   ]).flat(),
@@ -69,6 +69,17 @@ describe("ai-keys", () => {
       pickAiApiKey("gemini", "background"),
       pickAiApiKey("gemini", "background"),
     ]).toEqual(["k1", "k2", "k1"]);
+  });
+
+  it("collects numbered keys beyond the tenth slot", () => {
+    Object.assign(process.env, {
+      GEMINI_API_KEY: "primary",
+      GEMINI_API_KEY_20: "k20",
+    });
+
+    expect(aiApiKeys("gemini")).toEqual(["primary", "k20"]);
+    // Background work may use the high-numbered pool but never the primary.
+    expect(aiApiKeys("gemini", "background")).toEqual(["k20"]);
   });
 
   it("has a background pool even without a primary key", () => {

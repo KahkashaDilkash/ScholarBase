@@ -426,6 +426,265 @@
           ]
         }
       ]
+    },
+    {
+      "examType": "UGC_NET",
+      "paperKind": "PAPER_2",
+      "code": "09",
+      "name": "Education",
+      "slug": "ugc-net-education",
+      "units": [
+        {
+          "unitNumber": 1,
+          "code": "UNIT_1",
+          "title": "Educational Studies",
+          "slug": "unit-1-educational-studies",
+          "topics": [
+            "Indian Schools of Philosophy (Sankhya Yoga, Vedanta, Buddhism, Jainism) and Vidya, Dayanand Darshan, Islamic traditions",
+            "Western Schools of Thought (Idealism, Realism, Naturalism, Pragmatism, Marxism, Existentialism): Information, Knowledge and Wisdom",
+            "Approaches to Sociology of Education (Symbolic Interaction, Structural Functionalism, Conflict Theory); Social Institutions and Social Movements",
+            "Socialization, Education and Culture; Thinkers (Vivekananda, Tagore, Gandhi, Aurobindo, Krishnamurthy, Freire, Wollstonecraft, Noddings, Savitribai Phule)",
+            "National Values in the Indian Constitution: Socialism, Secularism, Justice, Liberty, Democracy, Equality, Freedom"
+          ]
+        },
+        {
+          "unitNumber": 2,
+          "code": "UNIT_2",
+          "title": "History, Politics and Economics of Education",
+          "slug": "unit-2-history-politics-economics-of-education",
+          "topics": [
+            "Committees and Commissions: Secondary Education Commission (1953), Kothari (1964-66), NPE (1986, 1992), NCT (1999), NCF 2005, Yashpal (2009), NCFTE (2009), Justice Verma (2012)",
+            "Policies and Education; Policy Formulation, Implementation and Impact Assessment",
+            "Economics of Education: Cost Benefit vs Cost Effective Analysis, Signaling vs Human Capital Theory, Educational Finance and Budgeting",
+            "Politics and Education: Liberal, Conservative and Critical Perspectives, Behaviouralism, Systems Analysis, Rational Choice, Political Socialization"
+          ]
+        },
+        {
+          "unitNumber": 3,
+          "code": "UNIT_3",
+          "title": "Learner and Learning Process",
+          "slug": "unit-3-learner-and-learning-process",
+          "topics": [
+            "Growth and Development; Cognitive Development Stages; Personality Theories (Freud, Rogers, Allport, Wertheimer, Koffka); Mental Health and Hygiene",
+            "Intelligence: Unitary to Multiple, Social, Emotional and Multiple Intelligence (Sternberg, Gardner); Problem Solving, Critical Thinking, Metacognition, Creativity",
+            "Principles and Theories of Learning: Behaviouristic, Cognitive and Social; Social Cognition and Socialization Goals",
+            "Guidance and Counselling: Types, Directive, Non-directive and Eclectic; Cognitive-Behavioural (Ellis REBT) and Person-centred (Rogers); Behaviouristic, Rational Emotive and Reality Theories"
+          ]
+        },
+        {
+          "unitNumber": 4,
+          "code": "UNIT_4",
+          "title": "Teacher Education",
+          "slug": "unit-4-teacher-education",
+          "topics": [
+            "Meaning, Nature and Scope; Types of Teacher Education Programs; Curriculum Structure (NCERT, NCTE); Transactional Approaches (Expository, Collaborative, Experiential)",
+            "Knowledge Base (Schulman, Deng and Luke, Habermas); Reflective Teaching; Models of Teacher Education (Behaviouristic, Competency-based, Inquiry Oriented)",
+            "In-service Teacher Education: Need, Scope, Modes and Agencies (SSA, RMSA, SCERT, NCERT, NCTE, UGC); Planning (Purpose, Duration, Resources, Budget)",
+            "Profession and Professionalism; Professional Ethics; Teacher Development; ICT Integration; Quality Enhancement and Innovation in Teacher Education"
+          ]
+        },
+        {
+          "unitNumber": 5,
+          "code": "UNIT_5",
+          "title": "Curriculum Studies",
+          "slug": "unit-5-curriculum-studies",
+          "topics": [
+            "Concept, Principles and Strategies of Curriculum Development; Philosophical, Sociological and Psychological Foundations; Role of UGC, NCTE and University",
+            "Models of Curriculum Design: Academic, Competency Based, Social Functions, Individual Needs, Outcome Based Integrative, Intervention, CIPP",
+            "Instructional System, Media, Techniques and Material; Approaches to Curriculum Evaluation; Tyler, Stake, Scriven and Kirkpatrick Models",
+            "Curriculum Change: Meaning, Types, Factors, Approaches, Role of Stakeholders; Scope and Types of Curriculum Research"
+          ]
+        },
+        {
+          "unitNumber": 6,
+          "code": "UNIT_6",
+          "title": "Research in Education",
+          "slug": "unit-6-research-in-education",
+          "topics": [
+            "Meaning and Scope of Educational Research; Scientific Method (Replicability, Precision, Falsifiability, Parsimony); Types of Research (Fundamental, Applied, Action); Quantitative, Qualitative and Mixed Designs",
+            "Variables, Constructs, Hypotheses; Research Proposal; Universe and Sample; Sampling Techniques; Tools (Validity, Reliability, Standardisation); Observation, Interview and Projective Techniques",
+            "Measurement Scales; Descriptive and Inferential Statistics; Hypothesis Testing, Type I and II Errors, Significance, Power and Effect Size; Parametric and Non-parametric Techniques (Correlation, t-test, z-test, ANOVA, chi-square); Qualitative Data Analysis and Triangulation",
+            "Qualitative Designs: Grounded Theory, Narrative Research, Case Study, Ethnography, Mixed Method Designs"
+          ]
+        },
+        {
+          "unitNumber": 7,
+          "code": "UNIT_7",
+          "title": "Pedagogy, Andragogy and Assessment",
+          "slug": "unit-7-pedagogy-andragogy-assessment",
+          "topics": [
+            "Pedagogy and Pedagogical Analysis; Critical Pedagogy; Herbartian, Morrison and Bigge-Hunt Models; Andragogy (Knowles), Self-directed Learning, Learner Autonomy",
+            "Assessment: Meaning, Nature and Perspectives; Types (Placement, Formative, Diagnostic, Summative); Cognitive (Anderson and Krathwohl), Affective (Krathwohl) and Psychomotor (Dave) Domains",
+            "Assessment in Pedagogy: Feedback Devices, Portfolios, Reflective Journal, Rubrics, Competency Based Evaluation, ICT Resources",
+            "Assessment in Andragogy: Flanders and Galloway Interaction Analysis; Teacher Evaluation Criteria (Product, Process, Presage); Rubrics for Self and Peer Evaluation"
+          ]
+        },
+        {
+          "unitNumber": 8,
+          "code": "UNIT_8",
+          "title": "Technology in/for Education",
+          "slug": "unit-8-technology-in-education",
+          "topics": [
+            "Educational Technology as Discipline: IT, CT, ICT and Instructional Technology; Applications in Formal, Non-formal, Informal and Inclusive Systems; Behaviourist, Cognitive and Constructivist Theories (Skinner, Piaget, Ausubel, Bruner, Vygotsky)",
+            "Systems Approach; Instructional Design Models (ADDIE, ASSURE, Dick and Carey, ASSURE); Gagne Nine Events; Five Es of Constructivism; CAI, CAL, CBT, CML; ODLM; e-learning approaches",
+            "Emerging Trends in e-learning: Social Learning, Web 2.0, OER, MOOCs, E-Inclusion, Assistive Technology, Quality of E-learning (D&M IS Success Model), Ethical Issues",
+            "ICT in Evaluation, Administration and Research: E-portfolios, Online Repositories and Libraries, Online and Offline Assessment Tools"
+          ]
+        },
+        {
+          "unitNumber": 9,
+          "code": "UNIT_9",
+          "title": "Educational Management, Administration and Leadership",
+          "slug": "unit-9-educational-management-administration-leadership",
+          "topics": [
+            "Educational Management and Administration: Meaning, Principles, Functions; POSDCORB, CPM, PERT, Systems Approach, SWOT, Taylorism, Bureaucracy, Human Relations, Organizational Climate",
+            "Leadership in Educational Administration: Trait, Transformational, Transactional, Value based, Cultural, Psychodynamic, Charismatic; Blake and Mouton Grid, Fiedler Contingency, Tri-dimensional, Hersey-Blanchard, LMX",
+            "Quality in Education: Indian and International Perspective; Inspection, Quality Control, Quality Assurance, TQM, Six Sigma; Quality Gurus (Shewhart, Deming, C.K. Prahalad)",
+            "Change Management: Planned Change, Lewin Three-Step Model, Japanese Models (JIT, Poka-yoke), Cost of Quality, Cost Benefit and Cost Effective Analysis; NAAC, QCI, INQAAHE"
+          ]
+        },
+        {
+          "unitNumber": 10,
+          "code": "UNIT_10",
+          "title": "Inclusive Education",
+          "slug": "unit-10-inclusive-education",
+          "topics": [
+            "Inclusive Education: Concept, Principles, Scope, Target Groups; Evolution (Special, Integrated, Inclusive); Legal Provisions (NPE 1986, PoA 1992, RCI Act 1992, PwD Act 1995, NCF 2005, National Policy for Disabilities 2006, SSA, UNCRPD)",
+            "Impairment, Disability and Handicap; ICF Classification; Readiness and Models of Inclusion; Types and Educational Needs of Diverse Learners; Causes, Prevention and Identification",
+            "Planning and Management of Inclusive Classrooms: Infrastructure, Human Resource, Instructional Practices, Curricular Adaptations, Assistive Technology, IEP, Remedial Teaching, Parent-Professional Partnership",
+            "Barriers and Facilitators: Attitude, Social and Educational; Current Status and Ethical Issues; Research Trends in India"
+          ]
+        }
+      ]
+    },
+    {
+      "examType": "UGC_NET",
+      "paperKind": "PAPER_2",
+      "code": "55",
+      "name": "HRM & Labour Welfare",
+      "slug": "ugc-net-hrm-labour-welfare",
+      "units": [
+        {
+          "unitNumber": 1,
+          "code": "UNIT_1",
+          "title": "Management Theories and Functions",
+          "slug": "unit-1-management-theories-functions",
+          "topics": [
+            "Principles and Practices of Management: Development of Management Thought",
+            "Contributions of Taylor, Fayol, Mayo, Mary Parker Follett and C.I. Barnard",
+            "Behavioural, Systems, Quantitative and Contingency Approaches",
+            "Functions of Management: Planning and Decision Making, Organising, Staffing, Directing, Controlling, Coordinating"
+          ]
+        },
+        {
+          "unitNumber": 2,
+          "code": "UNIT_2",
+          "title": "HRM",
+          "slug": "unit-2-hrm",
+          "topics": [
+            "HRM Conceptual Framework; Human Resource Planning; Job Analysis",
+            "Recruitment, Selection, Placement and Induction",
+            "Training and Development; Performance Management; Job Evaluation",
+            "Compensation Management; Employee Benefits and Incentives; Managing Career",
+            "New Trends in HRM: Changing Environment, Contemporary Challenges, Emerging HRM Concepts"
+          ]
+        },
+        {
+          "unitNumber": 3,
+          "code": "UNIT_3",
+          "title": "HRD and International HRM",
+          "slug": "unit-3-hrd-international-hrm",
+          "topics": [
+            "HRD: Concepts, Assumptions, Values, Mechanisms and Action-research Model",
+            "HRD Culture and Climate; HRD Interventions; HR Accounting and Audit",
+            "Consultant-client Relationship; Knowledge Management; HRIS",
+            "IHRM: Organisational Context, Sustainable Business, Functions, Cross-cultural Studies, Cultural Diversity, Transnational Organisations and IHRM Models"
+          ]
+        },
+        {
+          "unitNumber": 4,
+          "code": "UNIT_4",
+          "title": "Organizational Behaviour",
+          "slug": "unit-4-organizational-behaviour",
+          "topics": [
+            "OB: Concept, Scope and Nature of Human Behaviour",
+            "Personality, Perception, Learning, Attitude and Motivation",
+            "Interpersonal Behaviour, Group Dynamics, Leadership and Communication",
+            "Power and Authority; Stress; Organisational Change and Development"
+          ]
+        },
+        {
+          "unitNumber": 5,
+          "code": "UNIT_5",
+          "title": "Industrial Relations and Trade Unions",
+          "slug": "unit-5-industrial-relations-trade-unions",
+          "topics": [
+            "Industrial Relations: Concept, Scope, Evolution, Approaches, Actors and Models",
+            "Conflict and Cooperation, Bi-partitism, Tri-partitism, Collective Bargaining",
+            "Workers Participation in Management; Grievance Handling and Disciplinary Action; Code of Conduct",
+            "Trade Unions: Concepts, Evolution, Problems, Recognition, Trade Unions Act 1926 and Emerging Role"
+          ]
+        },
+        {
+          "unitNumber": 6,
+          "code": "UNIT_6",
+          "title": "Industrial Disputes",
+          "slug": "unit-6-industrial-disputes",
+          "topics": [
+            "Industrial Disputes: Factors, Forms, Trends, Prevention and Settlement",
+            "Role of State and Central Labour Administration; Strikes and Lockouts",
+            "The Industrial Employment (Standing Orders) Act, 1946",
+            "The Industrial Disputes Act, 1947"
+          ]
+        },
+        {
+          "unitNumber": 7,
+          "code": "UNIT_7",
+          "title": "Labour Laws",
+          "slug": "unit-7-labour-laws",
+          "topics": [
+            "Labour Legislation: Objectives, Principles, Classification and Evolution",
+            "International Labour Organisation; Social Justice and Indian Constitution",
+            "The Factories Act 1948; The Mines Act 1952",
+            "Inter-state Migrant Workmen Act 1979; Contract Labour Act 1970; Building and Construction Workers Act 1996; Child Labour Act 1986"
+          ]
+        },
+        {
+          "unitNumber": 8,
+          "code": "UNIT_8",
+          "title": "Labour Laws regarding Wages",
+          "slug": "unit-8-labour-laws-wages",
+          "topics": [
+            "Wages: Concept, Types, Factors Influencing Wages, Wage Theories and Differentials",
+            "Minimum Wages Act 1948; Payment of Wages Act 1936",
+            "Payment of Bonus Act 1965; Equal Remuneration Act 1976",
+            "Payment of Gratuity Act 1972; Employees Provident Fund and Miscellaneous Provisions Act 1952"
+          ]
+        },
+        {
+          "unitNumber": 9,
+          "code": "UNIT_9",
+          "title": "Labour Welfare",
+          "slug": "unit-9-labour-welfare",
+          "topics": [
+            "Labour Welfare: Concept, Scope, Types, Theories and Principles",
+            "Industrial Health and Hygiene; Industrial Accidents and Safety; Occupational Diseases",
+            "Social Security: Concept and Scope, Social Assistance and Social Assurance"
+          ]
+        },
+        {
+          "unitNumber": 10,
+          "code": "UNIT_10",
+          "title": "Labour Market",
+          "slug": "unit-10-labour-market",
+          "topics": [
+            "Labour Market: Features, Demand and Supply of Labour",
+            "Nature and Composition of Indian Labour Force; Unemployment and Underemployment",
+            "Types and Characteristics of Labour Market; New Dynamics; Economic Systems and Labour Market",
+            "Problems of Labour in India"
+          ]
+        }
+      ]
     }
   ]
 }

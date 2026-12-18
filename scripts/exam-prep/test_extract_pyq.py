@@ -422,5 +422,44 @@ class CallPlanTest(unittest.TestCase):
         self.assertEqual(path.name, "explain_b5_003.json")
 
 
+class MatchListQualityTest(unittest.TestCase):
+    def test_flags_only_match_questions_without_a_markdown_table(self) -> None:
+        questions = [
+            {
+                "questionNumber": 1,
+                "questionType": "MATCH_THE_FOLLOWING",
+                "stem": "List I\nA. First\nList II\nI. One",
+            },
+            {
+                "questionNumber": 2,
+                "questionType": "MATCH_THE_FOLLOWING",
+                "stem": "| List I | List II |\n| --- | --- |\n| A. First | I. One |",
+            },
+            {
+                "questionNumber": 3,
+                "questionType": "SINGLE_CHOICE",
+                "stem": "No list here",
+            },
+        ]
+
+        self.assertEqual(ex.match_lists_without_tables(questions), [1])
+
+    def test_flags_assertion_reason_sharing_one_line(self) -> None:
+        questions = [
+            {
+                "questionNumber": 1,
+                "questionType": "ASSERTION_REASON",
+                "stem": "Assertion (A): Left. Reason (R): Right.",
+            },
+            {
+                "questionNumber": 2,
+                "questionType": "ASSERTION_REASON",
+                "stem": "Assertion (A): Left.\nReason (R): Right.",
+            },
+        ]
+
+        self.assertEqual(ex.assertion_reasons_without_breaks(questions), [1])
+
+
 if __name__ == "__main__":
     unittest.main()

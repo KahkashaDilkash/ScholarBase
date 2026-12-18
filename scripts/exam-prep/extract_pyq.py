@@ -5,7 +5,7 @@ Zero-budget UGC-NET / SET / BET PYQ PDF extractor.
 Two-stage free-tier pipeline:
 1. Render PDF pages to high-res PNGs via PyMuPDF (`fitz`) or `pdftoppm` fallback.
 2. Stage 1 (Vision): Run sliding-window extraction via Gemini Flash
-   (`GEMINI_API_KEY_1.._10`; the primary `GEMINI_API_KEY` is reserved for the app)
+   (`GEMINI_API_KEY_1.._20`; the primary `GEMINI_API_KEY` is reserved for the app)
    with per-window disk checkpoints (`windows/`), numbered-key round robin, per-key
    cooldowns, strict JSON output, closed-enum syllabus unit tagging, and bounding-box detection.
    Free-tier quotas are per Google *project* / Groq *organization*, not per key, so a 429
@@ -18,7 +18,7 @@ Two-stage free-tier pipeline:
    (0 API calls, count-validated against `--expected-questions`); vision is the fallback.
 5. Stage 2 (Optional Explanations): After Answer Key matching locks in verified keys,
    generate original explanations in batches (`--with-explanations`) via Groq
-   (`GROQ_API_KEY_1.._10`) or Gemini (`--explainer auto|groq|gemini`), preserving Gemini's
+   (`GROQ_API_KEY_1.._20`) or Gemini (`--explainer auto|groq|gemini`), preserving Gemini's
    free daily Vision quota.
 6. Output `extracted.json` + a self-contained visual `review.html` for fast QA
    before importing into PostgreSQL via `scripts/exam-prep/import-pyq.mjs`.
@@ -66,7 +66,7 @@ GEMINI_API_URL = (
     "{model}:generateContent"
 )
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
-MAX_NUMBERED_KEYS = 10
+MAX_NUMBERED_KEYS = 20
 
 
 class ProviderQuotaError(RuntimeError):
@@ -151,7 +151,7 @@ class ApiKeyPool:
 
     @staticmethod
     def _read_keys(env_prefix: str) -> list[str]:
-        """The NUMBERED keys only (`GEMINI_API_KEY_1` … `_10`).
+        """The NUMBERED keys only (`GEMINI_API_KEY_1` … `_20`).
 
         The primary `GEMINI_API_KEY` / `GROQ_API_KEY` belongs to the deployed
         app: scripts run unattended and would spend the per-minute quota that
@@ -259,7 +259,12 @@ def is_rotation_worthy(error: Exception) -> bool:
     ):
         return True
     response = getattr(error, "response", None)
-    if response is not None and (getattr(response, "status_code", 0) or 0) >= 500:
+    status = getattr(response, "status_code", 0) or 0
+    # A revoked/deleted key project answers 401/403: another configured key may
+    # still be valid, so rotate instead of aborting the whole extraction.
+    if status in (401, 403):
+        return True
+    if status >= 500:
         return True
     # Groq answers per-organization TPM/token bursts with HTTP 400 (not 429);
     # another organization key usually has headroom. Gemini 400s stay fatal.
@@ -1057,9 +1062,9 @@ def generate_explanations(
         provider = "groq" if groq_keys else "gemini"
 
     if provider == "groq" and not groq_keys:
-        raise RuntimeError("GROQ_API_KEY_1.._10 is required when --explainer=groq.")
+        raise RuntimeError("GROQ_API_KEY_1.._20 is required when --explainer=groq.")
     if provider == "gemini" and not gemini_keys:
-        raise RuntimeError("GEMINI_API_KEY_1.._10 is required when --explainer=gemini.")
+        raise RuntimeError("GEMINI_API_KEY_1.._20 is required when --explainer=gemini.")
 
     print(f"Stage 2: Generating explanations via {provider} (batch size {batch_size})...")
     by_slug = {q["slug"]: q for q in questions}
@@ -1102,12 +1107,63 @@ def generate_explanations(
                 target["explanation"] = item["explanation"].strip()
 
 
+MARKDOWN_TABLE_DIVIDER = re.compile(r"\|\s*:?-{3,}")
+ASSERTION_REASON_INLINE = re.compile(
+    r"Assertion\s*['\"‘’]?\(?A\)?['\"‘’]?\s*\**\s*:[^\n]*\bReasons?\s*['\"‘’]?\(?R\)?['\"‘’]?\s*\**\s*:",
+    re.IGNORECASE,
+)
+
+
+def match_lists_without_tables(questions: list[dict[str, Any]]) -> list[Any]:
+    """Question numbers whose MATCH_THE_FOLLOWING stem is still flat text.
+
+    The importer normalizes these into two-column tables, so this is a review
+    signal rather than a hard failure: a flat list usually means the model
+    ignored the table instruction and the pairing deserves a human look.
+    """
+    return [
+        q.get("questionNumber")
+        for q in questions
+        if q.get("questionType") == "MATCH_THE_FOLLOWING"
+        and not MARKDOWN_TABLE_DIVIDER.search(str(q.get("stem") or ""))
+    ]
+
+
+def assertion_reasons_without_breaks(questions: list[dict[str, Any]]) -> list[Any]:
+    """Question numbers whose Assertion and Reason share one line."""
+    return [
+        q.get("questionNumber")
+        for q in questions
+        if q.get("questionType") == "ASSERTION_REASON"
+        and ASSERTION_REASON_INLINE.search(str(q.get("stem") or ""))
+    ]
+
+
 def write_review_html(
     out_dir: Path,
     paper_meta: dict[str, Any],
     groups: dict[str, dict[str, Any]],
     questions: list[dict[str, Any]],
 ) -> Path:
+    flat_match_lists = match_lists_without_tables(questions)
+    inline_assertions = assertion_reasons_without_breaks(questions)
+    quality_notes = []
+    if flat_match_lists:
+        quality_notes.append(
+            f"<strong>Match-the-following without a Markdown table ({len(flat_match_lists)}):</strong> "
+            f"{html.escape(', '.join(str(n) for n in flat_match_lists))}. "
+            f"import-pyq.mjs normalizes these on import, but check the source if the pairing looks wrong."
+        )
+    if inline_assertions:
+        quality_notes.append(
+            f"<strong>Assertion/Reason on one line ({len(inline_assertions)}):</strong> "
+            f"{html.escape(', '.join(str(n) for n in inline_assertions))}. "
+            f"import-pyq.mjs splits these on import, but check the source if the labels look wrong."
+        )
+    flat_match_html = "".join(
+        f'<p style="background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;padding:10px 12px;">{note}</p>'
+        for note in quality_notes
+    )
     cards: list[str] = []
     for q in questions:
         grp_html = ""
@@ -1160,6 +1216,7 @@ def write_review_html(
 <body style="font-family:system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;">
 <h1>{html.escape(paper_meta["title"])}</h1>
 <p>Subject: {html.escape(paper_meta["subjectSlug"])} | Extracted questions: {len(questions)}</p>
+{flat_match_html}
 {"".join(cards)}
 </body></html>"""
     review_path = out_dir / "review.html"
@@ -1373,7 +1430,7 @@ def main() -> int:
     groq_keys = ApiKeyPool("GROQ_API_KEY")
     if not gemini_keys:
         print(
-            "Error: GEMINI_API_KEY_1.._10 is not set. The primary GEMINI_API_KEY "
+            "Error: GEMINI_API_KEY_1.._20 is not set. The primary GEMINI_API_KEY "
             "is reserved for the deployed app and is never used by scripts.",
             file=sys.stderr,
         )
@@ -1508,6 +1565,23 @@ def main() -> int:
                 windows.append(json.loads(cached_path.read_text(encoding="utf-8")))
 
     groups, questions = merge_window_results(windows)
+
+    flat_match_lists = match_lists_without_tables(questions)
+    if flat_match_lists:
+        print(
+            f"WARNING: {len(flat_match_lists)} match-the-following question(s) "
+            f"have no Markdown table; import-pyq.mjs will normalize them: "
+            f"{flat_match_lists}",
+            file=sys.stderr,
+        )
+    inline_assertions = assertion_reasons_without_breaks(questions)
+    if inline_assertions:
+        print(
+            f"WARNING: {len(inline_assertions)} assertion/reason question(s) "
+            f"have Assertion and Reason on one line; import-pyq.mjs will split "
+            f"them: {inline_assertions}",
+            file=sys.stderr,
+        )
 
     # Crop detected visuals into .webp
     for key, grp in groups.items():

@@ -2,7 +2,7 @@
  * Multi-key rotation for the shared AI provider keys.
  *
  * `GEMINI_API_KEY` / `GROQ_API_KEY` are the primary keys; `GEMINI_API_KEY_1`
- * through `_10` (and the Groq equivalent) are extra keys from separate
+ * through `_20` (and the Groq equivalent) are extra keys from separate
  * accounts or projects. Free-tier quotas are per key, so when one key answers
  * `429` the next request should go out on a different one instead of failing
  * the run.
@@ -38,8 +38,8 @@ const ENV_BASE: Record<AiProvider, string> = {
   groq: "GROQ_API_KEY",
 };
 
-/** Numbered keys documented in `.env.example` (`_1` … `_10`). */
-const MAX_NUMBERED_KEYS = 10;
+/** Numbered keys documented in `.env.example` (`_1` … `_20`). */
+const MAX_NUMBERED_KEYS = 20;
 
 /** How long a key that answered `429`/quota is passed over. Gemini's free
  * limits are mostly per minute, so a minute is enough to stop hammering. */

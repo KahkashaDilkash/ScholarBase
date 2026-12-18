@@ -25,6 +25,7 @@ import { deleteExamQuestion } from "@/app/actions/exam-prep";
 import { withReturnTo } from "@/lib/exam-prep/navigation";
 import { normalizeQuestionOptions } from "@/lib/exam-prep/validation";
 import { EXAM_TYPE_LABELS } from "@/lib/exam-prep/syllabus";
+import { formatPaperSessionLabel } from "@/lib/format";
 
 export interface ExamQuestionCardData {
   id: string;
@@ -253,7 +254,7 @@ export function ExamQuestionCard({
             className="rounded-full border border-slate-200 px-2.5 py-0.5 text-slate-600 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300"
             prefetch={false}
           >
-            {question.paper.session ?? question.paper.year ?? question.paper.title}
+            {formatPaperSessionLabel(question.paper)}
             {question.questionNumber ? ` · Q${question.questionNumber}` : ""}
           </Link>
         ) : null}
@@ -300,6 +301,7 @@ export function ExamQuestionCard({
           stimulusText={question.questionGroup.stimulusText}
           imageUrl={question.questionGroup.imageUrl}
           imageAlt={question.questionGroup.imageAlt}
+          normalizeExamContent
         />
       ) : null}
 
@@ -312,6 +314,7 @@ export function ExamQuestionCard({
           content={question.stem}
           compact={true}
           preserveLineBreaks
+          normalizeExamContent
           className="text-sm font-medium leading-relaxed text-slate-900 group-hover:text-slate-700 sm:text-base dark:text-slate-100 dark:group-hover:text-slate-200"
         />
         <span className="mt-1 inline-block text-[11px] font-semibold text-slate-500 group-hover:text-slate-800 dark:text-slate-400 dark:group-hover:text-slate-200">
@@ -463,6 +466,7 @@ export function ExamQuestionCard({
               content={question.explanation}
               compact={true}
               preserveLineBreaks
+              normalizeExamContent
             />
           ) : (
             <p className="text-slate-500">

@@ -17,11 +17,13 @@ export function QuestionGroupDisclosure({
   stimulusText,
   imageUrl,
   imageAlt,
+  normalizeExamContent = false,
 }: {
   title?: string | null;
   stimulusText?: string | null;
   imageUrl?: string | null;
   imageAlt?: string | null;
+  normalizeExamContent?: boolean;
 }) {
   if (!stimulusText && !imageUrl) return null;
 
@@ -50,7 +52,11 @@ export function QuestionGroupDisclosure({
           />
         ) : null}
         {stimulusText ? (
-          <RichContent content={stimulusText} preserveLineBreaks />
+          <RichContent
+            content={stimulusText}
+            preserveLineBreaks
+            normalizeExamContent={normalizeExamContent}
+          />
         ) : null}
       </div>
     </details>

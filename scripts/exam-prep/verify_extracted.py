@@ -9,10 +9,16 @@ Mirrors import-pyq.mjs isIndexableQuestion gates (valid unit, stem >= 20,
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
 TAXONOMY = Path(__file__).with_name("syllabus_taxonomy.json")
+MARKDOWN_TABLE_DIVIDER = re.compile(r"\|\s*:?-{3,}")
+ASSERTION_REASON_INLINE = re.compile(
+    r"Assertion\s*['\"‘’]?\(?A\)?['\"‘’]?\s*\**\s*:[^\n]*\bReasons?\s*['\"‘’]?\(?R\)?['\"‘’]?\s*\**\s*:",
+    re.IGNORECASE,
+)
 
 
 def load_units() -> dict[str, set[str]]:
@@ -57,6 +63,18 @@ def main() -> int:
         bad_units = [
             q["questionNumber"] for q in questions if q.get("unitCode") not in units
         ]
+        flat_match_lists = [
+            q["questionNumber"]
+            for q in questions
+            if q.get("questionType") == "MATCH_THE_FOLLOWING"
+            and not MARKDOWN_TABLE_DIVIDER.search(str(q.get("stem") or ""))
+        ]
+        inline_assertions = [
+            q["questionNumber"]
+            for q in questions
+            if q.get("questionType") == "ASSERTION_REASON"
+            and ASSERTION_REASON_INLINE.search(str(q.get("stem") or ""))
+        ]
         print(
             f"SUMMARY {data['paper']['slug']} complete={ext['complete']} "
             f"extracted={ext['extracted']}/{ext['expected']} "
@@ -64,6 +82,8 @@ def main() -> int:
             f"explained={len(questions) - len(missing_expl)}/{len(questions)} "
             f"missing_expl={missing_expl} short_expl={short_expl} "
             f"dropped={dropped} no_correct={no_correct} bad_units={bad_units} "
+            f"flat_match_lists={flat_match_lists} "
+            f"inline_assertion_reasons={inline_assertions} "
             f"groups={len(data['groups'])}"
         )
     return 0

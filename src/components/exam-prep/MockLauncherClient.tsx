@@ -18,6 +18,7 @@ import type { FilterValues } from "@/lib/list-filters/types";
 import { withReturnTo } from "@/lib/exam-prep/navigation";
 import { buildExamSubjectFilterSpec } from "@/lib/exam-prep/filters";
 import { EXAM_LIST_PAGE_SIZE } from "@/lib/exam-prep/pagination";
+import { formatPaperSessionLabel } from "@/lib/format";
 import { getExamPaperPage } from "@/app/actions/exam-prep";
 
 interface SubjectOption {
@@ -240,9 +241,9 @@ export function MockLauncherClient({
                   <span className="rounded-full bg-slate-900 px-2.5 py-0.5 font-semibold text-white dark:bg-slate-100 dark:text-slate-950">
                     {paper.subject.name}
                   </span>
-                  {paper.session ? (
+                  {paper.session || paper.year ? (
                     <span className="rounded-full border border-slate-200 px-2 py-0.5 text-slate-600 dark:border-slate-700 dark:text-slate-300">
-                      {paper.session}
+                      {formatPaperSessionLabel(paper)}
                     </span>
                   ) : null}
                 </div>

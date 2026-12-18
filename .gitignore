@@ -73,6 +73,7 @@ skills-lock.json
 /opportunity-review*.json
 
 # local exam PDFs and extracted PYQ output
+/data/papers
 /data/papers/**/*.pdf
 /data/papers/**/out*/
 /data/papers/**/pages/

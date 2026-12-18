@@ -33,6 +33,7 @@
     "deploy:git:staging": "bash scripts/deploy-staging-branch.sh",
     "deploy:git:production": "bash scripts/deploy-production-branch.sh",
     "seed:pyq:syllabus": "node scripts/exam-prep/import-pyq.mjs --seed-syllabus",
+    "normalize:exam-text": "node scripts/exam-prep/normalize-exam-text.mjs",
     "deploy:pyq:staging": "bash scripts/exam-prep/deploy-pyq.sh --staging",
     "postinstall": "prisma generate"
   },
