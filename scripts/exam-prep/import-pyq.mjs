@@ -197,11 +197,6 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
   const baseDir = path.dirname(filePath);
   const payload = JSON.parse(fs.readFileSync(filePath, "utf8"));
   validatePaperPayload(payload);
-  const matchGroupKeys = new Set(
-    (payload.questions ?? [])
-      .filter((q) => q.questionType === "MATCH_THE_FOLLOWING" && q.groupKey)
-      .map((q) => q.groupKey),
-  );
   const extraction = payload.extraction;
   if (extraction && extraction.complete !== true && !allowIncomplete) {
     const missing = Array.isArray(extraction.missingQuestionNumbers)
@@ -283,9 +278,7 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
   }
   for (const grp of payload.groups ?? []) {
     const grpImageUrl = await resolveVisualUrl(storage, baseDir, paper.slug, authorId, grp);
-    const stimulusText = matchGroupKeys.has(grp.groupKey)
-      ? normalizeExamText(grp.stimulusText)
-      : grp.stimulusText;
+    const stimulusText = normalizeExamText(grp.stimulusText ?? "");
     const match = findExistingGroup(existingGroups, grp, stimulusText, titleCounts);
     if (match) {
       await prisma.questionGroup.update({
@@ -334,7 +327,7 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
     const options = (q.options ?? []).map((opt, idx) => ({
       id: String(opt.label ?? idx + 1),
       label: String(opt.label ?? idx + 1),
-      text: opt.text,
+      text: normalizeExamText(opt.text ?? ""),
       externalOptionId: opt.externalOptionId ?? null,
     }));
     const stem = normalizeExamText(q.stem);

@@ -555,13 +555,45 @@ export function normalizeWrappedExamLines(text) {
 }
 
 /**
+ * Drop Hindi (Devanagari) text so the question bank stays English-only.
+ *
+ * A bilingual line usually prints English first and Hindi after a slash, so
+ * the English prefix is kept when it has real words. Lines that are Hindi-only
+ * (or just a list label before Hindi) are dropped entirely.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function stripHindiText(text) {
+  if (typeof text !== "string" || text.length === 0) return text;
+  const devanagari = /[\u0900-\u097F]/;
+  if (!devanagari.test(text)) return text;
+  const kept = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = devanagari.exec(line);
+    if (!match) {
+      kept.push(line);
+      continue;
+    }
+    const prefix = line
+      .slice(0, match.index)
+      .replace(/[\s/|\-–—:;,().]+$/, "")
+      .trim();
+    if ((prefix.match(/[A-Za-z]/g) ?? []).length >= 2) kept.push(prefix);
+  }
+  return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/**
  * All display normalizations for exam content.
  *
  * @param {string} text
  * @returns {string}
  */
 export function normalizeExamText(text) {
-  return normalizeAssertionReasonText(
-    normalizeMatchListText(normalizeWrappedExamLines(text)),
+  return stripHindiText(
+    normalizeAssertionReasonText(
+      normalizeMatchListText(normalizeWrappedExamLines(text)),
+    ),
   );
 }

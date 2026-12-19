@@ -203,9 +203,17 @@ jobs:
           COOLIFY_STAGING_DEPLOY_URL: ${{ secrets.COOLIFY_STAGING_DEPLOY_URL }}
           COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
-          curl -fsS --request POST "$COOLIFY_STAGING_DEPLOY_URL" \
+          STATUS=$(curl -sS -o /tmp/coolify-response.txt -w "%{http_code}" \
+            --request POST "$COOLIFY_STAGING_DEPLOY_URL" \
             --user-agent "ScholarBase-GitHub-Actions" \
-            --header "Authorization: Bearer $COOLIFY_API_TOKEN"
+            --header "Authorization: Bearer $COOLIFY_API_TOKEN")
+          echo "Coolify deploy HTTP status: $STATUS"
+          if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 300 ]; then
+            echo "Response body:"
+            head -c 500 /tmp/coolify-response.txt
+            echo ""
+            exit 1
+          fi
 
   deploy-production:
     name: Build, Push & Deploy Production
@@ -257,6 +265,14 @@ jobs:
           COOLIFY_PROD_DEPLOY_URL: ${{ secrets.COOLIFY_PROD_DEPLOY_URL }}
           COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
-          curl -fsS --request POST "$COOLIFY_PROD_DEPLOY_URL" \
+          STATUS=$(curl -sS -o /tmp/coolify-response.txt -w "%{http_code}" \
+            --request POST "$COOLIFY_PROD_DEPLOY_URL" \
             --user-agent "ScholarBase-GitHub-Actions" \
-            --header "Authorization: Bearer $COOLIFY_API_TOKEN"
+            --header "Authorization: Bearer $COOLIFY_API_TOKEN")
+          echo "Coolify deploy HTTP status: $STATUS"
+          if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 300 ]; then
+            echo "Response body:"
+            head -c 500 /tmp/coolify-response.txt
+            echo ""
+            exit 1
+          fi

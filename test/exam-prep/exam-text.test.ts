@@ -5,7 +5,31 @@ import {
   normalizeExamText,
   normalizeMatchListText,
   normalizeWrappedExamLines,
+  stripHindiText,
 } from "../../src/lib/exam-prep/exam-text.mjs";
+
+describe("stripHindiText", () => {
+  it("keeps the English half of a bilingual line", () => {
+    expect(stripHindiText("Moderator variable/प रमा◌जक चर")).toBe(
+      "Moderator variable",
+    );
+  });
+
+  it("drops Hindi-only lines and keeps later English", () => {
+    const input = "Which is correct?\nयह सही है\nBoth are correct.";
+    expect(stripHindiText(input)).toBe("Which is correct?\nBoth are correct.");
+  });
+
+  it("returns an empty string for Hindi-only content", () => {
+    expect(stripHindiText("केवल िहन्दी")).toBe("");
+  });
+
+  it("is applied by normalizeExamText", () => {
+    expect(normalizeExamText("Political parties/राजनीितक दल")).toBe(
+      "Political parties",
+    );
+  });
+});
 
 describe("normalizeWrappedExamLines", () => {
   it("rejoins wrapped passage lines and drops the blank line between them", () => {
