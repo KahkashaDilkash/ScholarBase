@@ -461,5 +461,47 @@ class MatchListQualityTest(unittest.TestCase):
         self.assertEqual(ex.assertion_reasons_without_breaks(questions), [1])
 
 
+class NormalizeAnswerLabelsTest(unittest.TestCase):
+    def test_letter_key_maps_to_numeric_options(self) -> None:
+        questions = [
+            {
+                "options": [{"label": "1"}, {"label": "2"}, {"label": "3"}, {"label": "4"}],
+                "correctOptionIds": ["C"],
+            }
+        ]
+
+        self.assertEqual(ex.normalize_answer_labels(questions), 1)
+        self.assertEqual(questions[0]["correctOptionIds"], ["3"])
+
+    def test_mixed_paper_relabels_letters_to_positions(self) -> None:
+        questions = [
+            {
+                "options": [{"label": "1"}, {"label": "2"}, {"label": "3"}, {"label": "4"}],
+                "correctOptionIds": ["2"],
+            },
+            {
+                "options": [{"label": "A"}, {"label": "B"}, {"label": "C"}, {"label": "D"}],
+                "correctOptionIds": ["D"],
+            },
+        ]
+
+        ex.normalize_answer_labels(questions)
+
+        self.assertEqual([o["label"] for o in questions[1]["options"]], ["1", "2", "3", "4"])
+        self.assertEqual(questions[1]["correctOptionIds"], ["4"])
+
+    def test_fully_letter_paper_keeps_letters(self) -> None:
+        questions = [
+            {
+                "options": [{"label": "A"}, {"label": "B"}, {"label": "C"}, {"label": "D"}],
+                "correctOptionIds": ["B"],
+            }
+        ]
+
+        ex.normalize_answer_labels(questions)
+
+        self.assertEqual(questions[0]["correctOptionIds"], ["B"])
+
+
 if __name__ == "__main__":
     unittest.main()

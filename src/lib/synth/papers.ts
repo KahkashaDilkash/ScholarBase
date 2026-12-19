@@ -3,6 +3,7 @@ import prisma from "@/lib/db";
 import { JOURNAL_FILTER_SPEC } from "@/lib/list-filters/journal";
 import type { FilterValues } from "@/lib/list-filters/types";
 import { andWhereClauses, buildFilterWhere } from "@/lib/list-filters/where";
+import { createCachedValue } from "@/lib/tri-split/cache";
 import { searchOpenAlexPapers } from "./openalex";
 import type { PaperCandidate } from "./types";
 
@@ -147,6 +148,42 @@ export async function getTopAnalyzedPapersForJournal(
   });
 }
 
+const loadRelatedAnalyzedPapersCached = createCachedValue(
+  "synth-related-papers",
+  async (
+    workId: string,
+    journalId: string | null,
+    publicationYear: number | null,
+    take: number,
+  ): Promise<AnalyzedPaperCard[]> => {
+    const rows = await prisma.literatureWork.findMany({
+      where: {
+        id: { not: workId },
+        isIndexable: true,
+        slug: { not: null },
+        ...(journalId || publicationYear
+          ? {
+              OR: [
+                ...(journalId ? [{ journalId }] : []),
+                ...(publicationYear
+                  ? [{ publicationYear: { gte: publicationYear - 2 } }]
+                  : []),
+              ],
+            }
+          : {}),
+      },
+      select: ANALYZED_PAPER_CARD_SELECT,
+      orderBy: [{ citationCount: "desc" }, { enrichedAt: "desc" }],
+      take: take * 2,
+    });
+
+    // Prefer same-journal papers first for topical clustering, then highest impact.
+    const sameJournal = rows.filter((r) => journalId && r.journalId === journalId);
+    const others = rows.filter((r) => !journalId || r.journalId !== journalId);
+    return [...sameJournal, ...others].slice(0, take);
+  },
+);
+
 export async function getRelatedAnalyzedPapers({
   workId,
   journalId,
@@ -158,31 +195,17 @@ export async function getRelatedAnalyzedPapers({
   publicationYear?: number | null;
   take?: number;
 }): Promise<AnalyzedPaperCard[]> {
-  const rows = await prisma.literatureWork.findMany({
-    where: {
-      id: { not: workId },
-      isIndexable: true,
-      slug: { not: null },
-      ...(journalId || publicationYear
-        ? {
-            OR: [
-              ...(journalId ? [{ journalId }] : []),
-              ...(publicationYear
-                ? [{ publicationYear: { gte: publicationYear - 2 } }]
-                : []),
-            ],
-          }
-        : {}),
-    },
-    select: ANALYZED_PAPER_CARD_SELECT,
-    orderBy: [{ citationCount: "desc" }, { enrichedAt: "desc" }],
-    take: take * 2,
-  });
-
-  // Prefer same-journal papers first for topical clustering, then highest impact.
-  const sameJournal = rows.filter((r) => journalId && r.journalId === journalId);
-  const others = rows.filter((r) => !journalId || r.journalId !== journalId);
-  return [...sameJournal, ...others].slice(0, take);
+  const rows = await loadRelatedAnalyzedPapersCached(
+    workId,
+    journalId ?? null,
+    publicationYear ?? null,
+    take,
+  );
+  // `unstable_cache` persists via JSON.stringify, so revive Date fields on hit.
+  return rows.map((row) => ({
+    ...row,
+    enrichedAt: row.enrichedAt ? new Date(row.enrichedAt) : null,
+  }));
 }
 
 export async function getJournalHubContext(

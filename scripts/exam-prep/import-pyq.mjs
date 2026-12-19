@@ -16,13 +16,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import "dotenv/config";
 import pg from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { hasMarkdownTable, normalizeExamText } from "../../src/lib/exam-prep/exam-text.mjs";
+import { reconcileExamCounters } from "./exam-counters.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TAXONOMY_PATH = path.join(__dirname, "syllabus_taxonomy.json");
@@ -174,6 +175,24 @@ async function resolveAuthorId(prisma, explicitAuthorId) {
   return user.id;
 }
 
+/**
+ * Find the existing group row a payload group should upsert into.
+ *
+ * A title alone is not an identity: papers often repeat a title ("Read the
+ * following passage…") across several groups, and matching on it merged
+ * unrelated groups (8 Paper 1 papers lost questions this way). Title matching
+ * is therefore only used when the title is unique in this payload; otherwise
+ * the 120-char stimulus prefix decides.
+ */
+export function findExistingGroup(existingGroups, group, stimulusText, titleCounts) {
+  const prefix = (stimulusText ?? "").slice(0, 120);
+  return existingGroups.find(
+    (eg) =>
+      eg.stimulusText.slice(0, 120) === prefix ||
+      (group.title && (titleCounts.get(group.title) ?? 0) === 1 && eg.title === group.title),
+  );
+}
+
 async function importExtractedJson(prisma, filePath, authorId, publish, uploadAssets, allowIncomplete) {
   const baseDir = path.dirname(filePath);
   const payload = JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -258,16 +277,16 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
     select: { id: true, title: true, stimulusText: true },
   });
   const groupIdByKey = new Map();
+  const titleCounts = new Map();
+  for (const grp of payload.groups ?? []) {
+    if (grp.title) titleCounts.set(grp.title, (titleCounts.get(grp.title) ?? 0) + 1);
+  }
   for (const grp of payload.groups ?? []) {
     const grpImageUrl = await resolveVisualUrl(storage, baseDir, paper.slug, authorId, grp);
     const stimulusText = matchGroupKeys.has(grp.groupKey)
       ? normalizeExamText(grp.stimulusText)
       : grp.stimulusText;
-    const match = existingGroups.find(
-      (eg) =>
-        (grp.title && eg.title === grp.title) ||
-        eg.stimulusText.slice(0, 120) === (stimulusText ?? "").slice(0, 120),
-    );
+    const match = findExistingGroup(existingGroups, grp, stimulusText, titleCounts);
     if (match) {
       await prisma.questionGroup.update({
         where: { id: match.id },
@@ -386,49 +405,6 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
     });
   }
 
-  // Recompute materialized counters idempotently so repeated upserts stay exact.
-  const [paperQuestionCount, subjectQuestionCount, subjectPaperCount, unitCounts] =
-    await Promise.all([
-      prisma.examQuestion.count({
-        where: { paperId: paper.id, isDeleted: false },
-      }),
-      prisma.examQuestion.count({
-        where: { subjectId: subject.id, isDeleted: false },
-      }),
-      prisma.examPaper.count({
-        where: { subjectId: subject.id, isPublished: true },
-      }),
-      prisma.examQuestion.groupBy({
-        by: ["unitId"],
-        where: { subjectId: subject.id, isDeleted: false, unitId: { not: null } },
-        _count: { id: true },
-      }),
-    ]);
-
-  const unitCountMap = new Map(
-    unitCounts.map((row) => [row.unitId, row._count.id]),
-  );
-
-  await Promise.all([
-    prisma.examPaper.update({
-      where: { id: paper.id },
-      data: { questionCount: paperQuestionCount },
-    }),
-    prisma.examSubject.update({
-      where: { id: subject.id },
-      data: {
-        questionCount: subjectQuestionCount,
-        paperCount: subjectPaperCount,
-      },
-    }),
-    ...subject.units.map((unit) =>
-      prisma.examSyllabusUnit.update({
-        where: { id: unit.id },
-        data: { questionCount: unitCountMap.get(unit.id) ?? 0 },
-      }),
-    ),
-  ]);
-
   console.log(`Imported ${imported} questions into paper "${paper.title}" (published=${publish}).`);
 }
 
@@ -455,14 +431,26 @@ async function main() {
     }
     if (filePath) {
       const resolvedAuthorId = await resolveAuthorId(prisma, authorId);
-      await importExtractedJson(
-        prisma,
-        path.resolve(filePath),
-        resolvedAuthorId,
-        publishFlag,
-        !noUploadFlag,
-        allowIncompleteFlag,
-      );
+      try {
+        await importExtractedJson(
+          prisma,
+          path.resolve(filePath),
+          resolvedAuthorId,
+          publishFlag,
+          !noUploadFlag,
+          allowIncompleteFlag,
+        );
+      } finally {
+        // Counters are derived data. Recompute them from the rows themselves
+        // even when an import aborts partway, so a partial run cannot leave the
+        // Learning Zone showing a stale total. A failure here must not mask
+        // the import error.
+        try {
+          await reconcileExamCounters(pool, { apply: true, log: () => {} });
+        } catch (counterError) {
+          console.error(`Counter reconciliation failed: ${counterError.message}`);
+        }
+      }
     }
   } finally {
     await prisma.$disconnect();
@@ -470,7 +458,9 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

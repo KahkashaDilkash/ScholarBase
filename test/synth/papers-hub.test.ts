@@ -17,6 +17,7 @@ import {
 import {
   buildIndexablePapersWhere,
   getJournalOpenAlexFallbackPapers,
+  getRelatedAnalyzedPapers,
   type JournalHubContext,
 } from "@/lib/synth/papers";
 import { shouldPromoteWorkIndexable } from "@/lib/synth/seo-enrichment";
@@ -311,5 +312,33 @@ describe("Analyzed Papers Query Builder & Sitemap Shards", () => {
       searchParams: Promise.resolve({ journalId: "j-oa" }),
     });
     expect(meta.robots).toMatchObject({ index: false, follow: false });
+  });
+
+  it("prefers same-journal related papers and revives serialized enrichedAt dates", async () => {
+    mocks.findMany.mockResolvedValueOnce([
+      {
+        id: "w-other",
+        journalId: "j-2",
+        citationCount: 100,
+        enrichedAt: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        id: "w-same",
+        journalId: "j-1",
+        citationCount: 10,
+        enrichedAt: "2026-12-02T00:00:00.000Z",
+      },
+    ]);
+
+    const related = await getRelatedAnalyzedPapers({
+      workId: "w-src",
+      journalId: "j-1",
+      publicationYear: 2025,
+      take: 2,
+    });
+
+    expect(related.map((p) => p.id)).toEqual(["w-same", "w-other"]);
+    expect(related[0].enrichedAt).toBeInstanceOf(Date);
+    expect(related[0].enrichedAt?.toISOString()).toBe("2026-12-02T00:00:00.000Z");
   });
 });

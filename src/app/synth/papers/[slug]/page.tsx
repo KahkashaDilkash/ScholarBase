@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -31,32 +32,38 @@ import { getRelatedAnalyzedPapers } from "@/lib/synth/papers";
 
 export const dynamic = "force-dynamic";
 
+const getSynthPaperBySlug = cache(async (slug: string) =>
+  prisma.literatureWork.findUnique({
+    where: { slug },
+    include: {
+      journal: {
+        select: {
+          id: true,
+          title: true,
+          issn: true,
+          publisher: true,
+          abdcRanking: true,
+          scopusQuartile: true,
+          scopusIndexStatus: true,
+          sjrQuartile: true,
+          wosIndex: true,
+          jcrImpactFactor: true,
+          jcrQuartile: true,
+          openAccess: true,
+          openAlexDoajListed: true,
+        },
+      },
+    },
+  }),
+);
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const work = await prisma.literatureWork.findUnique({
-    where: { slug },
-    select: {
-      title: true,
-      abstract: true,
-      journalName: true,
-      publicationYear: true,
-      isIndexable: true,
-      structuredSummary: true,
-      journal: {
-        select: {
-          title: true,
-          abdcRanking: true,
-          sjrQuartile: true,
-          jcrQuartile: true,
-          wosIndex: true,
-        },
-      },
-    },
-  });
+  const work = await getSynthPaperBySlug(slug);
 
   if (!work) {
     return buildNoindexMetadata("Paper Not Found | ScholarBase");
@@ -125,28 +132,7 @@ export default async function SynthPaperDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const work = await prisma.literatureWork.findUnique({
-    where: { slug },
-    include: {
-      journal: {
-        select: {
-          id: true,
-          title: true,
-          issn: true,
-          publisher: true,
-          abdcRanking: true,
-          scopusQuartile: true,
-          scopusIndexStatus: true,
-          sjrQuartile: true,
-          wosIndex: true,
-          jcrImpactFactor: true,
-          jcrQuartile: true,
-          openAccess: true,
-          openAlexDoajListed: true,
-        },
-      },
-    },
-  });
+  const work = await getSynthPaperBySlug(slug);
 
   if (!work) {
     notFound();

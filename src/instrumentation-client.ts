@@ -35,6 +35,8 @@ if (dsn) {
       "ResizeObserver loop limit exceeded",
       "Network request failed",
       "Load failed",
+      // Browser wallet extension injection noise (e.g. MetaMask inpage.js).
+      "Failed to connect to MetaMask",
       // Turbopack worker bootstrap: when the user navigates away from /shield
       // while the detector/rewriter worker is still inside importScripts loading
       // its chunks, the fetch is aborted and this NetworkError fires on the main

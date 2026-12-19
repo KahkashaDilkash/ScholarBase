@@ -988,6 +988,39 @@ def merge_window_results(
         ):
             del questions_by_key["num:None"]
 
+    # Two overlapping windows can emit the same question once with its NTA
+    # Question Id and once without it (the model skipped the header), which
+    # survive as id:... and num:... keys. When a no-id copy repeats the number
+    # and stem of an id-bearing copy, keep only the id-bearing one.
+    def _stem_tokens(value: Any) -> set[str]:
+        return set(re.findall(r"[a-z0-9]+", str(value or "").lower()))
+
+    by_number: dict[int, list[tuple[str, dict[str, Any]]]] = {}
+    for key, q in questions_by_key.items():
+        number = q.get("questionNumber")
+        if isinstance(number, int):
+            by_number.setdefault(number, []).append((key, q))
+    drop_keys: set[str] = set()
+    for number, items in by_number.items():
+        with_ids = [(k, q) for k, q in items if q.get("externalQuestionId")]
+        without_ids = [(k, q) for k, q in items if not q.get("externalQuestionId")]
+        if not with_ids or not without_ids:
+            continue
+        for no_key, no_q in without_ids:
+            no_tokens = _stem_tokens(no_q.get("stem"))
+            if not no_tokens:
+                continue
+            for _, with_q in with_ids:
+                with_tokens = _stem_tokens(with_q.get("stem"))
+                if not with_tokens:
+                    continue
+                overlap = len(no_tokens & with_tokens) / max(1, min(len(no_tokens), len(with_tokens)))
+                if overlap >= 0.6:
+                    drop_keys.add(no_key)
+                    break
+    for key in drop_keys:
+        questions_by_key.pop(key, None)
+
     ordered = sorted(
         questions_by_key.values(),
         key=lambda item: (item.get("questionNumber") or 999999, item.get("externalQuestionId") or ""),
@@ -1070,41 +1103,54 @@ def generate_explanations(
     by_slug = {q["slug"]: q for q in questions}
     total_batches = (len(questions) + batch_size - 1) // batch_size
 
-    for b_idx in range(total_batches):
-        chunk = questions[b_idx * batch_size : (b_idx + 1) * batch_size]
-        cache_path = explain_cache_path(windows_dir, batch_size, b_idx + 1)
-        if cache_path.exists() and not force:
-            res = json.loads(cache_path.read_text(encoding="utf-8"))
-        else:
-            prompt = build_explanation_prompt(subject, chunk, groups)
-            try:
-                if provider == "groq":
-                    res = call_with_key_rotation(
-                        groq_keys,
-                        lambda key: call_groq_json(key, groq_model, prompt),
-                    )
-                else:
-                    res = call_with_key_rotation(
-                        gemini_keys,
-                        lambda key: call_gemini_json(key, gemini_model, prompt, None, temperature=0.2),
-                    )
-            except Exception as err:
-                if explainer == "auto" and provider == "groq" and gemini_keys:
-                    print(f"  [Groq fallback -> Gemini] {err}", file=sys.stderr)
-                    res = call_with_key_rotation(
-                        gemini_keys,
-                        lambda key: call_gemini_json(key, gemini_model, prompt, None, temperature=0.2),
-                    )
-                else:
-                    raise
-            cache_path.write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")
-            if delay_seconds > 0 and b_idx + 1 < total_batches:
-                time.sleep(delay_seconds)
-
+    def apply_explanations(res: Any) -> None:
         for item in explanation_items(res):
             target = by_slug.get(item.get("key", ""))
             if target and isinstance(item.get("explanation"), str) and item["explanation"].strip():
                 target["explanation"] = item["explanation"].strip()
+
+    for b_idx in range(total_batches):
+        chunk = questions[b_idx * batch_size : (b_idx + 1) * batch_size]
+        cache_path = explain_cache_path(windows_dir, batch_size, b_idx + 1)
+        # Questions without an official answer cannot be explained.
+        needed = sum(1 for q in chunk if q.get("correctOptionIds"))
+        if cache_path.exists() and not force:
+            res = json.loads(cache_path.read_text(encoding="utf-8"))
+            apply_explanations(res)
+            have = sum(1 for q in chunk if q.get("explanation") or not q.get("correctOptionIds"))
+            if have >= len(chunk) or needed == 0:
+                continue
+            # A partial answer was cached before: regenerate instead of
+            # keeping the gap forever.
+            print(
+                f"  [explain cache incomplete {have}/{len(chunk)}; regenerating batch {b_idx + 1}]",
+                file=sys.stderr,
+            )
+        prompt = build_explanation_prompt(subject, chunk, groups)
+        try:
+            if provider == "groq":
+                res = call_with_key_rotation(
+                    groq_keys,
+                    lambda key: call_groq_json(key, groq_model, prompt),
+                )
+            else:
+                res = call_with_key_rotation(
+                    gemini_keys,
+                    lambda key: call_gemini_json(key, gemini_model, prompt, None, temperature=0.2),
+                )
+        except Exception as err:
+            if explainer == "auto" and provider == "groq" and gemini_keys:
+                print(f"  [Groq fallback -> Gemini] {err}", file=sys.stderr)
+                res = call_with_key_rotation(
+                    gemini_keys,
+                    lambda key: call_gemini_json(key, gemini_model, prompt, None, temperature=0.2),
+                )
+            else:
+                raise
+        cache_path.write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")
+        apply_explanations(res)
+        if delay_seconds > 0 and b_idx + 1 < total_batches:
+            time.sleep(delay_seconds)
 
 
 MARKDOWN_TABLE_DIVIDER = re.compile(r"\|\s*:?-{3,}")
@@ -1137,6 +1183,40 @@ def assertion_reasons_without_breaks(questions: list[dict[str, Any]]) -> list[An
         if q.get("questionType") == "ASSERTION_REASON"
         and ASSERTION_REASON_INLINE.search(str(q.get("stem") or ""))
     ]
+
+
+LETTER_TO_POSITION = {"A": "1", "B": "2", "C": "3", "D": "4"}
+
+
+def normalize_answer_labels(questions: list[dict[str, Any]]) -> int:
+    """Align option labels and key letters across a paper.
+
+    Older UGC-NET papers print options as 1-4 while the answer key uses A-D
+    (A=1 … D=4); the model also mixes both styles inside one paper. When any
+    question uses numeric labels, letter-labelled questions are relabelled to
+    positions so one paper renders consistently and "C" never points at
+    nothing. Fully letter-labelled papers keep their letters.
+    Returns the number of questions changed.
+    """
+    label_sets = [
+        {str(o.get("label")) for o in q.get("options") or []} for q in questions
+    ]
+    any_numeric = any(labels and labels <= set("1234") for labels in label_sets)
+    changed = 0
+    for q, labels in zip(questions, label_sets):
+        if not labels:
+            continue
+        correct = [str(c) for c in q.get("correctOptionIds") or []]
+        if any_numeric and labels <= set("ABCD"):
+            for o in q["options"]:
+                o["label"] = LETTER_TO_POSITION.get(str(o["label"]), o["label"])
+            if correct and all(c in LETTER_TO_POSITION for c in correct):
+                q["correctOptionIds"] = [LETTER_TO_POSITION[c] for c in correct]
+            changed += 1
+        elif labels <= set("1234") and correct and all(c in LETTER_TO_POSITION for c in correct):
+            q["correctOptionIds"] = [LETTER_TO_POSITION[c] for c in correct]
+            changed += 1
+    return changed
 
 
 def write_review_html(
@@ -1238,6 +1318,49 @@ def question_completeness(questions: list[dict[str, Any]], expected: int) -> dic
         "missingQuestionNumbers": missing,
         "complete": len(questions) >= expected and not missing,
     }
+
+
+def renumber_paper_two_offset(
+    questions: list[dict[str, Any]], expected: int | None
+) -> int:
+    """NTA paper-2 booklets number questions 51-150 while keys use 1-100.
+
+    When every extracted number sits in 51-150 for a 100-question paper,
+    shift them down by 50 so slug/completeness/answer matching agree with the
+    key. Returns the offset applied (0 when numbering is already 1-based).
+    """
+    if expected != 100:
+        return 0
+    numbers = [
+        normalize_question_number(q.get("questionNumber"))
+        for q in questions
+    ]
+    numbered = [n for n in numbers if n is not None]
+    if not numbered or min(numbered) < 51 or max(numbered) > 150:
+        return 0
+    for q, n in zip(questions, numbers):
+        if n is not None:
+            q["questionNumber"] = n - 50
+    return 50
+
+
+def shift_key_numbers(
+    key_map: dict[str, dict[str, Any]], offset: int
+) -> dict[str, dict[str, Any]]:
+    """Rebuild the num:<n> lookup keys after a 51-based paper is renumbered."""
+    if not offset:
+        return key_map
+    shifted: dict[str, dict[str, Any]] = {}
+    for entry in key_map.values():
+        number = entry.get("questionNumber")
+        if isinstance(number, int) and number >= 50:
+            entry["questionNumber"] = number - offset
+        ext_id = entry.get("externalQuestionId")
+        lookup = (
+            f"id:{ext_id}" if ext_id else f"num:{entry.get('questionNumber')}"
+        )
+        shifted[lookup] = entry
+    return shifted
 
 
 def build_cycle_key(paper_slug: str) -> str:
@@ -1603,6 +1726,10 @@ def main() -> int:
                 if crop_visual_webp(page_paths[p_idx], vis["bbox"], args.out_dir / rel):
                     q["imageRelPath"] = rel
 
+    number_offset = renumber_paper_two_offset(questions, args.expected_questions)
+    if number_offset:
+        print(f"Numbering started at 51: shifted questions down by {number_offset}.")
+
     # Match answer key if provided
     if args.answer_key_pdf:
         print(f"Parsing answer key {args.answer_key_pdf}...")
@@ -1617,16 +1744,26 @@ def main() -> int:
             key_pdf_path=args.answer_key_pdf,
             expected_questions=args.expected_questions,
         )
+        key_map = shift_key_numbers(key_map, number_offset)
         for q in questions:
             ext_id = q.get("externalQuestionId")
             q_num = q.get("questionNumber")
-            entry = key_map.get(f"id:{ext_id}") if ext_id else key_map.get(f"num:{q_num}")
+            # The key may be numbered (1-100) while the booklet also carries
+            # NTA Question IDs; look the ID up first, then the number.
+            entry = (key_map.get(f"id:{ext_id}") if ext_id else None) or key_map.get(
+                f"num:{q_num}"
+            )
             if entry:
                 q["correctOptionIds"] = entry.get("correctLabels", [])
                 q["answerStatus"] = entry.get("answerStatus", "SINGLE")
             else:
                 q["correctOptionIds"] = []
                 q["answerStatus"] = "SINGLE"
+
+    # Key letters (A-D) must match the option labels actually stored (1-4).
+    remapped = normalize_answer_labels(questions)
+    if remapped:
+        print(f"Remapped {remapped} key letters to numeric option labels.")
 
     # Build canonical SEO slugs
     paper_slug = slugify(args.paper_title, max_len=48)

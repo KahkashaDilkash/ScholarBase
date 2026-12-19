@@ -2,6 +2,33 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getRelatedContent } from "@/lib/semantic/related";
 
+const cacheMocks = vi.hoisted(() => ({
+  calls: [] as Array<{ keyParts?: string[]; options?: unknown }>,
+  lastResult: undefined as unknown,
+  lastError: undefined as unknown,
+}));
+
+vi.mock("next/cache", () => ({
+  unstable_cache: (
+    fn: (...args: unknown[]) => Promise<unknown>,
+    keyParts?: string[],
+    options?: unknown,
+  ) => {
+    cacheMocks.calls.push({ keyParts, options });
+    return async (...args: unknown[]) => {
+      try {
+        const result = await fn(...args);
+        cacheMocks.lastResult = result;
+        cacheMocks.lastError = undefined;
+        return result;
+      } catch (err) {
+        cacheMocks.lastError = err;
+        throw err;
+      }
+    };
+  },
+}));
+
 const db = vi.hoisted(() => ({
   queryRaw: vi.fn(),
   findMany: vi.fn(),
@@ -357,5 +384,20 @@ describe("related content lookup", () => {
       authorName: "Ada",
       authorHandle: "ada",
     });
+  });
+
+  it("caches lookups with createCachedValue and lets errors escape the cached wrapper", async () => {
+    expect(cacheMocks.calls[0]?.keyParts).toContain("related-content");
+    expect(cacheMocks.calls[0]?.options).toMatchObject({
+      tags: ["related-content"],
+    });
+
+    const boom = new Error("timeout exceeded when trying to connect");
+    db.queryRaw.mockRejectedValueOnce(boom);
+
+    const items = await getRelatedContent("EXAM_QUESTION", "q-err");
+
+    expect(items).toEqual([]);
+    expect(cacheMocks.lastError).toBe(boom);
   });
 });

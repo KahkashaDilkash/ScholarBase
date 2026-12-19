@@ -16,6 +16,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "@/lib/db";
 import { stripHtmlTags } from "@/lib/html";
 import { examHref } from "@/lib/exams/routes";
+import { createCachedValue } from "@/lib/tri-split/cache";
 
 import { clampMatchLimit, type SemanticMatch } from "./matching";
 import { EMBEDDING_TABLES, type EmbeddingEntityType } from "./text";
@@ -662,22 +663,14 @@ async function hydrateItems(
   return items;
 }
 
-/**
- * Nearest same-type content for a detail page. Returns `[]` when the source
- * has no vector yet (fresh row, worker not run) or nothing is close enough to
- * hydrate. Callers render nothing for an empty list.
- */
-export async function getRelatedContent(
-  entityType: EmbeddingEntityType,
-  entityId: string,
-  limit?: number,
-): Promise<RelatedContentItem[]> {
-  try {
-    const matches = await findRelatedMatches(
-      entityType,
-      entityId,
-      clampMatchLimit(limit ?? DEFAULT_RELATED_LIMIT),
-    );
+const loadRelatedContentCached = createCachedValue(
+  "related-content",
+  async (
+    entityType: EmbeddingEntityType,
+    entityId: string,
+    limit: number,
+  ): Promise<RelatedContentItem[]> => {
+    const matches = await findRelatedMatches(entityType, entityId, limit);
 
     if (matches.length === 0) {
       return [];
@@ -697,10 +690,30 @@ export async function getRelatedContent(
 
       return [{ ...item, id: match.id, similarity: match.similarity }];
     });
+  },
+);
+
+/**
+ * Nearest same-type content for a detail page. Returns `[]` when the source
+ * has no vector yet (fresh row, worker not run) or nothing is close enough to
+ * hydrate. Callers render nothing for an empty list.
+ */
+export async function getRelatedContent(
+  entityType: EmbeddingEntityType,
+  entityId: string,
+  limit?: number,
+): Promise<RelatedContentItem[]> {
+  try {
+    return await loadRelatedContentCached(
+      entityType,
+      entityId,
+      clampMatchLimit(limit ?? DEFAULT_RELATED_LIMIT),
+    );
   } catch (error) {
     // Recommendations are additive: a missing pgvector extension, an
     // unmigrated table, or a transient query failure must not take down the
-    // detail page. The next request retries.
+    // detail page. Errors throw out of `loadRelatedContentCached` so empty
+    // fallbacks are never cached; the next request retries.
     reportError(
       `[related-content] ${entityType}:${entityId} lookup failed`,
       error,

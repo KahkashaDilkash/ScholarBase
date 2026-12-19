@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const semantic = vi.hoisted(() => ({ getRelatedContent: vi.fn() }));
 const loader = vi.hoisted(() => ({ loadContentPage: vi.fn() }));
 
+vi.mock("next/cache", () => ({
+  unstable_cache: (fn: unknown) => fn,
+}));
 vi.mock("@/lib/semantic/related", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/lib/semantic/related")>();
