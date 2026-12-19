@@ -131,3 +131,26 @@ Revisit the TypeScript 7 migration when `@typescript-eslint` supports it (latest
 4. Measure before/after with `/usr/bin/time`.
 
 Until then, the safe items in §4 are the standing speedup work.
+
+## 7. 2026-12-19 update — why push-to-deploy still takes ~10 min
+
+Re-checking the ecosystem and `.github/workflows/ci.yml`:
+
+- **TypeScript 7 (Go rewrite) verdict — STILL DEFER.** TS 7.0 omitted the traditional JS programmatic compiler API (`import ts from 'typescript'`) that `typescript-eslint` relies on; TS 7.1+ is only beginning to bridge programmatic APIs. Even if TS 7 landed today, `tsc` is only ~29 s of the ~10-minute pipeline.
+- **Where the ~10 minutes actually go in `.github/workflows/ci.yml`:**
+  1. **No Docker BuildKit layer caching** in `deploy-staging` / `deploy-production` — every push rebuilds the full ARM64 image from scratch (`npm ci` + `prisma generate` + `next build`). Adding `cache-from: type=gha` and `cache-to: type=gha,mode=max` to `docker/build-push-action@v6` is the **single biggest win**.
+  2. **Empty `integration` job runs serially after `verify`** (`needs: verify`) — it boots `pgvector/pgvector:pg17`, runs a second `npm ci`, and runs a second `npx prisma generate` only to discover `test/integration/` has **0** `.test.ts` files and skip everything. Either gate it on a fast path check / run it in parallel with `verify` (with no `needs: verify`), and keep it required as soon as real integration tests exist.
+  3. **Duplicate `npx prisma generate`** — `npm ci` already runs `prisma generate` via `postinstall`, so the explicit `npx prisma generate` steps in `verify`, `integration`, and the Docker build stage repeat work.
+  4. **Uncached `verify` steps** — adding `actions/cache` for `node_modules/.cache/eslint` (paired with `--cache --cache-strategy content`: 31.9 s → ~2.2 s), `tsconfig.tsbuildinfo` (29.2 s → ~6.2 s), and `.next/cache` cuts repeated PR/push times safely without touching any lint/type/test rules.
+
+### Recommended phased plan (safe, zero production risk)
+
+1. **Do now (cuts ~10 min → ~3–4 min, zero risk to production code):**
+   - Add `cache-from: type=gha` / `cache-to: type=gha,mode=max` (with per-branch scopes so staging & prod share base layers cleanly) to `deploy-staging` and `deploy-production` in `.github/workflows/ci.yml`.
+   - Skip the heavy `npm ci` + `pgvector` boot in `integration` when `test/integration/*.test.ts` does not exist (or move detection to a tiny job / run in parallel).
+   - Remove the redundant `npx prisma generate` step after `npm ci` (verify once on a PR).
+   - Enable ESLint `--cache --cache-strategy content` + `actions/cache` for ESLint, `tsconfig.tsbuildinfo`, and `.next/cache`.
+2. **Defer until stable:**
+   - **TypeScript 7 (Go)** — wait until `typescript-eslint` officially supports TS 7/7.1 programmatic APIs without side-by-side TS 6 aliases.
+   - **Biome / Oxlint** — keep ESLint + `eslint-config-next`.
+   - **`typescript.ignoreBuildErrors: true`** — only consider after adding `next typegen` to `npm run typecheck`.
