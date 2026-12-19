@@ -4,7 +4,42 @@ import {
   normalizeAssertionReasonText,
   normalizeExamText,
   normalizeMatchListText,
+  normalizeWrappedExamLines,
 } from "../../src/lib/exam-prep/exam-text.mjs";
+
+describe("normalizeWrappedExamLines", () => {
+  it("rejoins wrapped passage lines and drops the blank line between them", () => {
+    const input =
+      'The study titled, "Monetary Policy Transparency"\nconstructs an\n\nindex of\nmonetary policy transparency.';
+    expect(normalizeWrappedExamLines(input)).toBe(
+      'The study titled, "Monetary Policy Transparency" constructs an index of monetary policy transparency.',
+    );
+  });
+
+  it("keeps list items, table rows and captions on their own lines", () => {
+    const input = [
+      "Which of the following is correct?",
+      "A. One",
+      "wrapped continuation",
+      "B. Two",
+      "| a | b |",
+      "| --- | --- |",
+      "| 1 | 2 |",
+      "Choose the correct answer",
+    ].join("\n");
+    const output = normalizeWrappedExamLines(input);
+    expect(output).toContain("A. One wrapped continuation");
+    expect(output).toContain("\nB. Two");
+    expect(output).toContain("| --- | --- |");
+    expect(output.split("\n").at(-1)).toBe("Choose the correct answer");
+  });
+
+  it("runs inside normalizeExamText without losing assertion paragraphs", () => {
+    expect(
+      normalizeExamText("Assertion (A): Left. Reason (R): Right."),
+    ).toContain("Assertion (A): Left.\n\nReason (R): Right.");
+  });
+});
 
 describe("normalizeMatchListText", () => {
   it("turns interleaved List I / List II lines into a two-column table", () => {

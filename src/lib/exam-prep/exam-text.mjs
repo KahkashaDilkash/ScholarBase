@@ -507,11 +507,61 @@ export function normalizeAssertionReasonText(text) {
 }
 
 /**
+ * Rejoin lines that the PDF text layer wrapped, and drop the blank line it
+ * inserts between every visual line. Structural lines survive: Markdown table
+ * rows, headings, and labelled list items (A., (i), 1., bullets) each start a
+ * new line; their wrapped continuations are joined back onto them.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function normalizeWrappedExamLines(text) {
+  if (typeof text !== "string" || text.trim().length === 0) return text;
+  const isTable = (line) => /^\s*\|/.test(line);
+  const isHeading = (line) => /^\s*#{1,6}\s/.test(line);
+  const isListItem = (line) =>
+    /^\s*(?:\(?[A-Za-z0-9ivxIVX]{1,4}[.)]|[-•*])\s+/.test(line);
+  const isListHeader = (line) =>
+    /^\s*list\s*[-–—:]?\s*(?:i{1,3}|iv|v|1|2)\b/i.test(line);
+  const isStructural = (line) =>
+    isTable(line) || isHeading(line) || isListItem(line) || isListHeader(line);
+  const isCaption = (line) =>
+    /^\s*(?:choose|select|which|find|identify|match|answer|codes?|options?|directions?|note)\b/i.test(
+      line,
+    );
+
+  const out = [];
+  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (out.length === 0) {
+      out.push(line);
+      continue;
+    }
+    const previous = out[out.length - 1];
+    if (
+      isTable(line) ||
+      isTable(previous) ||
+      isHeading(line) ||
+      isStructural(line) ||
+      isCaption(line)
+    ) {
+      out.push(line);
+    } else {
+      out[out.length - 1] = `${previous} ${line}`;
+    }
+  }
+  return out.join("\n");
+}
+
+/**
  * All display normalizations for exam content.
  *
  * @param {string} text
  * @returns {string}
  */
 export function normalizeExamText(text) {
-  return normalizeAssertionReasonText(normalizeMatchListText(text));
+  return normalizeAssertionReasonText(
+    normalizeMatchListText(normalizeWrappedExamLines(text)),
+  );
 }

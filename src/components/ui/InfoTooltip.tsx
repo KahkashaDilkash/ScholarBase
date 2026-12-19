@@ -15,12 +15,14 @@ export function InfoTooltip({ message }: InfoTooltipProps) {
     left: number;
     side: "left" | "right";
   } | null>(null);
+  const [portalTarget, setPortalTarget] = useState<Element | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   const updatePosition = () => {
     const trigger = triggerRef.current;
     if (!trigger) return;
 
+    setPortalTarget(trigger.closest("dialog[open]") ?? document.body);
     const rect = trigger.getBoundingClientRect();
     const tooltipWidth = Math.min(256, window.innerWidth - 16);
     const gap = 8;
@@ -71,12 +73,12 @@ export function InfoTooltip({ message }: InfoTooltipProps) {
         <Info className="w-3.5 h-3.5" />
       </button>
 
-      {isVisible && position && typeof document !== "undefined" &&
+      {isVisible && position && portalTarget &&
         createPortal(
           <span
             role="tooltip"
             style={{ top: position.top, left: position.left, width: `min(16rem, calc(100vw - 1rem))` }}
-            className="fixed z-[10000] rounded-lg bg-slate-900 px-3 py-2 text-xs font-normal leading-relaxed text-white shadow-lg dark:bg-slate-800"
+            className="fixed z-10000 rounded-lg bg-slate-900 px-3 py-2 text-xs font-normal leading-relaxed text-white shadow-lg dark:bg-slate-800"
           >
             {message}
             <span
@@ -85,7 +87,7 @@ export function InfoTooltip({ message }: InfoTooltipProps) {
               }`}
             />
           </span>,
-          document.body,
+          portalTarget,
         )}
     </span>
   );

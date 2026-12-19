@@ -1,6 +1,6 @@
 # Tooling speedup — analysis and deferred migration plan
 
-Status: **deferred**. Captures the investigation of "why are tsc, lint, tests, and build slow, and should we upgrade TypeScript/lint/test/build tooling?". Safe, behavior-preserving items can land now; TypeScript 7 and the lint replacement are explicitly **waiting** until `@typescript-eslint` supports TypeScript 7.
+Status: **CI/CD safe speedups implemented (2026-12-19); TypeScript 7 (Go) migration deferred**. Safe, behavior-preserving CI/CD optimizations are now live in `package.json`, `Dockerfile`, and `.github/workflows/ci.yml`. TypeScript 7 and the lint replacement remain **waiting** until `typescript-eslint` supports TypeScript 7/7.1 programmatic APIs cleanly.
 
 Companion files: `AGENTS.md` (standing rules), `docs/ci-build-caching` (Next docs, installed under `node_modules/next/dist/docs/01-app/02-guides/ci-build-caching.md`).
 
@@ -145,11 +145,11 @@ Re-checking the ecosystem and `.github/workflows/ci.yml`:
 
 ### Recommended phased plan (safe, zero production risk)
 
-1. **Do now (cuts ~10 min → ~3–4 min, zero risk to production code):**
-   - Add `cache-from: type=gha` / `cache-to: type=gha,mode=max` (with per-branch scopes so staging & prod share base layers cleanly) to `deploy-staging` and `deploy-production` in `.github/workflows/ci.yml`.
-   - Skip the heavy `npm ci` + `pgvector` boot in `integration` when `test/integration/*.test.ts` does not exist (or move detection to a tiny job / run in parallel).
-   - Remove the redundant `npx prisma generate` step after `npm ci` (verify once on a PR).
-   - Enable ESLint `--cache --cache-strategy content` + `actions/cache` for ESLint, `tsconfig.tsbuildinfo`, and `.next/cache`.
+1. **Implemented (2026-12-19 — zero risk to production code):**
+   - Added `cache-from: type=gha,scope=...` / `cache-to: type=gha,mode=max,scope=...` to `deploy-staging` and `deploy-production` in `.github/workflows/ci.yml`.
+   - Split out a fast parallel `detect-integration` job so `integration` only boots `pgvector/pgvector:pg17` and runs `npm ci` when `test/integration/*.test.ts` exist.
+   - Removed the redundant `npx prisma generate` step after `npm ci` in `verify`, `integration`, and `Dockerfile` (covered by `postinstall`).
+   - Enabled ESLint `--cache --cache-location node_modules/.cache/eslint/.eslintcache --cache-strategy content` in `package.json` plus `actions/cache@v4` for ESLint, `tsconfig.tsbuildinfo`, and `.next/cache`.
 2. **Defer until stable:**
    - **TypeScript 7 (Go)** — wait until `typescript-eslint` officially supports TS 7/7.1 programmatic APIs without side-by-side TS 6 aliases.
    - **Biome / Oxlint** — keep ESLint + `eslint-config-next`.

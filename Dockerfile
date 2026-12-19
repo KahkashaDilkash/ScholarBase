@@ -50,7 +50,7 @@ ENV RESEND_API_KEY=re_build_placeholder_key
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npx prisma generate && npm run build
+RUN npm run build
 
 FROM build AS migrate
 CMD ["npx", "prisma", "migrate", "deploy"]

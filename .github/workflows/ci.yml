@@ -24,8 +24,23 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Generate Prisma client
-        run: npx prisma generate
+      - name: Cache ESLint results
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/eslint
+          key: eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', 'eslint.config.mjs') }}-${{ github.sha }}
+          restore-keys: |
+            eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', 'eslint.config.mjs') }}-
+            eslint-${{ runner.os }}-
+
+      - name: Cache TypeScript incremental build info
+        uses: actions/cache@v4
+        with:
+          path: tsconfig.tsbuildinfo
+          key: tsc-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            tsc-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
+            tsc-${{ runner.os }}-
 
       - name: Run linting
         run: npm run lint
@@ -47,6 +62,16 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: mock-anon-key-ci
           NEXT_PUBLIC_SITE_URL: http://localhost:3000
 
+      - name: Cache Next.js build cache
+        if: github.event_name == 'pull_request'
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'next.config.ts') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+            nextjs-${{ runner.os }}-
+
       - name: Build application
         if: github.event_name == 'pull_request'
         run: npm run build
@@ -62,9 +87,30 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: mock-anon-key-ci
           NEXT_PUBLIC_SITE_URL: http://localhost:3000
 
+  detect-integration:
+    name: Detect Integration Tests
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      found: ${{ steps.detect.outputs.found }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4.2.2
+
+      - name: Detect integration tests
+        id: detect
+        run: |
+          if find test/integration -name '*.test.ts' 2>/dev/null | grep -q .; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No integration tests yet — skipping Postgres integration job"
+          fi
+
   integration:
     name: Integration (Postgres 17)
-    needs: verify
+    needs: [verify, detect-integration]
+    if: needs.detect-integration.outputs.found == 'true'
     runs-on: ubuntu-24.04-arm
 
     services:
@@ -101,31 +147,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Generate Prisma client
-        run: npx prisma generate
-
-      - name: Detect integration tests
-        id: detect
-        run: |
-          if find test/integration -name '*.test.ts' 2>/dev/null | grep -q .; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No integration tests yet — skipping migration + test steps"
-          fi
-
       - name: Apply migrations
-        if: steps.detect.outputs.found == 'true'
         run: npx prisma migrate deploy
 
       - name: Run integration tests
-        if: steps.detect.outputs.found == 'true'
         run: npm run test:integration
 
   deploy-staging:
     name: Build, Push & Deploy Staging
     needs: [verify, integration]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && !cancelled() && needs.verify.result == 'success' && (needs.integration.result == 'success' || needs.integration.result == 'skipped')
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -152,6 +183,8 @@ jobs:
           push: true
           platforms: linux/arm64
           tags: ghcr.io/aaquibdilkash/scholarbase:staging
+          cache-from: type=gha,scope=staging
+          cache-to: type=gha,mode=max,scope=staging
           build-args: |
             NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
             NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -176,7 +209,7 @@ jobs:
   deploy-production:
     name: Build, Push & Deploy Production
     needs: [verify, integration]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/production'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/production' && !cancelled() && needs.verify.result == 'success' && (needs.integration.result == 'success' || needs.integration.result == 'skipped')
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -203,6 +236,8 @@ jobs:
           push: true
           platforms: linux/arm64
           tags: ghcr.io/aaquibdilkash/scholarbase:production
+          cache-from: type=gha,scope=production
+          cache-to: type=gha,mode=max,scope=production
           build-args: |
             NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PROD_PUBLIC_SUPABASE_URL }}
             NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PROD_PUBLIC_SUPABASE_ANON_KEY }}
