@@ -27,7 +27,7 @@ vi.mock("@/lib/cron", () => ({
   verifyCronSecret: vi.fn(async () => authorized),
 }));
 
-const deleteContentImagePathsAsServiceRole = vi.fn(async (_paths: string[]) => {});
+const deleteContentImagePathsAsServiceRole = vi.fn(async (_paths: string[]) => { });
 
 vi.mock("@/lib/supabase-storage", () => ({
   CONTENT_IMAGE_BUCKET: "content-images",
@@ -53,7 +53,7 @@ vi.mock("@/utils/supabase/service", () => ({
   hasServiceRoleCredentials: vi.fn(() => true),
 }));
 
-const SUPABASE_URL = "https://api.staging.scholarbase.app";
+const SUPABASE_URL = "https://api-staging.scholarbase.app";
 
 const get = async () => {
   const { GET } = await import(

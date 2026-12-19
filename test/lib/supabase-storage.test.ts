@@ -16,7 +16,7 @@ import {
   extractCoverImagePath,
 } from "@/lib/supabase-storage";
 
-const SUPABASE_URL = "https://api.staging.scholarbase.app";
+const SUPABASE_URL = "https://api-staging.scholarbase.app";
 const publicUrl = (path: string) =>
   `${SUPABASE_URL}/storage/v1/object/public/content-images/${path}`;
 

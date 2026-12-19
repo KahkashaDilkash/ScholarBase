@@ -26,7 +26,7 @@ const USER = "u-author";
 
 let mockCurrentUser: { id: string } | null = null;
 const revalidateContent = vi.fn();
-const deleteContentImagePaths = vi.fn(async (_paths: string[]) => {});
+const deleteContentImagePaths = vi.fn(async (_paths: string[]) => { });
 
 vi.mock("@/lib/auth", () => ({
   requireActiveUser: vi.fn(async () => {
@@ -58,7 +58,7 @@ vi.mock("@/lib/supabase-storage", () => ({
   publishContentImage: vi.fn(async ({ draftPath }: { draftPath: string }) => {
     // Return a published URL based on the draft path
     const publishedPath = draftPath.replace("/drafts/", "/published/");
-    return `https://api.staging.scholarbase.app/storage/v1/object/public/content-images/${publishedPath}`;
+    return `https://api-staging.scholarbase.app/storage/v1/object/public/content-images/${publishedPath}`;
   }),
 }));
 vi.mock("@/lib/content-images", () => ({
@@ -67,7 +67,7 @@ vi.mock("@/lib/content-images", () => ({
     return { ok: true, coverUrl: imageUrl.replace("/drafts/", "/published/"), publishedHtml: "" };
   }),
 }));
-vi.mock("@/lib/qstash", () => ({ queueNotification: vi.fn(async () => {}) }));
+vi.mock("@/lib/qstash", () => ({ queueNotification: vi.fn(async () => { }) }));
 
 const form = (fields: Record<string, string>) => {
   const fd = new FormData();
@@ -181,9 +181,9 @@ describe("updateProfile", () => {
   });
 
   it("promotes the replacement avatar to Supabase Storage", async () => {
-    row().avatarUrl = "https://api.staging.scholarbase.app/storage/v1/object/public/content-images/users/u-author/drafts/avatar/uuid/old.jpg";
+    row().avatarUrl = "https://api-staging.scholarbase.app/storage/v1/object/public/content-images/users/u-author/drafts/avatar/uuid/old.jpg";
 
-    await updateProfile(form({ avatarUrl: "https://api.staging.scholarbase.app/storage/v1/object/public/content-images/users/u-author/drafts/avatar/uuid/new.jpg" }));
+    await updateProfile(form({ avatarUrl: "https://api-staging.scholarbase.app/storage/v1/object/public/content-images/users/u-author/drafts/avatar/uuid/new.jpg" }));
 
     expect(deleteContentImagePaths).toHaveBeenCalledWith([
       "users/u-author/drafts/avatar/uuid/old.jpg",
@@ -191,9 +191,9 @@ describe("updateProfile", () => {
   });
 
   it("does not delete a Supabase Storage asset when the avatar is unchanged", async () => {
-    row().avatarUrl = "https://api.staging.scholarbase.app/storage/v1/object/public/content-images/users/u-author/published/avatar/uuid/same.jpg";
+    row().avatarUrl = "https://api-staging.scholarbase.app/storage/v1/object/public/content-images/users/u-author/published/avatar/uuid/same.jpg";
 
-    await updateProfile(form({ avatarUrl: "https://api.staging.scholarbase.app/storage/v1/object/public/content-images/users/u-author/published/avatar/uuid/same.jpg" }));
+    await updateProfile(form({ avatarUrl: "https://api-staging.scholarbase.app/storage/v1/object/public/content-images/users/u-author/published/avatar/uuid/same.jpg" }));
 
     expect(deleteContentImagePaths).not.toHaveBeenCalled();
   });

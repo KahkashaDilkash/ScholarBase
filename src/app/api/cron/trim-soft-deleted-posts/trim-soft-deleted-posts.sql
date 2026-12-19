@@ -32,7 +32,7 @@ BEGIN
   -- 1. QUEUE ORPHANED CONTENT IMAGES BEFORE HARD DELETIONS
   -- -----------------------------------------------------------
   -- Every filter matches the URL PATH, not the host: this deployment serves
-  -- Supabase Storage from a custom domain (api.staging.scholarbase.app), so a
+  -- Supabase Storage from a custom domain (api-staging.scholarbase.app), so a
   -- `supabase.co` pattern would never match anything.
 
   -- From Users (avatarUrl)
@@ -103,7 +103,7 @@ BEGIN
 
   -- From Article (imageUrl - Supabase)
   -- The URL PATH is matched, not the host: this deployment serves Supabase
-  -- Storage from a custom domain (api.staging.scholarbase.app), so a
+  -- Storage from a custom domain (api-staging.scholarbase.app), so a
   -- `supabase.co` pattern would never match anything.
   BEGIN
     INSERT INTO "OrphanedAsset" ("id", "url", "createdAt")

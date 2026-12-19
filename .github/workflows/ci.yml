@@ -204,6 +204,7 @@ jobs:
           COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
           curl -fsS --request POST "$COOLIFY_STAGING_DEPLOY_URL" \
+            --user-agent "ScholarBase-GitHub-Actions" \
             --header "Authorization: Bearer $COOLIFY_API_TOKEN"
 
   deploy-production:
@@ -257,4 +258,5 @@ jobs:
           COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
           curl -fsS --request POST "$COOLIFY_PROD_DEPLOY_URL" \
+            --user-agent "ScholarBase-GitHub-Actions" \
             --header "Authorization: Bearer $COOLIFY_API_TOKEN"
