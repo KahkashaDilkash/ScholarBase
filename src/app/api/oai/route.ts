@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 
 import { SITE_URL } from "@/constants/seo";
+import { escapeXml as escapeXmlText } from "@/lib/html";
+import { checkRateLimit, getRequestIpKey } from "@/lib/rate-limit";
 import {
   buildOaiHeader,
   buildOaiMetadata,
@@ -31,15 +33,6 @@ function xmlResponse(body: string, status = 200) {
       "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
     },
   });
-}
-
-function escapeXmlText(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
 }
 
 function parseOaiDate(raw: string | null): Date | null | "invalid" {
@@ -273,11 +266,37 @@ async function handleOai(params: URLSearchParams) {
 }
 
 export async function GET(request: Request) {
+  const rateLimit = await checkRateLimit({
+    namespace: "oai:pmh",
+    key: getRequestIpKey(request.headers),
+    limit: 60,
+    window: "1 m",
+    onDegraded: "open",
+  });
+  if (!rateLimit.allowed) {
+    return xmlResponse(
+      oaiErrorXml(BASE_URL, "badArgument", "Too many requests. Please slow down.", {}),
+      429,
+    );
+  }
   const url = new URL(request.url);
   return handleOai(url.searchParams);
 }
 
 export async function POST(request: Request) {
+  const rateLimit = await checkRateLimit({
+    namespace: "oai:pmh",
+    key: getRequestIpKey(request.headers),
+    limit: 60,
+    window: "1 m",
+    onDegraded: "open",
+  });
+  if (!rateLimit.allowed) {
+    return xmlResponse(
+      oaiErrorXml(BASE_URL, "badArgument", "Too many requests. Please slow down.", {}),
+      429,
+    );
+  }
   const form = await request.formData().catch(() => null);
   const params = new URLSearchParams();
   if (form) {

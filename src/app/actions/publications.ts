@@ -1,5 +1,6 @@
 "use server";
 
+import { cache } from "react";
 import type { PublicationWithAuthor } from "@/types/cards";
 import type { PublicationType } from "@prisma/client";
 
@@ -452,7 +453,7 @@ export async function getProfilePublicationCount(profileId: string) {
   });
 }
 
-export const getPublicationById = async (publicationId: string, userId?: string) => {
+export const getPublicationById = cache(async (publicationId: string, userId?: string) => {
   return prisma.publication.findUnique({
     where: {
       id: publicationId,
@@ -505,4 +506,4 @@ export const getPublicationById = async (publicationId: string, userId?: string)
       },
     },
   });
-};
+});

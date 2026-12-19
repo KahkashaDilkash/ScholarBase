@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Redis } from "@upstash/redis";
+import { getRedisClient as getRedis } from "@/lib/redis";
 import { JOURNAL_FILTER_SPEC } from "@/lib/list-filters/journal";
 import { countActiveFilters, parseFilterValues } from "@/lib/list-filters/parse";
 import {
@@ -54,14 +54,6 @@ interface OpenAlexWorkRaw {
 interface OpenAlexWorksResponse {
   meta?: { count?: number; page?: number; per_page?: number };
   results?: OpenAlexWorkRaw[];
-}
-
-function getRedis(): Redis | null {
-  try {
-    return Redis.fromEnv();
-  } catch {
-    return null;
-  }
 }
 
 function openAlexHeaders(): Headers {

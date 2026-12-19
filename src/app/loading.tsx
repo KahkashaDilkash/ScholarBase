@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Global loading boundary for App Router transitions.
  *
@@ -35,9 +33,9 @@ export default function Loading() {
       {/* ── Tabs skeleton ── */}
       <div className="mb-8 flex w-full flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white/80 p-1.5 shadow-sm dark:border-slate-800 dark:bg-slate-950/80 sm:inline-flex sm:w-auto sm:gap-0">
         {/* Active tab skeleton */}
-        <div className="h-9 w-20 animate-pulse rounded-xl bg-slate-950 text-white shadow-sm dark:bg-slate-100 dark:text-slate-950 sm:border-sm" />
+        <div className="h-9 w-20 animate-pulse rounded-xl bg-slate-950 text-white shadow-sm dark:bg-slate-100 dark:text-slate-950" />
         {/* Inactive tab skeleton */}
-        <div className="h-9 w-20 animate-pulse rounded-xl border border-slate-300/80 bg-slate-300/80 text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:text-slate-100 sm:border-sm" />
+        <div className="h-9 w-20 animate-pulse rounded-xl border border-slate-300/80 bg-slate-300/80 text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400" />
       </div>
 
       {/* ── Card list skeleton ── */}

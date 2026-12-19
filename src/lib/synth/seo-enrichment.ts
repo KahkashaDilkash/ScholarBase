@@ -1,4 +1,5 @@
-import { Redis } from "@upstash/redis";
+import type { Redis } from "@upstash/redis";
+import { getRedisClient } from "@/lib/redis";
 import { aiApiKeys, pickAiApiKey } from "@/lib/ai-keys";
 import prisma from "@/lib/db";
 import { acquireLease, LEASE_TTL_MS } from "@/lib/lease";
@@ -346,10 +347,8 @@ export async function runSynthSeoEnrichment(options?: {
     };
   }
 
-  let redis: Redis;
-  try {
-    redis = Redis.fromEnv();
-  } catch {
+  const redis = getRedisClient();
+  if (!redis) {
     return { success: false, reason: "redis_unavailable" };
   }
 
@@ -786,6 +785,20 @@ export async function runSynthSeoEnrichment(options?: {
       }),
     );
 
+    const candidateOpenAlexIds = extractionResults
+      .map((item) => item?.candidate.openAlexId)
+      .filter((id): id is string => Boolean(id));
+    const existingWorks =
+      candidateOpenAlexIds.length > 0
+        ? await prisma.literatureWork.findMany({
+            where: { openAlexId: { in: candidateOpenAlexIds } },
+            select: { openAlexId: true, structuredSummary: true, slug: true },
+          })
+        : [];
+    const existingWorkByOpenAlexId = new Map(
+      existingWorks.map((w) => [w.openAlexId, w]),
+    );
+
     for (const item of extractionResults) {
       if (!item) continue;
       const { candidate, cells, provider } = item;
@@ -814,10 +827,7 @@ export async function runSynthSeoEnrichment(options?: {
         return acc;
       }, {});
 
-      const existingWork = await prisma.literatureWork.findUnique({
-        where: { openAlexId: candidate.openAlexId },
-        select: { structuredSummary: true, slug: true },
-      });
+      const existingWork = existingWorkByOpenAlexId.get(candidate.openAlexId);
       const mergedSummary = mergeStructuredSummaries(
         existingWork?.structuredSummary,
         summarySnapshot,

@@ -6,6 +6,7 @@ import {
   JOURNAL_SITEMAP_SHARDS,
   SITEMAP_CACHE_SHARD_SIZE,
   contentEntries,
+  ensureSitemapEntries,
 } from "@/lib/sitemap";
 
 export const dynamic = "force-dynamic";
@@ -44,5 +45,8 @@ export default async function sitemap({
   if (!Number.isInteger(shard) || shard < 0) return [];
 
   const journals = await getJournalShard(shard);
-  return contentEntries(journals, (journal) => `/journal-finder/${journal.id}`);
+  return ensureSitemapEntries(
+    contentEntries(journals, (journal) => `/journal-finder/${journal.id}`),
+    "/journal-finder",
+  );
 }

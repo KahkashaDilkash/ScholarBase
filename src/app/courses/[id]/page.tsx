@@ -32,7 +32,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   try {
-    const course = await getCourseById(id);
+    const user = await getCurrentUser();
+    const course = await getCourseById(id, user?.id);
     if (!course) throw new Error("not found");
     const bits = [course.provider, course.instructor]
       .filter(Boolean)

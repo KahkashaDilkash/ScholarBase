@@ -35,7 +35,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   try {
-    const grant = await getResearchGrantById(id);
+    const user = await getCurrentUser();
+    const grant = await getResearchGrantById(id, user?.id);
     if (!grant) throw new Error("not found");
     const amountLabel = grant.amount;
     const description = amountLabel

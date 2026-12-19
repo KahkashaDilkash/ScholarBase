@@ -1,5 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ByokKeyDialog } from "@/components/synth/ByokKeyDialog";
+import { TOOL_GUIDE_LINKS } from "@/constants/guide-links";
+import { readLocalByokKey } from "@/lib/byok";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
@@ -10,6 +13,7 @@ import {
   Download,
   FileText,
   HardDrive,
+  KeyRound,
   Loader2,
   Lock,
   RotateCcw,
@@ -65,7 +69,6 @@ import {
 import { ConfirmationModal } from "@/components/ui/ConfirmationModal";
 import { useToast } from "@/components/ui/Toast";
 import { recordShieldUse } from "@/app/actions/shield";
-import { MAX_GROQ_API_KEY } from "@/lib/constants";
 import type { ReportProps } from "@/components/shield/pdf/AuditReportDocument";
 type ShieldTab = "detector" | "rewriter";
 type DetectionMode = "quick" | "deep";
@@ -236,6 +239,15 @@ export function ShieldStudioInner({
     useState<RewriteProvider>("local-cpu");
   const [groqKeyMode, setGroqKeyMode] = useState<"shared" | "byok">("shared");
   const [personalGroqApiKey, setPersonalGroqApiKey] = useState("");
+  const [groqKeyDialogOpen, setGroqKeyDialogOpen] = useState(false);
+
+  useEffect(() => {
+    const saved = readLocalByokKey("shield_byok_groq_key");
+    if (saved) {
+      setPersonalGroqApiKey(saved);
+      setGroqKeyMode("byok");
+    }
+  }, []);
   const [chromeAvailability, setChromeAvailability] =
     useState<Awaited<ReturnType<typeof getChromeRewriterAvailability>>>(
       "unavailable",
@@ -1008,10 +1020,17 @@ export function ShieldStudioInner({
           </button>
         </div>
       )}
-      <HowToUseBanner guideHref="https://scholarbase.app/blogs/how-to-use-scholar-shield-ai-detector-powered-by-scholarbase">
-        paste your draft or upload a PDF/DOCX, run a scan, then review the
-        indicators before deciding what to revise
-      </HowToUseBanner>
+      {currentTab === "detector" ? (
+        <HowToUseBanner guideHref={TOOL_GUIDE_LINKS.aiDetector}>
+          paste your draft or upload a PDF/DOCX, run a scan, then review the
+          indicators before deciding what to revise
+        </HowToUseBanner>
+      ) : (
+        <HowToUseBanner guideHref={TOOL_GUIDE_LINKS.aiRewriter}>
+          choose a rewriting mode, review the suggested prose carefully, and
+          verify citations and meaning before publishing
+        </HowToUseBanner>
+      )}
       <div className="mb-8 flex w-full flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white/80 p-1.5 shadow-sm sm:inline-flex sm:w-auto sm:gap-0 dark:border-slate-800 dark:bg-slate-950/80">
         <button
           type="button"
@@ -1480,86 +1499,31 @@ export function ShieldStudioInner({
                 </div>
               </div>
               {rewriteProvider === "groq" && (
-                <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900">
-                  <div className="mb-3 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setGroqKeyMode("shared")}
-                      aria-pressed={groqKeyMode === "shared"}
-                      className={clsx(
-                        "min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold",
-                        groqKeyMode === "shared"
-                          ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                          : "bg-white text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-                      )}
-                    >
-                      ScholarBase key
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setGroqKeyMode("byok")}
-                      aria-pressed={groqKeyMode === "byok"}
-                      className={clsx(
-                        "min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold",
-                        groqKeyMode === "byok"
-                          ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                          : "bg-white text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-                      )}
-                    >
-                      My own key
-                    </button>
-                  </div>
-                  {groqKeyMode === "byok" ? (
-                    <>
-                      <label
-                        htmlFor="shield-groq-api-key"
-                        className="mb-1 flex items-center gap-1.5 text-sm font-medium text-slate-800 dark:text-slate-100"
-                      >
-                        Groq API key
-                        <InfoTooltip message="Your key is sent to ScholarBase only to proxy this rewrite request to Groq. It is not stored in your account or Shield draft. Groq applies your account's own limits and billing." />
-                      </label>
-                      <input
-                        id="shield-groq-api-key"
-                        type="password"
-                        autoComplete="off"
-                        maxLength={MAX_GROQ_API_KEY}
-                        value={personalGroqApiKey}
-                        onChange={(event) =>
-                          setPersonalGroqApiKey(event.target.value)
-                        }
-                        placeholder="Paste your Groq API key"
-                        className="sb-input"
-                      />
-                      <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        {personalGroqApiKey.length}/{MAX_GROQ_API_KEY} characters
-                      </div>
-                      <details className="mt-2 text-xs leading-5 text-slate-600 dark:text-slate-300">
-                        <summary className="cursor-pointer font-semibold">
-                          How to get a Groq API key
-                        </summary>
-                        <p className="mt-1">
-                          Sign in to{" "}
-                          <a
-                            href="https://console.groq.com/keys"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="underline"
-                          >
-                            Groq Console
-                          </a>
-                          , create an API key, then paste it here. Check your
-                          Groq plan, usage limits, and billing first: free
-                          access and browser-search availability can vary, and
-                          charges may apply.
-                        </p>
-                      </details>
-                    </>
-                  ) : (
-                    <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
-                      Uses ScholarBase&apos;s shared Groq account and quota.
-                      Choose your own key to use your Groq account instead.
-                    </p>
-                  )}
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900">
+                  <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
+                    {groqKeyMode === "byok" && personalGroqApiKey
+                      ? "Using your personal Groq API key (saved only in this browser)."
+                      : "Using ScholarBase's shared Groq account and quota."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setGroqKeyDialogOpen(true)}
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-amber-500" />
+                    {groqKeyMode === "byok" && personalGroqApiKey
+                      ? "Manage Groq Key"
+                      : "Use Own Key"}
+                  </button>
+                  <ByokKeyDialog
+                    open={groqKeyDialogOpen}
+                    onClose={() => setGroqKeyDialogOpen(false)}
+                    provider="groq"
+                    onSaved={(savedKey) => {
+                      setPersonalGroqApiKey(savedKey);
+                      setGroqKeyMode(savedKey ? "byok" : "shared");
+                    }}
+                  />
                 </div>
               )}
               <div className="flex items-center justify-between">

@@ -784,7 +784,7 @@ export async function updateSurvey(formData: FormData, surveyId: string) {
     const blocksChanged =
       blocks.length !== existingBlocks.length ||
       blocks.some((b) => {
-        const existing = b.id ? existingBlocks.find((e) => e.id === b.id) : undefined;
+        const existing = b.id ? existingBlockById.get(b.id) : undefined;
         return (
           !existing ||
           existing.title !== b.title ||

@@ -204,6 +204,16 @@ export function buildRawData(
 
   const header = [...metaHeaders, ...variables.map((v) => v.header)];
   const questionById = new Map(questions.map((q) => [q.id, q]));
+  const compiledSkipRules = questions.flatMap((q) => {
+    if (!Array.isArray(q.skipLogic)) return [];
+    return (q.skipLogic as SkipRule[]).map((rule) => ({
+      triggerId: q.id,
+      rule,
+      targetIds: questions
+        .filter((other) => other.order > q.order && other.order < rule.skipToOrder)
+        .map((other) => other.id),
+    }));
+  });
 
   const rows = responses.map((response) => {
     const answerById = new Map(
@@ -212,24 +222,17 @@ export function buildRawData(
     // Recompute skip-logic visibility per response so hidden questions get
     // the NA_SKIPPED code instead of an ambiguous blank.
     const skipped = new Set<string>();
-    for (const q of questions) {
-      if (q.skipLogic == null) continue;
-      const rules = Array.isArray(q.skipLogic) ? (q.skipLogic as SkipRule[]) : [];
-      const values = toAnswerList(answerById.get(q.id));
-      for (const rule of rules) {
-        const matched =
-          rule.operator === "equals"
-            ? values.includes(rule.value)
-            : rule.operator === "not_equals"
-              ? !values.includes(rule.value)
-              : values.some((v) => v.includes(rule.value));
-        if (matched) {
-          for (const other of questions) {
-            if (other.order > q.order && other.order < rule.skipToOrder) {
-              skipped.add(other.id);
-            }
-          }
-        }
+    for (const { triggerId, rule, targetIds } of compiledSkipRules) {
+      if (targetIds.length === 0) continue;
+      const values = toAnswerList(answerById.get(triggerId));
+      const matched =
+        rule.operator === "equals"
+          ? values.includes(rule.value)
+          : rule.operator === "not_equals"
+            ? !values.includes(rule.value)
+            : values.some((v) => v.includes(rule.value));
+      if (matched) {
+        for (const id of targetIds) skipped.add(id);
       }
     }
 

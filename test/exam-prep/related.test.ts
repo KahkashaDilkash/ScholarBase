@@ -69,7 +69,7 @@ describe("related exam questions", () => {
 
     expect(loader.loadContentPage).toHaveBeenCalledWith(
       "EXAM_QUESTION",
-      expect.objectContaining({ paperSlug: "paper-1", pageSize: 7 }),
+      expect.objectContaining({ paperSlug: "paper-1", pageSize: 6 }),
     );
     expect(items.map((item) => item.id)).toEqual(["q2", "q3"]);
     expect(items[0]).toMatchObject({

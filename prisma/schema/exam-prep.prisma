@@ -90,7 +90,6 @@ model ExamSyllabusUnit {
 
   @@unique([subjectId, unitNumber])
   @@unique([subjectId, slug])
-  @@index([subjectId, unitNumber])
 }
 
 model ExamPaper {

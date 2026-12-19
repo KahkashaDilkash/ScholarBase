@@ -3,40 +3,99 @@
 import { useEffect, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { ByokKeyField } from "@/components/ui/ByokKeyField";
+import { readLocalByokKey, writeLocalByokKey } from "@/lib/byok";
+import { MAX_GROQ_API_KEY } from "@/lib/constants";
 import { MAX_SYNTH_GEMINI_KEY } from "@/lib/synth/constants";
-import { readByokKey, writeByokKey } from "@/lib/synth/byok";
+
+export type ByokProvider = "gemini" | "groq";
+
+const BYOK_PROVIDER_CONFIG: Record<
+  ByokProvider,
+  {
+    storageKey: string;
+    dialogLabel: string;
+    title: string;
+    inputId: string;
+    inputLabel: string;
+    placeholder: string;
+    maxLength: number;
+    tip: string;
+    sharedDescription: string;
+    helpSummary: string;
+    consoleUrl: string;
+    consoleLabel: string;
+    helpNote: string;
+  }
+> = {
+  gemini: {
+    storageKey: "scholarsynth_byok_gemini_key",
+    dialogLabel: "Gemini API key",
+    title: "Gemini Key for AI Extraction",
+    inputId: "synth-gemini-api-key",
+    inputLabel: "Gemini API key",
+    placeholder: "AIza...",
+    maxLength: MAX_SYNTH_GEMINI_KEY,
+    tip: "Your key is sent to ScholarBase only to proxy this extraction request to Gemini. It is stored only in this browser when you click Save — never in your account or review project.",
+    sharedDescription:
+      "Uses ScholarBase's shared Gemini quota. Choose your own key to use your Google AI Studio account instead.",
+    helpSummary: "How to get a Gemini API key",
+    consoleUrl: "https://aistudio.google.com/apikey",
+    consoleLabel: "Google AI Studio",
+    helpNote:
+      "free access can vary by region, and charges may apply.",
+  },
+  groq: {
+    storageKey: "shield_byok_groq_key",
+    dialogLabel: "Groq API key",
+    title: "Groq Key for AI Rewriter",
+    inputId: "shield-groq-api-key",
+    inputLabel: "Groq API key",
+    placeholder: "gsk_...",
+    maxLength: MAX_GROQ_API_KEY,
+    tip: "Your key is sent to ScholarBase only to proxy this rewrite request to Groq. It is stored only in this browser when you click Save — never in your account or Shield draft.",
+    sharedDescription:
+      "Uses ScholarBase's shared Groq account and quota. Choose your own key to use your Groq account instead.",
+    helpSummary: "How to get a Groq API key",
+    consoleUrl: "https://console.groq.com/keys",
+    consoleLabel: "Groq Console",
+    helpNote:
+      "free access and browser-search availability can vary, and charges may apply.",
+  },
+};
 
 /**
- * The one Gemini BYOK editor, shared by the `/synth` dashboard quota badge and
- * the extraction matrix. Mirrors the Shield AI rewriter: choose ScholarBase's
- * shared key or your own, and the key lives only in this browser.
+ * Shared BYOK API key modal supporting both Gemini (Scholar Synth) and Groq
+ * (Shield AI Rewriter). Keys are stored only in this browser when saved.
  */
 export function ByokKeyDialog({
   open,
   onClose,
   onSaved,
+  provider = "gemini",
 }: {
   open: boolean;
   onClose: () => void;
   onSaved?: (key: string) => void;
+  provider?: ByokProvider;
 }) {
+  const cfg = BYOK_PROVIDER_CONFIG[provider];
   const [mode, setMode] = useState<"shared" | "byok">("shared");
   const [key, setKey] = useState("");
 
   useEffect(() => {
     if (!open) return;
-    const saved = readByokKey();
+    const saved = readLocalByokKey(cfg.storageKey);
     setKey(saved);
     setMode(saved ? "byok" : "shared");
-  }, [open]);
+  }, [open, cfg.storageKey]);
 
   const save = () => {
     if (mode === "shared") {
-      writeByokKey("");
+      writeLocalByokKey(cfg.storageKey, "");
       onSaved?.("");
     } else {
-      writeByokKey(key);
+      writeLocalByokKey(cfg.storageKey, key);
       onSaved?.(key.trim());
     }
     onClose();
@@ -46,14 +105,14 @@ export function ByokKeyDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      label="Gemini API key"
+      label={cfg.dialogLabel}
       className="m-auto w-[calc(100%-1.5rem)] max-w-md rounded-3xl border border-slate-200 p-0 dark:border-slate-800"
     >
       <div className="space-y-3 bg-white p-5 dark:bg-slate-900">
         <div className="flex items-center gap-2">
           <KeyRound className="h-5 w-5 text-amber-500" />
           <h2 className="text-base font-bold text-slate-950 dark:text-white">
-            Gemini Key for AI Extraction
+            {cfg.title}
           </h2>
         </div>
 
@@ -86,50 +145,38 @@ export function ByokKeyDialog({
 
         {mode === "byok" ? (
           <>
-            <label
-              htmlFor="synth-gemini-api-key"
-              className="mb-1 flex items-center gap-1.5 text-sm font-medium text-slate-800 dark:text-slate-100"
-            >
-              Gemini API key
-              <InfoTooltip message="Your key is sent to ScholarBase only to proxy this extraction request to Gemini. It is not stored in your account or review project. Google applies your account's own limits and billing." />
-            </label>
-            <input
-              id="synth-gemini-api-key"
-              type="password"
-              autoComplete="off"
-              maxLength={MAX_SYNTH_GEMINI_KEY}
+            <ByokKeyField
+              id={cfg.inputId}
+              label={cfg.inputLabel}
+              tip={cfg.tip}
+              maxLength={cfg.maxLength}
               value={key}
-              onChange={(event) => setKey(event.target.value)}
-              placeholder="AIza..."
-              className="sb-input text-sm!"
+              onValueChange={setKey}
+              placeholder={cfg.placeholder}
+              inputClassName="sb-input text-sm!"
             />
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              {key.length}/{MAX_SYNTH_GEMINI_KEY} characters
-            </div>
             <details className="text-xs leading-5 text-slate-600 dark:text-slate-300">
               <summary className="cursor-pointer font-semibold">
-                How to get a Gemini API key
+                {cfg.helpSummary}
               </summary>
               <p className="mt-1">
                 Sign in to{" "}
                 <a
-                  href="https://aistudio.google.com/apikey"
+                  href={cfg.consoleUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="underline"
                 >
-                  Google AI Studio
+                  {cfg.consoleLabel}
                 </a>
-                , create an API key, then paste it here. Check your Google plan,
-                usage limits, and billing first: free access can vary by region,
-                and charges may apply.
+                , create an API key, then paste it here. Check your plan, usage
+                limits, and billing first: {cfg.helpNote}
               </p>
             </details>
           </>
         ) : (
           <p className="text-xs leading-5 text-slate-600 dark:text-slate-300 sm:text-sm">
-            Uses ScholarBase&apos;s shared Gemini quota. Choose your own key to
-            use your Google AI Studio account instead.
+            {cfg.sharedDescription}
           </p>
         )}
 

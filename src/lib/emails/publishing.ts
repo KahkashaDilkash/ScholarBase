@@ -7,17 +7,9 @@ import {
   renderScholarBaseResponsiveStyles,
 } from "@/lib/emails/brand";
 import { getAppUrl } from "@/lib/emails/digest";
+import { escapeHtml } from "@/lib/html";
 
 const FROM_ADDRESS = "ScholarBase <notifications@scholarbase.app>";
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 function getResendIfConfigured(): Resend | null {
   const apiKey = process.env.RESEND_API_KEY?.trim();

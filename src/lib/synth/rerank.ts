@@ -1,4 +1,4 @@
-import { Redis } from "@upstash/redis";
+import { getRedisClient as getRedis } from "@/lib/redis";
 import prisma from "@/lib/db";
 import { embedTexts } from "@/lib/semantic/model";
 import { assertProjectRole } from "./access";
@@ -8,14 +8,6 @@ const MAX_LOCAL_VECTORS = 3000;
 const MAX_UNCACHED_PER_REQUEST = 60;
 
 const localVectorCache = new Map<string, number[]>();
-
-function getRedis(): Redis | null {
-  try {
-    return Redis.fromEnv();
-  } catch {
-    return null;
-  }
-}
 
 function setLocalVector(key: string, vec: number[]): void {
   if (localVectorCache.size >= MAX_LOCAL_VECTORS) {

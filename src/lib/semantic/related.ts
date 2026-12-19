@@ -21,7 +21,7 @@ import { createCachedValue } from "@/lib/tri-split/cache";
 import { clampMatchLimit, type SemanticMatch } from "./matching";
 import { EMBEDDING_TABLES, type EmbeddingEntityType } from "./text";
 
-const DEFAULT_RELATED_LIMIT = 6;
+export const DEFAULT_RELATED_LIMIT = 5;
 
 export type RelatedContentItem = {
   id: string;

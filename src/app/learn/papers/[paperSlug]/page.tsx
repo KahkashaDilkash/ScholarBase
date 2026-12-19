@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,6 +7,34 @@ import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES } from "@/constants/seo";
 import { resolveLearnBackLink, withReturnTo } from "@/lib/exam-prep/navigation";
 import { plainText } from "@/lib/schema";
+import { createCachedValue } from "@/lib/tri-split/cache";
+
+const loadExamPaperBySlugCached = createCachedValue(
+  "learn-paper-detail",
+  async (paperSlug: string) =>
+    prisma.examPaper.findUnique({
+      where: { slug: paperSlug, isPublished: true },
+      include: {
+        subject: { select: { name: true, slug: true } },
+        questions: {
+          where: { isDeleted: false },
+          orderBy: [{ questionNumber: "asc" }, { createdAt: "asc" }],
+          select: {
+            id: true,
+            slug: true,
+            questionNumber: true,
+            stem: true,
+            topic: true,
+            unit: { select: { unitNumber: true, title: true } },
+          },
+        },
+      },
+    }),
+);
+
+const getExamPaperBySlug = cache(async (paperSlug: string) =>
+  loadExamPaperBySlugCached(paperSlug),
+);
 
 export async function generateMetadata({
   params,
@@ -13,10 +42,7 @@ export async function generateMetadata({
   params: Promise<{ paperSlug: string }>;
 }): Promise<Metadata> {
   const { paperSlug } = await params;
-  const paper = await prisma.examPaper.findUnique({
-    where: { slug: paperSlug, isPublished: true },
-    select: { title: true, session: true },
-  });
+  const paper = await getExamPaperBySlug(paperSlug);
   if (!paper) {
     return buildMetadata({
       title: "Solved Paper",
@@ -43,24 +69,7 @@ export default async function SolvedPaperHubPage({
     params,
     searchParams,
   ]);
-  const paper = await prisma.examPaper.findUnique({
-    where: { slug: paperSlug, isPublished: true },
-    include: {
-      subject: { select: { name: true, slug: true } },
-      questions: {
-        where: { isDeleted: false },
-        orderBy: [{ questionNumber: "asc" }, { createdAt: "asc" }],
-        select: {
-          id: true,
-          slug: true,
-          questionNumber: true,
-          stem: true,
-          topic: true,
-          unit: { select: { unitNumber: true, title: true } },
-        },
-      },
-    },
-  });
+  const paper = await getExamPaperBySlug(paperSlug);
 
   if (!paper) notFound();
 

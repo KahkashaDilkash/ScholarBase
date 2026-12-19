@@ -1,7 +1,6 @@
-import { getCurrentUser } from "@/lib/auth";
+import { getApiActiveUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import prisma from "@/lib/db";
 import {
   checkRateLimit,
   RATE_LIMIT_DEGRADED_ERROR,
@@ -16,18 +15,11 @@ const oaSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await getApiActiveUser();
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
-
-  const dbUser = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: { isFrozen: true, isDeleted: true },
-  });
-  if (dbUser?.isDeleted || dbUser?.isFrozen) {
-    return NextResponse.json({ error: "Account restricted." }, { status: 403 });
-  }
+  const { user } = auth;
 
   const limit = await checkRateLimit({
     namespace: "synth:oa-text",

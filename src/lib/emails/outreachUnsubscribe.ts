@@ -3,7 +3,7 @@ import { requireEnv } from "@/lib/env";
 
 const OUTREACH_UNSUBSCRIBE_PURPOSE = "scholar-outreach-unsubscribe";
 
-function isConstantTimeEqual(expected: string, actual: string): boolean {
+export function isConstantTimeEqual(expected: string, actual: string): boolean {
   const expectedBytes = Buffer.from(expected);
   const actualBytes = Buffer.from(actual);
 
@@ -14,7 +14,7 @@ function isConstantTimeEqual(expected: string, actual: string): boolean {
   return timingSafeEqual(expectedBytes, actualBytes);
 }
 
-function getSigningSecret(): string {
+export function getEmailSigningSecret(): string {
   if (process.env.NODE_ENV === "production") {
     // Dedicated secret, HARD-FAIL if missing (requireEnv throws in production).
     // The old fallback silently borrowed CRON_SECRET: two unrelated systems
@@ -42,7 +42,7 @@ export function getEmailBaseUrl(): string {
 }
 
 export function signOutreachUnsubscribeToken(email: string): string {
-  return createHmac("sha256", getSigningSecret())
+  return createHmac("sha256", getEmailSigningSecret())
     .update(`${OUTREACH_UNSUBSCRIBE_PURPOSE}:${email.toLowerCase()}`)
     .digest("hex");
 }

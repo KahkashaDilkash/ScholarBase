@@ -46,7 +46,8 @@ export async function generateMetadata({
   }
 
   const { id } = await params;
-  const contribution = await getContribution(id).catch(() => null);
+  const user = await getCurrentUser();
+  const contribution = await getContribution(id, user?.id).catch(() => null);
   if (!contribution) {
     return buildNoindexMetadata("Removed content");
   }

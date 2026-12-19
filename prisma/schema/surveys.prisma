@@ -167,6 +167,7 @@ model SurveyQuestion {
 
   @@unique([surveyId, clientKey])
   @@index([surveyId, order(sort: Asc)])
+  @@index([blockId])
 }
 
 model SurveyQuestionOption {

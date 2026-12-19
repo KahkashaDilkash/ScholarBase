@@ -12,6 +12,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { ByokKeyField } from "@/components/ui/ByokKeyField";
 import { TextField } from "@/components/ui/TextField";
 import { ShareButton } from "@/components/interactions/ShareButton";
 import { useAuthModal } from "@/components/interactions/AuthModal";
@@ -20,12 +21,13 @@ import { useFormDraft } from "@/hooks/useFormDraft";
 import { MAX_NETNOKIT_API_KEY, MAX_NETNOKIT_URL } from "@/lib/constants";
 import type { NetnoKitComment, NetnoKitMetadata } from "@/lib/netnokit/types";
 
+const NETNOKIT_BYOK_STORAGE_KEY = "netnokit_byok_api_key";
+
 type Platform = "youtube" | "instagram";
 type Tab = Platform;
 type NetnoKitDraft = {
   url: string;
   provider: "youtube-shared" | "youtube-byok" | "scrapecreators";
-  apiKey: string;
   maxComments: string;
   includeReplies: boolean;
   anonymize: boolean;
@@ -41,23 +43,24 @@ export default function NetnoKitStudio() {
     {
       url: "",
       provider: "youtube-shared",
-      apiKey: "",
       maxComments: "1000",
       includeReplies: false,
       anonymize: true,
       order: "relevance",
     },
   );
+  // Keep user-supplied API keys out of `useFormDraft`. Only persist locally in
+  // this browser when the user explicitly opts in via "Remember on this device".
+  const [apiKey, setApiKey] = useState("");
+  const [rememberKey, setRememberKey] = useState(false);
   const url = draftFields.url;
   const provider = draftFields.provider;
-  const apiKey = draftFields.apiKey;
   const maxComments = draftFields.maxComments;
   const includeReplies = draftFields.includeReplies;
   const anonymize = draftFields.anonymize;
   const order = draftFields.order ?? "relevance";
   const setUrl = (value: string) => updateDraftField("url", value);
   const setProvider = (value: NetnoKitDraft["provider"]) => updateDraftField("provider", value);
-  const setApiKey = (value: string) => updateDraftField("apiKey", value);
   const setMaxComments = (value: string) => updateDraftField("maxComments", value);
   const setIncludeReplies = (value: boolean) => updateDraftField("includeReplies", value);
   const setAnonymize = (value: boolean) => updateDraftField("anonymize", value);
@@ -252,6 +255,7 @@ export default function NetnoKitStudio() {
               <div className="flex gap-2">
                 <button
                   type="button"
+                  aria-pressed={provider === "youtube-shared"}
                   onClick={() => setProvider("youtube-shared")}
                   className={clsx(
                     "min-h-10 rounded-xl px-4 py-2 text-sm font-semibold transition-all",
@@ -264,6 +268,7 @@ export default function NetnoKitStudio() {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={provider === "youtube-byok"}
                   onClick={() => setProvider("youtube-byok")}
                   className={clsx(
                     "min-h-10 rounded-xl px-4 py-2 text-sm font-semibold transition-all",
@@ -292,17 +297,18 @@ export default function NetnoKitStudio() {
 
           {(showByKey || showScrapeKey) && (
             <div className="mb-3">
-              <TextField
+              <ByokKeyField
                 id="netnokit-api-key"
                 name="apiKey"
                 label="API key"
-                tip="Your key is used for this request only and is never stored. YouTube keys come from Google Cloud; Instagram keys from ScrapeCreators."
+                tip="Your key is sent only when you run a collection request and is never stored on ScholarBase servers. Check 'Remember on this device' to save it locally in this browser."
                 maxLength={MAX_NETNOKIT_API_KEY}
-                type="password"
                 value={apiKey}
                 onValueChange={setApiKey}
                 placeholder={showByKey ? "YouTube Data API v3 key" : "ScrapeCreators API key"}
-                className="sb-input text-base"
+                storageKey={NETNOKIT_BYOK_STORAGE_KEY}
+                remember={rememberKey}
+                onRememberChange={setRememberKey}
               />
             </div>
           )}

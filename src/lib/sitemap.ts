@@ -189,6 +189,23 @@ export function contentEntries<T extends object>(
 }
 
 /**
+ * A sitemap file must contain at least one URL.
+ *
+ * The sitemap XSD requires a `<url>` child inside `<urlset>`, so an empty
+ * `<urlset>` is schema-invalid: Google reports "Missing XML tag: url" instead
+ * of treating the file as an empty sitemap. Shards are sliced by fixed offset,
+ * so every shard past the catalogue's row count is empty while the sitemap
+ * index still advertises it. Falling back to the module's listing page keeps
+ * each advertised file valid without hiding that the shard has no content.
+ */
+export function ensureSitemapEntries(
+  entries: MetadataRoute.Sitemap,
+  fallbackPath: string,
+): MetadataRoute.Sitemap {
+  return entries.length > 0 ? entries : [{ url: `${SITE_URL}${fallbackPath}` }];
+}
+
+/**
  * Static pages deliberately carry NO `lastModified`.
  *
  * The previous version stamped `new Date()` on all of them, which tells a

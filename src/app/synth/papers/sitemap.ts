@@ -6,6 +6,7 @@ import prisma from "@/lib/db";
 import {
   PAPER_SITEMAP_SHARDS,
   SITEMAP_CACHE_SHARD_SIZE,
+  ensureSitemapEntries,
 } from "@/lib/sitemap";
 
 export const dynamic = "force-dynamic";
@@ -41,10 +42,13 @@ export default async function sitemap({
   if (!Number.isInteger(shard) || shard < 0) return [];
 
   const works = await getAnalyzedPaperShard(shard);
-  return works
-    .filter((w): w is typeof w & { slug: string } => Boolean(w.slug))
-    .map((work) => ({
-      url: `${SITE_URL}/synth/papers/${work.slug}`,
-      lastModified: work.enrichedAt ?? work.createdAt,
-    }));
+  return ensureSitemapEntries(
+    works
+      .filter((w): w is typeof w & { slug: string } => Boolean(w.slug))
+      .map((work) => ({
+        url: `${SITE_URL}/synth/papers/${work.slug}`,
+        lastModified: work.enrichedAt ?? work.createdAt,
+      })),
+    "/synth/papers",
+  );
 }

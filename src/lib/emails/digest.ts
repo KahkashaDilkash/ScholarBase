@@ -2,7 +2,11 @@ import { reportError } from "@/lib/report-error";
 
 // src/lib/emails/digest.ts
 // Shared logic for the daily/weekly notification digest cron jobs.
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHmac } from "crypto";
+import {
+  getEmailSigningSecret,
+  isConstantTimeEqual,
+} from "@/lib/emails/outreachUnsubscribe";
 import { Resend } from "resend";
 import prisma from "@/lib/db";
 import { requireEnv } from "@/lib/env";
@@ -46,17 +50,13 @@ export function getAppUrl(): string {
 }
 
 /**
- * Stateless HMAC token binding userId+pref so the one-click preference
- * links cannot be forged. Uses CRON_SECRET as the signing key — no new env vars.
+ * Stateless HMAC token binding userId+pref so one-click preference links
+ * cannot be forged. Uses the dedicated `EMAIL_UNSUBSCRIBE_SECRET` with a
+ * distinct domain prefix so rotating `CRON_SECRET` never breaks emailed links.
  */
 export function signPreferenceToken(userId: string, pref: string): string {
-  const secret =
-    process.env.NODE_ENV === "production"
-      ? requireEnv("CRON_SECRET")
-      : process.env.CRON_SECRET || "dev-local-cron-secret";
-
-  return createHmac("sha256", secret)
-    .update(`${userId}:${pref}`)
+  return createHmac("sha256", getEmailSigningSecret())
+    .update(`digest-pref:${userId}:${pref}`)
     .digest("hex");
 }
 
@@ -65,15 +65,7 @@ export function verifyPreferenceToken(
   pref: string,
   token: string
 ): boolean {
-  const expected = signPreferenceToken(userId, pref);
-  const expectedBytes = Buffer.from(expected);
-  const actualBytes = Buffer.from(token);
-
-  if (expectedBytes.length !== actualBytes.length) {
-    return false;
-  }
-
-  return timingSafeEqual(expectedBytes, actualBytes);
+  return isConstantTimeEqual(signPreferenceToken(userId, pref), token);
 }
 
 type NotificationRow = {

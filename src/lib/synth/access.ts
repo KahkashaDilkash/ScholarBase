@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { cache } from "react";
 import type { ReviewRole } from "@prisma/client";
 import prisma from "@/lib/db";
 
@@ -149,8 +150,8 @@ export async function loadProjectWorkspace(projectId: string, userId: string) {
   };
 }
 
-export async function loadPublicProtocolBySlug(slug: string) {
-  return prisma.reviewProject.findFirst({
+export const loadPublicProtocolBySlug = cache(async (slug: string) =>
+  prisma.reviewProject.findFirst({
     where: { slug, isPublicProtocol: true },
     include: {
       owner: {
@@ -195,5 +196,5 @@ export async function loadPublicProtocolBySlug(slug: string) {
         },
       },
     },
-  });
-}
+  }),
+);

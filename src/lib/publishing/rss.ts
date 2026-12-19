@@ -1,15 +1,7 @@
 import { SITE_URL } from "@/constants/seo";
 import { venueBasePath } from "@/components/publishing/VenueMasthead";
+import { escapeXml as xml } from "@/lib/html";
 import type { ArticleSummary, PublicVenue } from "@/lib/publishing/public";
-
-function xml(value: unknown): string {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
 
 /** Builds an RSS 2.0 XML feed for one published journal or conference. */
 export function buildVenueRssXml(

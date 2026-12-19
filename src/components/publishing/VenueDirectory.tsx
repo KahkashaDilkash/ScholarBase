@@ -60,10 +60,10 @@ export function VenueDirectory({
           <span>Diamond Open Access</span>
         </div>
 
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 dark:text-slate-50 sm:text-4xl">
+        <h1 className="mt-2 text-balance text-2xl font-bold tracking-tight text-slate-950 dark:text-slate-50 sm:text-4xl">
           {isJournal ? "Peer-reviewed research journals" : "Academic conferences & proceedings"}
         </h1>
-        <p className="mt-2.5 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-300 sm:text-base">
+        <p className="mt-2.5 max-w-2xl text-pretty text-sm leading-6 text-slate-600 dark:text-slate-300 sm:text-base">
           {isJournal
             ? "Independent open-access serials with transparent editorial boards, verified citations, permanent PDF archiving, and zero author charges."
             : "Scholarly conference series with structured program editions, permanent proceedings volumes, ISBN attribution, and open-access papers."}

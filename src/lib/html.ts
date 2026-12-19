@@ -1,3 +1,27 @@
+const HTML_ENTITY_MAP: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+const XML_ENTITY_MAP: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&apos;",
+};
+
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>'"]/g, (ch) => HTML_ENTITY_MAP[ch] ?? ch);
+}
+
+export function escapeXml(value: unknown): string {
+  return String(value ?? "").replace(/[&<>'"]/g, (ch) => XML_ENTITY_MAP[ch] ?? ch);
+}
+
 /**
  * Strips HTML markup down to visible plain text (server-safe, no DOM).
  * Expands block-level tags to newlines and decodes common entities so the

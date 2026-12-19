@@ -63,6 +63,9 @@ export async function GET() {
     {
       width: 512,
       height: 512,
+      headers: {
+        "Cache-Control": "public, max-age=86400, s-maxage=604800, immutable",
+      },
       fonts: fontData
         ? [
             {

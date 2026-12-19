@@ -1,6 +1,7 @@
 "use server";
 
 import { reportError } from "@/lib/report-error";
+import { escapeHtml } from "@/lib/html";
 
 import { headers } from "next/headers";
 import { Resend } from "resend";
@@ -37,18 +38,6 @@ const contactSchema = z.object({
   message: z.string().min(1, { message: "Message is required" }),
 });
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>'"]/g, (character) => {
-    const entities: Record<string, string> = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      "'": "&#39;",
-      '"': "&quot;",
-    };
-    return entities[character];
-  });
-}
 
 export async function sendContactMessage(
   prevState: ContactFormState,

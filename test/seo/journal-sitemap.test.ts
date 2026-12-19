@@ -55,4 +55,12 @@ describe("journal sitemap shards", () => {
       }),
     );
   });
+
+  it("keeps an empty tail shard valid with the listing page", async () => {
+    mocks.findMany.mockResolvedValue([]);
+
+    await expect(sitemap({ id: Promise.resolve("13") })).resolves.toEqual([
+      { url: `${SITE_URL}/journal-finder` },
+    ]);
+  });
 });

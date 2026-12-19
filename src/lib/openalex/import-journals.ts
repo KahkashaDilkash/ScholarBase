@@ -1,6 +1,7 @@
 import { reportError } from "@/lib/report-error";
 
-import { Redis } from "@upstash/redis";
+import type { Redis } from "@upstash/redis";
+import { getRedisClient } from "@/lib/redis";
 import type { Prisma } from "@prisma/client";
 
 import prisma from "@/lib/db";
@@ -381,10 +382,8 @@ export async function runOpenAlexJournalImport(options?: {
   redis?: RedisLike;
   sourceIndex?: JournalSourceIndex;
 }): Promise<JournalImportResult | { success: false; reason: "locked" | "redis_unavailable" }> {
-  let redis: RedisLike;
-  try {
-    redis = options?.redis ?? Redis.fromEnv();
-  } catch {
+  const redis: RedisLike | null = options?.redis ?? getRedisClient();
+  if (!redis) {
     return { success: false, reason: "redis_unavailable" };
   }
 

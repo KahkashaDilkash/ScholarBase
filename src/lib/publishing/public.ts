@@ -6,6 +6,7 @@ import type { Prisma, ReviewModel } from "@prisma/client";
 
 import prisma from "@/lib/db";
 import { getCurrentUser, isUserAdmin } from "@/lib/auth";
+import { createCachedValue } from "@/lib/tri-split/cache";
 import {
   buildAuthorList,
   formatPageRange,
@@ -737,33 +738,50 @@ export async function getPublishedPdfPath(id: string): Promise<string | null> {
   return row?.files[0]?.filePath ?? null;
 }
 
-/** Increments materialized public article view counter without failing renders. */
+/**
+ * Increments materialized public article view counter without bumping
+ * `updatedAt`, so OAI-PMH harvesters never re-fetch unchanged articles.
+ */
 export async function recordArticleView(id: string): Promise<void> {
-  await prisma.manuscript
-    .updateMany({
-      where: { id, status: "PUBLISHED", venue: { isPublished: true, isDemo: false } },
-      data: { viewCount: { increment: 1 } },
-    })
-    .catch(() => {});
+  await prisma.$executeRaw`
+    UPDATE "Manuscript" AS m
+    SET "viewCount" = m."viewCount" + 1
+    FROM "Venue" AS v
+    WHERE m."id" = ${id}
+      AND m."status" = 'PUBLISHED'
+      AND v."id" = m."venueId"
+      AND v."isPublished" = true
+      AND v."isDemo" = false
+  `.catch(() => {});
 }
 
-/** Increments materialized PDF download counter for published non-demo papers. */
+/**
+ * Increments materialized PDF download counter for published non-demo papers
+ * without bumping `updatedAt`.
+ */
 export async function recordArticleDownload(id: string): Promise<void> {
-  await prisma.manuscript
-    .updateMany({
-      where: { id, status: "PUBLISHED", venue: { isPublished: true, isDemo: false } },
-      data: { downloadCount: { increment: 1 } },
-    })
-    .catch(() => {});
+  await prisma.$executeRaw`
+    UPDATE "Manuscript" AS m
+    SET "downloadCount" = m."downloadCount" + 1
+    FROM "Venue" AS v
+    WHERE m."id" = ${id}
+      AND m."status" = 'PUBLISHED'
+      AND v."id" = m."venueId"
+      AND v."isPublished" = true
+      AND v."isDemo" = false
+  `.catch(() => {});
 }
 
-export async function listOaiSets(): Promise<Array<{ id: string; slug: string; name: string; type: VenueType }>> {
-  return prisma.venue.findMany({
-    where: { isPublished: true, isDemo: false },
-    orderBy: [{ type: "asc" }, { name: "asc" }],
-    select: { id: true, slug: true, name: true, type: true },
-  });
-}
+export const listOaiSets = createCachedValue(
+  "oai-sets",
+  async (): Promise<Array<{ id: string; slug: string; name: string; type: VenueType }>> =>
+    prisma.venue.findMany({
+      where: { isPublished: true, isDemo: false },
+      orderBy: [{ type: "asc" }, { name: "asc" }],
+      take: 500,
+      select: { id: true, slug: true, name: true, type: true },
+    }),
+);
 
 export async function getOaiArticleRecord(
   articleId: string,
@@ -835,32 +853,33 @@ export async function listOaiArticleRecords(options: {
   };
 }
 
-export async function getVenueEditorialMetrics(
-  venueId: string,
-): Promise<VenueEditorialMetrics> {
-  const samples = await prisma.manuscript.findMany({
-    where: {
-      venueId,
-      status: {
-        in: [
-          "REVISION_REQUIRED",
-          "ACCEPTED_JOURNAL",
-          "ACCEPTED_PROCEDINGS",
-          "PUBLISHED",
-          "REJECTED",
-          "DESK_REJECTED",
-        ],
+export const getVenueEditorialMetrics = createCachedValue(
+  "venue-editorial-metrics",
+  async (venueId: string): Promise<VenueEditorialMetrics> => {
+    const samples = await prisma.manuscript.findMany({
+      where: {
+        venueId,
+        status: {
+          in: [
+            "REVISION_REQUIRED",
+            "ACCEPTED_JOURNAL",
+            "ACCEPTED_PROCEDINGS",
+            "PUBLISHED",
+            "REJECTED",
+            "DESK_REJECTED",
+          ],
+        },
       },
-    },
-    select: {
-      status: true,
-      createdAt: true,
-      updatedAt: true,
-      publishedAt: true,
-    },
-  });
-  return computeVenueEditorialMetrics(samples);
-}
+      select: {
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        publishedAt: true,
+      },
+    });
+    return computeVenueEditorialMetrics(samples);
+  },
+);
 
 export async function getOpenSpecialIssues(
   venueId: string,
@@ -873,6 +892,7 @@ export async function getOpenSpecialIssues(
       ...(preview ? {} : { isPublished: true }),
     },
     orderBy: [{ volume: "desc" }, { number: "desc" }],
+    take: 24,
     select: JOURNAL_ISSUE_SELECT,
   });
 }

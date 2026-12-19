@@ -2,6 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   user: { id: "scholar-1" } as { id: string } | null,
+  dbUser: { isFrozen: false, isDeleted: false } as {
+    isFrozen: boolean;
+    isDeleted: boolean;
+  } | null,
+}));
+
+vi.mock("@/lib/db", () => ({
+  default: {
+    user: {
+      findUnique: async () => mocks.dbUser,
+    },
+  },
 }));
 
 vi.mock("@/utils/supabase/server", () => ({
@@ -25,6 +37,7 @@ const paragraph = Array.from({ length: 42 }, (_, index) => `word${index}`).join(
 describe("POST /api/shield/rewrite", () => {
   beforeEach(() => {
     mocks.user = { id: "scholar-1" };
+    mocks.dbUser = { isFrozen: false, isDeleted: false };
     vi.stubEnv("GROQ_API_KEY", "shared-key");
   });
   afterEach(() => {

@@ -123,6 +123,33 @@ export async function getActiveUser(
     return { frozen: false, user }
 }
 
+/**
+ * API-route variant of `getActiveUser` that never calls `redirect()`.
+ * Returns a `{ ok: false, status, error }` result so routes can return a clean
+ * `401` or `403` JSON response while sharing one frozen/deleted check.
+ */
+export async function getApiActiveUser(
+    unauthorizedMessage = 'Unauthorized',
+): Promise<
+    | { ok: true; user: SupabaseUser }
+    | { ok: false; status: 401 | 403; error: string }
+> {
+    const user = await getCurrentUser()
+    if (!user) {
+        return { ok: false, status: 401, error: unauthorizedMessage }
+    }
+
+    const dbUser = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { isFrozen: true, isDeleted: true },
+    })
+    if (dbUser?.isDeleted || dbUser?.isFrozen) {
+        return { ok: false, status: 403, error: 'Account restricted.' }
+    }
+
+    return { ok: true, user }
+}
+
 export const isUserAdmin = cache(async (userId: string): Promise<boolean> => {
     const dbUser = await prisma.user.findUnique({
         where: { id: userId },

@@ -165,6 +165,7 @@ model Contribution {
   comments  ContributionComment[]
 
   @@index([createdAt(sort: Desc)])
+  @@index([status, isDeleted, createdAt(sort: Desc)])
   @@index([authorId, createdAt(sort: Desc)])
   @@index([trendingScore(sort: Desc)])
 }

@@ -11,13 +11,12 @@ import { reportError } from "@/lib/report-error";
  * they are not vector matches.
  */
 import {
+  DEFAULT_RELATED_LIMIT,
   getRelatedContent,
   questionSummary,
   type RelatedContentItem,
 } from "@/lib/semantic/related";
 import { loadContentPage } from "@/lib/tri-split/modules/registry";
-
-const DEFAULT_LIMIT = 6;
 
 type RelatedQuestionSource = {
   id: string;
@@ -41,7 +40,7 @@ type ExamQuestionRow = {
 
 export async function getRelatedExamQuestions(
   source: RelatedQuestionSource,
-  limit = DEFAULT_LIMIT,
+  limit = DEFAULT_RELATED_LIMIT,
 ): Promise<RelatedContentItem[]> {
   const semantic = await getRelatedContent("EXAM_QUESTION", source.id, limit);
   if (semantic.length > 0) return semantic;

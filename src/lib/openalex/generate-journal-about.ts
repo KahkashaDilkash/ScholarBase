@@ -1,6 +1,7 @@
 import { reportError } from "@/lib/report-error";
 
-import { Redis } from "@upstash/redis";
+import type { Redis } from "@upstash/redis";
+import { getRedisClient } from "@/lib/redis";
 
 import { callWithAiKeyRotation, pickAiApiKey } from "@/lib/ai-keys";
 import { MAX_JOURNAL_DESCRIPTION } from "@/lib/constants";
@@ -558,10 +559,8 @@ export async function runJournalAboutGeneration(options?: {
     );
   }
 
-  let redis: RedisLike;
-  try {
-    redis = options?.redis ?? Redis.fromEnv();
-  } catch {
+  const redis: RedisLike | null = options?.redis ?? getRedisClient();
+  if (!redis) {
     return { success: false, reason: "redis_unavailable" };
   }
 

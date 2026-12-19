@@ -84,6 +84,8 @@ model LiteratureWork {
   reviewPapers ReviewPaper[]
 
   @@index([isIndexable, enrichedAt(sort: Desc)])
+  @@index([isIndexable, citationCount(sort: Desc), enrichedAt(sort: Desc)])
+  @@index([isIndexable, journalId, citationCount(sort: Desc), enrichedAt(sort: Desc)])
   @@index([journalId])
   @@index([publicationYear(sort: Desc)])
 }

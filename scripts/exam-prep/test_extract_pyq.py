@@ -8,6 +8,7 @@ No network or API keys are used.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -282,6 +283,131 @@ class AnswerKeyTextParseTest(unittest.TestCase):
     def test_garbage_returns_none(self) -> None:
         self.assertIsNone(ex.parse_answer_key_text("no key table here\n", None))
 
+    def test_legacy_pipe_table_combination_legend(self) -> None:
+        text = "\n".join(
+            [
+                "| QNO  ANS  | QNO  ANS  | QNO  ANS  | QNO  ANS |",
+                "|   1   1   |  26   4   |  51       |  76     |",
+                "|   2   I   |  27   2   |  52       |  77     |",
+                "|   3   K   |  28   3   |  53       |  78     |",
+                "|   4   9   |  29   4   |  54       |  79     |",
+                "9=ALL,A=12,B=13,C=14,D=123,E=124,F=134,H=23,I=24,J=234,K=34",
+            ]
+        )
+        entries = ex._parse_legacy_table_answer_key(text, expected_questions=4)
+        self.assertIsNotNone(entries)
+        assert entries is not None
+        by_num = {e["questionNumber"]: e for e in entries}
+        self.assertEqual(by_num[1]["correctLabels"], ["1"])
+        self.assertEqual(by_num[2]["correctLabels"], ["2", "4"])
+        self.assertEqual(by_num[2]["answerStatus"], "MULTIPLE")
+        self.assertEqual(by_num[3]["correctLabels"], ["3", "4"])
+        self.assertEqual(by_num[3]["answerStatus"], "MULTIPLE")
+        self.assertEqual(by_num[4]["answerStatus"], "DROPPED")
+
+    def test_legacy_table_letter_options_and_drop_marker(self) -> None:
+        text = "\n".join(
+            [
+                "| QNO | KEY | QNO | KEY |",
+                "|  1  |  A  |  3  |  X  |",
+                "|  2  |  D  |  4  |  B  |",
+                "X = MARKS AWARDED TO ALL APPEARED CANDIDATES",
+            ]
+        )
+        entries = ex._parse_legacy_table_answer_key(text, expected_questions=4)
+        self.assertIsNotNone(entries)
+        assert entries is not None
+        by_num = {e["questionNumber"]: e for e in entries}
+        self.assertEqual(by_num[1]["correctLabels"], ["A"])
+        self.assertEqual(by_num[2]["correctLabels"], ["D"])
+        self.assertEqual(by_num[3]["answerStatus"], "DROPPED")
+        self.assertEqual(by_num[4]["correctLabels"], ["B"])
+
+    def test_legacy_two_cell_table_or_and_comma_cells(self) -> None:
+        text = "\n".join(
+            [
+                "| QNO | KEY | QNO | KEY |",
+                "|  1  |  A  |  3  | A or C |",
+                "|  2  | A,B&D | 4 |  X  |",
+                "X = MARKS AWARDED TO ALL APPEARED CANDIDATES",
+            ]
+        )
+        entries = ex._parse_legacy_table_answer_key(text, expected_questions=4)
+        self.assertIsNotNone(entries)
+        assert entries is not None
+        by_num = {e["questionNumber"]: e for e in entries}
+        self.assertEqual(by_num[1]["correctLabels"], ["A"])
+        self.assertEqual(by_num[2]["correctLabels"], ["A", "B", "D"])
+        self.assertEqual(by_num[2]["answerStatus"], "MULTIPLE")
+        self.assertEqual(by_num[3]["correctLabels"], ["A", "C"])
+        self.assertEqual(by_num[3]["answerStatus"], "MULTIPLE")
+        self.assertEqual(by_num[4]["answerStatus"], "DROPPED")
+        self.assertEqual(by_num[4]["correctLabels"], [])
+
+    def test_legacy_z_legend_maps_digit_combinations(self) -> None:
+        text = "\n".join(
+            [
+                "| QNO | KEY | QNO | KEY |",
+                "|  1  |  A  |  3  |   4   |",
+                "|  2  |  Z  |  4  | A or C|",
+                "Z=ALL OPTIONS ARE CORRECT/ 1=A,B/ 2=A & C OPTIONS ARE CORRECT/ "
+                "3=A & D OPTIONS ARE CORRECT/ 4=B & C OPTIONS ARE CORRECT/ "
+                "5=B & D OPTIONS ARE CORRECT/ 6=D & C OPTIONS ARE CORRECT/ "
+                "7=A, C & D OPTIONS ARE CORRECT/ 8=A, B & C OPTIONS ARE CORRECT",
+            ]
+        )
+        entries = ex._parse_legacy_table_answer_key(text, expected_questions=4)
+        self.assertIsNotNone(entries)
+        assert entries is not None
+        by_num = {e["questionNumber"]: e for e in entries}
+        self.assertEqual(by_num[1]["correctLabels"], ["A"])
+        self.assertEqual(by_num[2]["correctLabels"], ["A", "B", "C", "D"])
+        self.assertEqual(by_num[2]["answerStatus"], "MULTIPLE")
+        self.assertEqual(by_num[3]["correctLabels"], ["B", "C"])
+        self.assertEqual(by_num[3]["answerStatus"], "MULTIPLE")
+        self.assertEqual(by_num[4]["correctLabels"], ["A", "C"])
+        self.assertEqual(by_num[4]["answerStatus"], "MULTIPLE")
+
+    def test_legacy_single_i_is_option_one(self) -> None:
+        text = "\n".join(
+            [
+                "| QNO  ANS  | QNO  ANS  |",
+                "|   1   I   |   3   2   |",
+                "|   2   3   |   4   4   |",
+            ]
+        )
+        entries = ex._parse_legacy_table_answer_key(text, expected_questions=4)
+        self.assertIsNotNone(entries)
+        assert entries is not None
+        by_num = {e["questionNumber"]: e for e in entries}
+        self.assertEqual(by_num[1]["correctLabels"], ["1"])
+        self.assertEqual(by_num[1]["answerStatus"], "SINGLE")
+
+    def test_legacy_table_z_all_and_combo_codes(self) -> None:
+        text = "\n".join(
+            [
+                "| QNO  ANS  | QNO  ANS  |",
+                "|   1   C   |   4   Z   |",
+                "|   2   1   |   5   A   |",
+                "|   3   4   |   6   B   |",
+                "Z=ALL OPTIONS ARE CORRECT/ 1=A,B/ 2=A & C OPTIONS ARE CORRECT/ "
+                "3=A & D OPTIONS ARE CORRECT/ 4=B & C OPTIONS ARE CORRECT/ "
+                "5=B & D OPTIONS ARE CORRECT/ 6=D & C OPTIONS ARE CORRECT",
+            ]
+        )
+        entries = ex._parse_legacy_table_answer_key(text, expected_questions=6)
+        self.assertIsNotNone(entries)
+        assert entries is not None
+        by_num = {e["questionNumber"]: e for e in entries}
+        self.assertEqual(by_num[1]["correctLabels"], ["C"])
+        self.assertEqual(by_num[2]["correctLabels"], ["A", "B"])
+        self.assertEqual(by_num[2]["answerStatus"], "MULTIPLE")
+        self.assertEqual(by_num[3]["correctLabels"], ["B", "C"])
+        self.assertEqual(by_num[3]["answerStatus"], "MULTIPLE")
+        self.assertEqual(by_num[4]["correctLabels"], ["A", "B", "C", "D"])
+        self.assertEqual(by_num[4]["answerStatus"], "MULTIPLE")
+        self.assertEqual(by_num[5]["correctLabels"], ["A"])
+
 
 class CycleKeyTest(unittest.TestCase):
     def test_cycle_key_unique_per_paper_date_and_shift(self) -> None:
@@ -293,6 +419,95 @@ class CycleKeyTest(unittest.TestCase):
         self.assertNotEqual(morning_22, morning_23)
         self.assertNotEqual(morning_22, evening_22)
         self.assertEqual(morning_22, "ugc-net-paper-1-22-june-morning")
+
+
+class HeaderMapMergeTest(unittest.TestCase):
+    def test_prefers_window_starting_on_question_page_over_neighbour_stem(self) -> None:
+        header_map = {"id-a": (51, 2), "id-b": (52, 4)}
+        windows = [
+            {
+                "_pages": [1, 2],
+                "groups": [],
+                "questions": [
+                    {"externalQuestionId": "id-a", "questionNumber": 51,
+                     "stem": "Question A stem", "options": [1, 2, 3, 4]},
+                ],
+            },
+            {
+                "_pages": [3, 4],
+                "groups": [],
+                "questions": [
+                    # Page 4 carries id-b's header, but the stem belongs to A.
+                    {"externalQuestionId": "id-b", "questionNumber": 52,
+                     "stem": "Question A stem", "options": [1, 2, 3, 4]},
+                ],
+            },
+            {
+                "_pages": [4, 5],
+                "groups": [],
+                "questions": [
+                    {"externalQuestionId": "id-b", "questionNumber": 52,
+                     "stem": "Question B stem", "options": [1, 2, 3, 4]},
+                ],
+            },
+        ]
+        _groups, questions = ex.merge_window_results(windows, header_map=header_map)
+        by_number = {q["questionNumber"]: q["stem"] for q in questions}
+        self.assertEqual(by_number, {51: "Question A stem", 52: "Question B stem"})
+
+    def test_english_copy_beats_hindi_copy(self) -> None:
+        header_map = {"id-a": (51, 2)}
+        windows = [
+            {
+                "_pages": [1, 2],
+                "groups": [],
+                "questions": [
+                    {"externalQuestionId": "id-a", "questionNumber": 51,
+                     "stem": "शिक्षा का अर्थ", "options": [1, 2, 3, 4]},
+                ],
+            },
+            {
+                "_pages": [2, 3],
+                "groups": [],
+                "questions": [
+                    {"externalQuestionId": "id-a", "questionNumber": 51,
+                     "stem": "Meaning of education", "options": [1, 2]},
+                ],
+            },
+        ]
+        _groups, questions = ex.merge_window_results(windows, header_map=header_map)
+        self.assertEqual([q["stem"] for q in questions], ["Meaning of education"])
+
+    def test_idless_copy_of_claimed_number_dropped_and_fallback_kept(self) -> None:
+        header_map = {"id-a": (51, 2), "id-b": (52, 4)}
+        windows = [
+            {
+                "_pages": [1, 2],
+                "groups": [],
+                "questions": [
+                    {"externalQuestionId": "id-a", "questionNumber": 51,
+                     "stem": "Question A stem", "options": [1, 2, 3, 4]},
+                    {"questionNumber": 51, "stem": "Question A stem (no id)",
+                     "options": [1, 2, 3, 4]},
+                    {"questionNumber": 52, "stem": "Question B without header",
+                     "options": [1, 2, 3, 4]},
+                ],
+            },
+        ]
+        _groups, questions = ex.merge_window_results(windows, header_map=header_map)
+        by_number = {q["questionNumber"]: q["stem"] for q in questions}
+        self.assertEqual(by_number, {51: "Question A stem", 52: "Question B without header"})
+
+    def test_extra_leading_header_numbers_trimmed_to_expected_block(self) -> None:
+        header_map = {
+            f"id-{n}": (n, n) for n in range(50, 151)
+        }
+        trimmed = ex.trim_header_map(header_map, 100)
+        self.assertEqual(
+            sorted(number for number, _ in trimmed.values()), list(range(51, 151))
+        )
+        # Nothing to trim when the map already matches the expected count.
+        self.assertEqual(ex.trim_header_map(trimmed, 100), trimmed)
 
 
 class MergeGroupsTest(unittest.TestCase):
@@ -323,6 +538,33 @@ class MergeGroupsTest(unittest.TestCase):
         by_num = {q["questionNumber"]: q for q in questions}
         self.assertEqual(by_num[46]["groupKey"], "group_46_50")
         self.assertEqual(by_num[50]["groupKey"], "group_46_50")
+
+    def test_merge_prefers_four_options_over_longer_truncated_stem(self) -> None:
+        windows = [
+            {
+                "groups": [],
+                "questions": [
+                    {
+                        "questionNumber": 65,
+                        "stem": "Formal curriculum focuses on the Cognitive domain : (with a longer suffix)",
+                        "options": [{"label": "1"}, {"label": "2"}],
+                    }
+                ],
+            },
+            {
+                "groups": [],
+                "questions": [
+                    {
+                        "questionNumber": 65,
+                        "stem": "Formal curriculum focuses on the Cognitive domain :",
+                        "options": [{"label": "1"}, {"label": "2"}, {"label": "3"}, {"label": "4"}],
+                    }
+                ],
+            },
+        ]
+        _, questions = ex.merge_window_results(windows)
+        self.assertEqual(len(questions), 1)
+        self.assertEqual(len(questions[0]["options"]), 4)
 
 
 class MergeUnnumberedDuplicateTest(unittest.TestCase):
@@ -371,6 +613,56 @@ class ExplanationItemsTest(unittest.TestCase):
         self.assertEqual(ex.explanation_items("nope"), [])
         self.assertEqual(ex.explanation_items(None), [])
         self.assertEqual(ex.explanation_items({"other": []}), [])
+
+
+class ExplanationPartialCacheTest(unittest.TestCase):
+    def test_partial_cache_regenerates_only_missing_and_merges(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            windows = Path(tmp)
+            cache = ex.explain_cache_path(windows, 2, 1)
+            cache.write_text(
+                json.dumps({"explanations": [{"key": "q1", "explanation": "old"}]}),
+                encoding="utf-8",
+            )
+            questions = [{"slug": "q1"}, {"slug": "q2"}]
+            prompted: list[list[str]] = []
+
+            def fake_build(_subject, chunk, _groups):
+                prompted.append([q["slug"] for q in chunk])
+                return "prompt"
+
+            def fake_call(_pool, _fn):
+                return {"explanations": [{"key": "q2", "explanation": "new"}]}
+
+            with (
+                mock.patch.object(ex, "build_explanation_prompt", side_effect=fake_build),
+                mock.patch.object(ex, "call_with_key_rotation", side_effect=fake_call),
+            ):
+                ex.generate_explanations(
+                    subject={},
+                    groups={},
+                    questions=questions,
+                    windows_dir=windows,
+                    explainer="gemini",
+                    gemini_keys=mock.Mock(),
+                    gemini_model="m",
+                    groq_keys=None,
+                    groq_model="",
+                    batch_size=2,
+                    delay_seconds=0,
+                    force=False,
+                )
+
+            # Only the question the cache lacked was sent to the model.
+            self.assertEqual(prompted, [["q2"]])
+            self.assertEqual(questions[0]["explanation"], "old")
+            self.assertEqual(questions[1]["explanation"], "new")
+            # The cache keeps both, so the next run is a no-op.
+            cached = json.loads(cache.read_text(encoding="utf-8"))
+            self.assertEqual(
+                {i["key"]: i["explanation"] for i in ex.explanation_items(cached)},
+                {"q1": "old", "q2": "new"},
+            )
 
 
 class CallPlanTest(unittest.TestCase):

@@ -1,3 +1,4 @@
+import { escapeHtml } from "@/lib/html";
 import {
   formatPageRange,
   invertAuthorName,
@@ -56,18 +57,6 @@ export class DoiMetadataError extends Error {
     super(message);
     this.name = "DoiMetadataError";
   }
-}
-
-const HTML_ESCAPES: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-};
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => HTML_ESCAPES[character] ?? character);
 }
 
 /**

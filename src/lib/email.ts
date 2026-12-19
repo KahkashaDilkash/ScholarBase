@@ -1,4 +1,5 @@
 import { reportError } from "@/lib/report-error";
+import { escapeHtml } from "@/lib/html";
 
 // lib/email.ts
 import { Resend } from 'resend';
@@ -172,19 +173,6 @@ export async function sendScholarOutreachEmail({
     reportError('Failed to send scholar outreach email:', error);
     return { success: false as const, error: 'Email provider unavailable.' };
   }
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>'"]/g, (character) => {
-    const entities: Record<string, string> = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      "'": "&#39;",
-      '"': "&quot;",
-    };
-    return entities[character];
-  });
 }
 
 export async function sendInstitutionVerificationEmail({

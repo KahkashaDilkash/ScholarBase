@@ -21,6 +21,8 @@ export type DigestModuleGroup = {
   notifications: DigestNotification[];
 };
 
+import { escapeHtml } from "@/lib/html";
+
 const COLORS = {
   background: "#f1f5f9", // slate-100
   card: "#ffffff",
@@ -29,15 +31,6 @@ const COLORS = {
   muted: "#64748b", // slate-500
   primary: "#2563eb", // blue-600
 };
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 function formatRelativeTime(date: Date): string {
   const diffMs = Date.now() - date.getTime();

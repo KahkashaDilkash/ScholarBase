@@ -35,7 +35,8 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const question = await getExamQuestionBySlugOrId(slug).catch(() => null);
+  const user = await getCurrentUser();
+  const question = await getExamQuestionBySlugOrId(slug, user?.id).catch(() => null);
   if (!question) {
     return buildNoindexMetadata("Question not found");
   }

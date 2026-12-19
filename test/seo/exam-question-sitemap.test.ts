@@ -59,6 +59,14 @@ describe("exam question sitemap shards", () => {
     );
   });
 
+  it("keeps an empty tail shard valid with the listing page", async () => {
+    mocks.findMany.mockResolvedValue([]);
+
+    await expect(sitemap({ id: Promise.resolve("6") })).resolves.toEqual([
+      { url: `${SITE_URL}/learn` },
+    ]);
+  });
+
   it("returns nothing for a malformed shard id", async () => {
     await expect(sitemap({ id: Promise.resolve("nope") })).resolves.toEqual([]);
     expect(mocks.findMany).not.toHaveBeenCalled();

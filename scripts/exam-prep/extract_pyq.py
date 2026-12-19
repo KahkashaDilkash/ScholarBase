@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import fcntl
 import html
 import json
 import os
@@ -539,7 +540,7 @@ def call_gemini_json(
     }
     resp = post_with_retry(
         GEMINI_API_URL.format(model=model),
-        params={"key": api_key},
+        headers={"x-goog-api-key": api_key},
         json_payload=payload,
         timeout=180,
         provider="gemini",
@@ -768,6 +769,186 @@ def _parse_answer_token(token: str) -> tuple[list[str], str] | None:
     return None
 
 
+def _legacy_cell_tokens(text: str, expected_questions: int | None) -> dict[int, str] | None:
+    """Extract question -> raw answer cells from legacy pipe answer-key tables."""
+    raw_cells: dict[int, str] = {}
+    max_q = expected_questions if expected_questions is not None else 300
+    for line in text.splitlines():
+        if "|" not in line:
+            continue
+        # Drop exactly the empty outer cells produced by the leading/trailing
+        # pipes; interior empty cells are real blank answer columns.
+        stripped_line = line.strip()
+        cells = [cell.strip() for cell in stripped_line.split("|")]
+        if stripped_line.startswith("|") and cells:
+            cells.pop(0)
+        if stripped_line.endswith("|") and cells:
+            cells.pop()
+        if not cells:
+            continue
+        if all(not c or set(c) <= {"-", ":", "_"} for c in cells):
+            continue
+        if any(re.search(r"\b(QNO|KEY)\b", c, re.I) for c in cells):
+            continue
+
+        pairs: list[tuple[str, str]] = []
+        if any(re.match(r"^\d{1,3}\s+.+$", c) for c in cells):
+            # Four-column layout: each cell is "QNO ANS" (e.g. "1 B").
+            for cell in cells:
+                m = re.match(r"^(\d{1,3})\s+(.+)$", cell)
+                if m:
+                    pairs.append((m.group(1), m.group(2).strip()))
+        else:
+            # Two-column layout: cells alternate QNO and KEY (empty KEY allowed).
+            if len(cells) % 2:
+                continue
+            for i in range(0, len(cells), 2):
+                q_str, ans = cells[i], cells[i + 1]
+                if re.fullmatch(r"\d{1,3}", q_str) and ans:
+                    pairs.append((q_str, ans))
+
+        for q_str, ans in pairs:
+            q = int(q_str)
+            if not (1 <= q <= max_q):
+                continue
+            if q in raw_cells and raw_cells[q].upper() != ans.upper():
+                return None
+            raw_cells[q] = re.sub(r"\s+", " ", ans).strip()
+    return raw_cells or None
+
+
+def _parse_legacy_cell_answer(
+    token: str,
+) -> tuple[list[str], str] | None:
+    """Decode a raw legacy table cell (single letter/digit, combo or "A or C")."""
+    text = re.sub(r"\s+", " ", token).strip().strip("()").upper()
+    if not text:
+        return None
+    if text in {"9", "X", "*", "#"}:
+        return ([], "DROPPED")
+    if re.fullmatch(r"DROP(?:PED)?|NO (?:VALID|UNIQUE|COMPLETE) OPTION", text):
+        return ([], "DROPPED")
+    if re.fullmatch(r"[A-D]", text):
+        return ([text], "SINGLE")
+    if re.fullmatch(r"[1-4]", text):
+        return ([text], "SINGLE")
+    if text == "I":
+        # A lone capital I in numeric-option legacy tables is an OCR/typo 1.
+        return (["1"], "SINGLE")
+    parts = [p for p in re.split(r"\s*(?:,|&|\bOR\b|\bAND\b)\s*", text) if p]
+    if len(parts) > 1 and all(re.fullmatch(r"[A-D]|[1-4]", p) for p in parts):
+        labels = list(dict.fromkeys(parts))
+        return (labels, "MULTIPLE" if len(labels) > 1 else "SINGLE")
+    if re.fullmatch(r"[1-4]{2,4}", text):
+        labels = list(dict.fromkeys(text))
+        return (labels, "MULTIPLE" if len(labels) > 1 else "SINGLE")
+    return None
+
+
+def _parse_legacy_table_answer_key(
+    text: str, expected_questions: int | None
+) -> list[dict[str, Any]] | None:
+    """Parse old Human Peritus QNO/KEY pipe tables from the PDF text layer.
+
+    Supports four-cell ``| 1 B | 26 C | ...`` and two-cell
+    ``| 1 | A | 26 | D |`` tables. Decodes legacy legends:
+    - combination legends (``9=ALL,A=12,...`` or ``A=1&2,...``) where numeric
+      cells are single options 1-4 and A-K are digit combinations;
+    - ``Z=ALL OPTIONS ARE CORRECT/ 1=A,B/ ...`` legends where letters A-D are
+      single options and digits 1-8 are letter combinations;
+    - dropped markers (9/X/``marks have been awarded...``);
+    - explicit multi-answer cells such as ``A,B&D`` or ``A or C``.
+    Returns None when the table is absent/incomplete/ambiguous so the caller
+    can fall back to vision.
+    """
+    raw_cells = _legacy_cell_tokens(text, expected_questions)
+    if not raw_cells:
+        return None
+    if expected_questions is not None:
+        if set(raw_cells) != set(range(1, expected_questions + 1)):
+            return None
+    elif sorted(raw_cells) != list(range(1, max(raw_cells) + 1)):
+        return None
+
+    # Combination-code legend: A=12, B=1&3, ... (letters -> digit positions).
+    combo_legend: dict[str, tuple[list[str], str]] = {}
+    for m in re.finditer(
+        r"(?<![A-Za-z0-9])([A-K])\s*=\s*(\d[\d&, ]*)", text
+    ):
+        digits = re.findall(r"[1-4]", m.group(2))
+        if not digits:
+            continue
+        labels = list(dict.fromkeys(digits))
+        combo_legend[m.group(1).upper()] = (
+            labels,
+            "MULTIPLE" if len(labels) > 1 else "SINGLE",
+        )
+    has_combo_legend = len(combo_legend) >= 2
+    if has_combo_legend:
+        combo_legend["9"] = ([], "DROPPED")
+        if re.search(r"(?<![A-Za-z0-9])9\s*=", text):
+            # 9=ALL / 9=No option... / 9=marks awarded... are dropped/grace.
+            combo_legend["9"] = ([], "DROPPED")
+
+    # Z legend: Z=ALL OPTIONS ARE CORRECT/ 1=A,B/ 2=A & C OPTIONS ARE CORRECT...
+    z_codes: dict[str, tuple[list[str], str]] = {}
+    z_legend = bool(re.search(r"Z\s*=\s*ALL\s+OPTIONS\s+ARE\s+CORRECT", text, re.I))
+    if z_legend:
+        collapsed = re.sub(r"\s+", " ", text)
+        z_match = re.search(r"Z\s*=\s*ALL\s+OPTIONS\s+ARE\s+CORRECT", collapsed, re.I)
+        assert z_match is not None
+        legend_tail = collapsed[z_match.start():]
+        for m in re.finditer(
+            r"(?<![A-Za-z0-9])([1-8Z])\s*=\s*(.*?)(?=\s+(?:[1-8Z])\s*=|$)",
+            legend_tail,
+        ):
+            code = m.group(1).upper()
+            val = m.group(2).strip().rstrip("/ ").strip()
+            if code == "Z":
+                labels = ["A", "B", "C", "D"]
+            else:
+                prefix = re.split(r"\bOPTIONS\b", val, flags=re.I)[0]
+                labels = list(dict.fromkeys(re.findall(r"(?<![A-Za-z])([A-D])(?![A-Za-z])", prefix.upper())))
+            if not labels:
+                continue
+            z_codes[code] = (
+                sorted(labels, key=lambda c: "ABCD".index(c)),
+                "MULTIPLE" if len(labels) > 1 else "SINGLE",
+            )
+        z_codes.setdefault("Z", (["A", "B", "C", "D"], "MULTIPLE"))
+    has_z_legend = z_legend and len(z_codes) >= 2
+    if not has_combo_legend and not has_z_legend:
+        # A stray A-D/D=... style legend without the recognized shapes is still
+        # a combo legend if several A-K codes are mapped; otherwise ignore.
+        pass
+
+    entries: list[dict[str, Any]] = []
+    for q in sorted(raw_cells):
+        token = raw_cells[q].upper()
+        labels: list[str]
+        status: str
+        # Explicit multi-answer cells (A,B&D, A or C, 1&2) take priority over
+        # single-token legends, except known dropped markers.
+        decoded_combo = _parse_legacy_cell_answer(token)
+        if has_combo_legend and token in combo_legend:
+            labels, status = combo_legend[token]
+        elif has_z_legend and token in z_codes:
+            labels, status = z_codes[token]
+        elif decoded_combo is not None:
+            labels, status = decoded_combo
+        else:
+            return None
+        entries.append(
+            {
+                "questionNumber": q,
+                "externalQuestionId": None,
+                "correctLabels": labels,
+                "answerStatus": status,
+            }
+        )
+    return entries
+
+
 def parse_answer_key_text(
     text: str,
     expected_questions: int | None = None,
@@ -780,6 +961,9 @@ def parse_answer_key_text(
     the entry count exactly matches `expected_questions` (when given), so any
     doubtful layout falls back to vision instead of silently misjoining keys.
     """
+    legacy = _parse_legacy_table_answer_key(text, expected_questions)
+    if legacy is not None:
+        return legacy
     tokens = [line.strip() for line in text.splitlines() if line.strip()]
     entries: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -942,9 +1126,179 @@ def normalize_question_number(value: Any) -> int | None:
     return None
 
 
+def has_devanagari(value: Any) -> bool:
+    return bool(re.search(r"[\u0900-\u097F]", str(value or "")))
+
+
+def normalize_content_text(value: Any) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", str(value or "").lower()))
+
+
+def pdf_header_question_map(pdf_path: Path) -> dict[str, tuple[int, int]]:
+    """Map NTA Question Id -> (printed number, first page) from a text layer.
+
+    Image-only exam PDFs still print `Question Number : N  Question Id : ID`
+    as text on every page, so this recovers the booklet's own numbering even
+    when the page body is a scan. Returns {} when the header is absent or the
+    numbers are not unique.
+    """
+    if fitz is None:
+        return {}
+    id_to_meta: dict[str, tuple[int, int]] = {}
+    with fitz.open(pdf_path) as doc:
+        for page_index, page in enumerate(doc, start=1):
+            for number, question_id in re.findall(
+                r"Question Number\s*:\s*(\d+)\s+Question Id\s*:\s*(\d+)",
+                page.get_text(),
+            ):
+                id_to_meta.setdefault(question_id, (int(number), page_index))
+    numbers = [number for number, _ in id_to_meta.values()]
+    if not id_to_meta or len(set(numbers)) != len(numbers):
+        return {}
+    return id_to_meta
+
+
+def trim_header_map(
+    header_map: dict[str, tuple[int, int]], expected_questions: int | None
+) -> dict[str, tuple[int, int]]:
+    """Keep the expected-sized contiguous block of printed numbers.
+
+    Some scans print an extra header (June 2019 has 50-150 for 100 questions);
+    the paper's own block is the tail of the longest consecutive run.
+    """
+    if not expected_questions or len(header_map) <= expected_questions:
+        return header_map
+    numbers = sorted({number for number, _ in header_map.values()})
+    runs: list[list[int]] = []
+    for number in numbers:
+        if runs and number == runs[-1][-1] + 1:
+            runs[-1].append(number)
+        else:
+            runs.append([number])
+    longest = max(runs, key=len)
+    if len(longest) < expected_questions:
+        return header_map
+    keep = set(longest[-expected_questions:])
+    return {key: meta for key, meta in header_map.items() if meta[0] in keep}
+
+
+def _header_candidate_rank(
+    candidate: tuple[dict[str, Any], set[int], bool],
+    canonical_number: int,
+    first_page: int,
+) -> tuple[int, int, int, int, int, int, int, int]:
+    q, pages, exact_id = candidate
+    stem = str(q.get("stem") or "")
+    window_start = min(pages) if pages else 0
+    return (
+        1 if exact_id else 0,
+        0 if has_devanagari(stem) else 1,
+        1 if window_start == first_page else 0,
+        1 if first_page in pages else 0,
+        1 if normalize_question_number(q.get("questionNumber")) == canonical_number else 0,
+        len(q.get("options") or []),
+        len(stem),
+        -len(pages),
+    )
+
+
+def _option_text(option: Any) -> str:
+    if isinstance(option, dict):
+        return str(option.get("text") or "")
+    return str(option or "")
+
+
+def _header_content_key(q: dict[str, Any]) -> tuple[str, tuple[str, ...]]:
+    return (
+        normalize_content_text(q.get("stem")),
+        tuple(
+            sorted(normalize_content_text(_option_text(o)) for o in q.get("options") or [])
+        ),
+    )
+
+
+def select_questions_by_header_map(
+    windows: list[dict[str, Any]],
+    header_map: dict[str, tuple[int, int]],
+) -> list[dict[str, Any]]:
+    """Pick one copy per printed question using the PDF's own header map.
+
+    Overlapping windows can attach a neighbour's stem to a Question Id that
+    merely appears later on the page, so id equality alone is not enough.
+    Candidates are ranked by English text, a window starting on the question's
+    first page, page containment, matching number, then completeness; a full
+    stem+options key may only be used once, which resolves cross-number
+    duplicates in favour of the earlier question.
+    """
+    candidates: dict[str, list[tuple[dict[str, Any], set[int], bool]]] = {}
+    idless: list[tuple[dict[str, Any], set[int], int]] = []
+    other: list[dict[str, Any]] = []
+    number_to_id = {number: question_id for question_id, (number, _) in header_map.items()}
+
+    for window in windows:
+        pages = set(window.get("_pages") or [])
+        for q in window.get("questions", []):
+            ext_id = str(q.get("externalQuestionId") or "")
+            number = normalize_question_number(q.get("questionNumber"))
+            if ext_id in header_map:
+                candidates.setdefault(ext_id, []).append((q, pages, True))
+                continue
+            # An unknown or absent id can still be the right copy for the
+            # number it claims; rank it below an exact id match.
+            if number is not None and number in number_to_id:
+                candidates.setdefault(number_to_id[number], []).append((q, pages, False))
+                continue
+            if not ext_id and number is not None:
+                idless.append((q, pages, number))
+                continue
+            other.append(q)
+
+    selected: dict[str, dict[str, Any]] = {}
+    used: set[tuple[str, tuple[str, ...]]] = set()
+    for question_id, (number, first_page) in sorted(
+        header_map.items(), key=lambda item: item[1][0]
+    ):
+        ranked = sorted(
+            candidates.get(question_id, []),
+            key=lambda c: _header_candidate_rank(c, number, first_page),
+            reverse=True,
+        )
+        choice = None
+        for candidate in ranked:
+            key = _header_content_key(candidate[0])
+            if key not in used:
+                choice = candidate[0]
+                used.add(key)
+                break
+        if choice is None and ranked:
+            choice = ranked[0][0]
+        if choice is not None:
+            choice["questionNumber"] = number
+            # The header is authoritative; a window can garble the digits while
+            # copying the right stem, and the answer key is matched by id.
+            choice["externalQuestionId"] = question_id
+            selected[question_id] = choice
+
+    # A number with no id-bearing copy may still have been read without its
+    # header; those were folded into the candidate pool above.
+    kept_idless = [q for q, _pages, _number in idless]
+    if len(selected) == len(header_map):
+        # The text layer accounts for every printed question, so anything else
+        # (a stray id from a group header, a page number read as a question)
+        # is noise rather than an unnumbered question.
+        return list(selected.values())
+    return list(selected.values()) + kept_idless + other
+
+
 def merge_window_results(
     windows: list[dict[str, Any]],
+    header_map: dict[str, tuple[int, int]] | None = None,
 ) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
+    if header_map:
+        all_groups = [grp for window in windows for grp in window.get("groups", [])]
+        selected = select_questions_by_header_map(windows, header_map)
+        windows = [{"groups": all_groups, "questions": selected}]
+
     groups_by_key: dict[str, dict[str, Any]] = {}
     questions_by_key: dict[str, dict[str, Any]] = {}
 
@@ -968,8 +1322,11 @@ def merge_window_results(
             if not prev:
                 questions_by_key[key] = q
             else:
-                prev_score = len(prev.get("stem", "")) + len(prev.get("options", [])) * 20
-                cur_score = len(q.get("stem", "")) + len(q.get("options", [])) * 20
+                # Prefer a copy with all four options (a page-break copy can
+                # carry a longer stem but only the first two options). Only
+                # then prefer the longer stem.
+                prev_score = (len(prev.get("options", [])), len(prev.get("stem", "")))
+                cur_score = (len(q.get("options", [])), len(q.get("stem", "")))
                 if cur_score > prev_score:
                     questions_by_key[key] = q
 
@@ -1112,21 +1469,26 @@ def generate_explanations(
     for b_idx in range(total_batches):
         chunk = questions[b_idx * batch_size : (b_idx + 1) * batch_size]
         cache_path = explain_cache_path(windows_dir, batch_size, b_idx + 1)
-        # Questions without an official answer cannot be explained.
-        needed = sum(1 for q in chunk if q.get("correctOptionIds"))
+        cached_res: Any = None
+        # Every stored question needs an explanation, including DROPPED ones
+        # (the prompt asks why the official question was dropped/ambiguous).
         if cache_path.exists() and not force:
-            res = json.loads(cache_path.read_text(encoding="utf-8"))
-            apply_explanations(res)
-            have = sum(1 for q in chunk if q.get("explanation") or not q.get("correctOptionIds"))
-            if have >= len(chunk) or needed == 0:
+            cached_res = json.loads(cache_path.read_text(encoding="utf-8"))
+            apply_explanations(cached_res)
+            if all(q.get("explanation") for q in chunk):
                 continue
-            # A partial answer was cached before: regenerate instead of
-            # keeping the gap forever.
             print(
-                f"  [explain cache incomplete {have}/{len(chunk)}; regenerating batch {b_idx + 1}]",
+                f"  [explain cache incomplete "
+                f"{sum(1 for q in chunk if q.get('explanation'))}/{len(chunk)}; "
+                f"regenerating only the missing items of batch {b_idx + 1}]",
                 file=sys.stderr,
             )
-        prompt = build_explanation_prompt(subject, chunk, groups)
+        # Regenerate only the gaps: re-asking for a whole batch because one
+        # item was short burns quota and can keep failing forever.
+        targets = chunk if force else [q for q in chunk if not q.get("explanation")]
+        if not targets:
+            continue
+        prompt = build_explanation_prompt(subject, targets, groups)
         try:
             if provider == "groq":
                 res = call_with_key_rotation(
@@ -1147,6 +1509,13 @@ def generate_explanations(
                 )
             else:
                 raise
+        if cached_res is not None:
+            # Keep the previously cached items so the next run can reuse them,
+            # and let the newest answer win for a repeated key.
+            merged: dict[str, dict[str, Any]] = {}
+            for item in explanation_items(cached_res) + explanation_items(res):
+                merged[str(item.get("key", ""))] = item
+            res = {"explanations": list(merged.values())}
         cache_path.write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")
         apply_explanations(res)
         if delay_seconds > 0 and b_idx + 1 < total_batches:
@@ -1538,6 +1907,12 @@ def main() -> int:
         help="Expected numbered questions; extraction continues through every PDF page (default: 100)",
     )
     parser.add_argument("--with-explanations", action="store_true")
+    parser.add_argument(
+        "--explain-only",
+        action="store_true",
+        help="Generate explanations for the existing extracted.json in --out-dir "
+        "without re-extracting the PDF (safe for repaired payloads).",
+    )
     parser.add_argument("--force", action="store_true", help="Ignore cached window JSON files")
     parser.add_argument("--plan-only", action="store_true", help="Print the cache-aware API call budget and exit without any API calls")
     parser.add_argument("--gemini-rpd-per-key", type=int, default=None, help="Assumed Gemini free daily budget per project (default: 500 for flash-lite models, else 20)")
@@ -1548,6 +1923,12 @@ def main() -> int:
     args = parser.parse_args()
     if args.window_step > args.pages_per_window:
         parser.error("--window-step cannot exceed --pages-per-window (pages would be skipped)")
+
+    # Serialize extraction/explanation runs that target the same paper output
+    # directory so the rapid chain and explain watcher cannot clobber each other.
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    lock_handle = open(args.out_dir / ".extract.lock", "w")
+    fcntl.flock(lock_handle, fcntl.LOCK_EX)
 
     gemini_keys = ApiKeyPool("GEMINI_API_KEY")
     groq_keys = ApiKeyPool("GROQ_API_KEY")
@@ -1564,6 +1945,52 @@ def main() -> int:
     pages_dir = args.out_dir / "pages"
     windows_dir = args.out_dir / "windows"
     windows_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.explain_only:
+        json_path = args.out_dir / "extracted.json"
+        if not json_path.exists():
+            print(
+                f"Error: --explain-only needs an existing payload at {json_path}.",
+                file=sys.stderr,
+            )
+            return 1
+        payload = json.loads(json_path.read_text(encoding="utf-8"))
+        questions = payload.get("questions") or []
+        groups = {
+            grp["groupKey"]: grp
+            for grp in payload.get("groups") or []
+            if grp.get("groupKey")
+        }
+        if not questions:
+            print("Error: the existing payload has no questions.", file=sys.stderr)
+            return 1
+        before = sum(1 for q in questions if q.get("explanation"))
+        print(
+            f"Explain-only: {before}/{len(questions)} already explained; "
+            "leaving the extraction untouched."
+        )
+        try:
+            generate_explanations(
+                subject=subject,
+                groups=groups,
+                questions=questions,
+                windows_dir=windows_dir,
+                explainer=args.explainer,
+                gemini_keys=gemini_keys,
+                gemini_model=args.model,
+                groq_keys=groq_keys,
+                groq_model=args.groq_model,
+                batch_size=args.explain_batch_size,
+                delay_seconds=args.delay,
+                force=args.force,
+            )
+        except (AllKeysExhaustedError, ProviderQuotaError, EmptyCompletionError) as err:
+            print(f"Stopped on quota/empty completion: {err}", file=sys.stderr)
+        payload["questions"] = questions
+        json_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        after = sum(1 for q in questions if q.get("explanation"))
+        print(f"Explain-only: {after}/{len(questions)} explained ({after - before} new).")
+        return 0
 
     print(f"Rendering {args.pdf} at {args.dpi} DPI...")
     page_paths = render_pdf_pages(args.pdf, pages_dir, dpi=args.dpi)
@@ -1671,6 +2098,9 @@ def main() -> int:
             if args.delay > 0 and idx + args.pages_per_window < len(page_paths):
                 time.sleep(args.delay)
 
+        # Which pages a window actually saw; the header-map merge uses this to
+        # prefer the copy from the window starting on the question's page.
+        window_data["_pages"] = page_nums
         windows.append(window_data)
         if idx + args.pages_per_window >= len(page_paths):
             break
@@ -1685,9 +2115,23 @@ def main() -> int:
         for cached_path in sorted(windows_dir.glob("win_*.json")):
             if cached_path.name not in used_window_files:
                 print(f"Including cached window {cached_path.name} in merge (0 calls)...")
-                windows.append(json.loads(cached_path.read_text(encoding="utf-8")))
+                cached_window = json.loads(cached_path.read_text(encoding="utf-8"))
+                match = re.match(r"win_(\d+)_(\d+)\.json$", cached_path.name)
+                if match:
+                    cached_window["_pages"] = list(
+                        range(int(match.group(1)), int(match.group(2)) + 1)
+                    )
+                windows.append(cached_window)
 
-    groups, questions = merge_window_results(windows)
+    header_map = pdf_header_question_map(args.pdf)
+    if header_map:
+        header_map = trim_header_map(header_map, args.expected_questions)
+        print(
+            f"Text-layer header map: {len(header_map)} unique questions "
+            f"(numbers {min(n for n, _ in header_map.values())}-"
+            f"{max(n for n, _ in header_map.values())})."
+        )
+    groups, questions = merge_window_results(windows, header_map=header_map or None)
 
     flat_match_lists = match_lists_without_tables(questions)
     if flat_match_lists:

@@ -1,4 +1,4 @@
-import { Redis } from "@upstash/redis";
+import { getRedisClient as getRedis } from "@/lib/redis";
 import { ACTIVITY_STALE_MS } from "@/lib/push-constants";
 
 /**
@@ -27,24 +27,6 @@ const ACTIVITY_KEY_PREFIX = "sb:push:active:";
 
 function activityKey(userId: string): string {
   return `${ACTIVITY_KEY_PREFIX}${userId}`;
-}
-
-let cachedRedis: Redis | null | undefined;
-
-function getRedis(): Redis | null {
-  if (cachedRedis !== undefined) return cachedRedis;
-
-  try {
-    cachedRedis = Redis.fromEnv();
-  } catch (error) {
-    console.warn(
-      "[PushActivity] Redis unavailable — push gating disabled (fail-open).",
-      error,
-    );
-    cachedRedis = null;
-  }
-
-  return cachedRedis;
 }
 
 /** Records that `tabId` is open and visible for this user. */

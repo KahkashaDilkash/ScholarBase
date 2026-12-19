@@ -1,14 +1,5 @@
+import { escapeXml as xml } from "@/lib/html";
 import type { ArticleSummary, PublicVenue } from "@/lib/publishing/public";
-
-/** Escape text and attribute values without trusting article-authored content. */
-function xml(value: unknown): string {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
 
 function text(value: string | null | undefined): string {
   return value?.trim() ?? "";

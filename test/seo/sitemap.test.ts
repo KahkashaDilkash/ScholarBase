@@ -21,6 +21,7 @@ import {
   STATIC_PATHS,
   capSitemap,
   contentEntries,
+  ensureSitemapEntries,
   examQuestionSitemapUrls,
   journalSitemapUrls,
   lastModifiedOf,
@@ -130,6 +131,19 @@ describe("capSitemap", () => {
 
     expect(capSitemap(input)).toHaveLength(SITEMAP_MAX_URLS);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ensureSitemapEntries", () => {
+  it("keeps a non-empty sitemap untouched", () => {
+    const entries = [{ url: `${SITE_URL}/journal-finder/1` }];
+    expect(ensureSitemapEntries(entries, "/journal-finder")).toBe(entries);
+  });
+
+  it("replaces an empty sitemap with the listing page", () => {
+    expect(ensureSitemapEntries([], "/journal-finder")).toEqual([
+      { url: `${SITE_URL}/journal-finder` },
+    ]);
   });
 });
 

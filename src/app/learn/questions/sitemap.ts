@@ -6,6 +6,7 @@ import {
   EXAM_QUESTION_SITEMAP_SHARDS,
   SITEMAP_CACHE_SHARD_SIZE,
   contentEntries,
+  ensureSitemapEntries,
 } from "@/lib/sitemap";
 
 export const dynamic = "force-dynamic";
@@ -50,8 +51,11 @@ export default async function sitemap({
   if (!Number.isInteger(shard) || shard < 0) return [];
 
   const questions = await getQuestionShard(shard);
-  return contentEntries(
-    questions,
-    (question) => `/learn/questions/${question.slug}`,
+  return ensureSitemapEntries(
+    contentEntries(
+      questions,
+      (question) => `/learn/questions/${question.slug}`,
+    ),
+    "/learn",
   );
 }

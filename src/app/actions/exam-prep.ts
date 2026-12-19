@@ -1205,49 +1205,50 @@ export async function startMockAttempt(rawInput: unknown) {
 
   // Fetch sanitized question payload — NEVER include correctOptionIds or
   // explanation during an active timed attempt.
-  const paper = input.paperId
-    ? await prisma.examPaper.findFirst({
-        where: { id: input.paperId, isPublished: true },
-        select: { id: true, title: true, durationMinutes: true, subjectId: true, examType: true },
-      })
-    : null;
-
   const take = input.paperId ? 150 : Math.min(input.questionCount ?? 25, 100);
-  const questions = await prisma.examQuestion.findMany({
-    where: {
-      isDeleted: false,
-      answerStatus: { not: "UNANSWERED" },
-      OR: [
-        { answerStatus: "DROPPED" },
-        { correctOptionIds: { isEmpty: false } },
-      ],
-      ...(input.paperId ? { paperId: input.paperId } : {}),
-      ...(input.subjectId ? { subjectId: input.subjectId } : {}),
-      ...(input.unitId ? { unitId: input.unitId } : {}),
-      ...(!input.paperId ? { examType: input.examType } : {}),
-    },
-    orderBy: input.paperId
-      ? [{ questionNumber: "asc" }, { createdAt: "asc" }]
-      : [{ createdAt: "desc" }],
-    take,
-    select: {
-      id: true,
-      slug: true,
-      questionNumber: true,
-      paperKind: true,
-      questionType: true,
-      marks: true,
-      negativeMarks: true,
-      stem: true,
-      imageUrl: true,
-      imageAlt: true,
-      options: true,
-      unit: { select: { id: true, unitNumber: true, title: true } },
-      questionGroup: {
-        select: { id: true, title: true, stimulusText: true, imageUrl: true, imageAlt: true },
+  const [paper, questions] = await Promise.all([
+    input.paperId
+      ? prisma.examPaper.findFirst({
+          where: { id: input.paperId, isPublished: true },
+          select: { id: true, title: true, durationMinutes: true, subjectId: true, examType: true },
+        })
+      : Promise.resolve(null),
+    prisma.examQuestion.findMany({
+      where: {
+        isDeleted: false,
+        answerStatus: { not: "UNANSWERED" },
+        OR: [
+          { answerStatus: "DROPPED" },
+          { correctOptionIds: { isEmpty: false } },
+        ],
+        ...(input.paperId ? { paperId: input.paperId } : {}),
+        ...(input.subjectId ? { subjectId: input.subjectId } : {}),
+        ...(input.unitId ? { unitId: input.unitId } : {}),
+        ...(!input.paperId ? { examType: input.examType } : {}),
       },
-    },
-  });
+      orderBy: input.paperId
+        ? [{ questionNumber: "asc" }, { createdAt: "asc" }]
+        : [{ createdAt: "desc" }],
+      take,
+      select: {
+        id: true,
+        slug: true,
+        questionNumber: true,
+        paperKind: true,
+        questionType: true,
+        marks: true,
+        negativeMarks: true,
+        stem: true,
+        imageUrl: true,
+        imageAlt: true,
+        options: true,
+        unit: { select: { id: true, unitNumber: true, title: true } },
+        questionGroup: {
+          select: { id: true, title: true, stimulusText: true, imageUrl: true, imageAlt: true },
+        },
+      },
+    }),
+  ]);
 
   if (questions.length === 0) {
     return {

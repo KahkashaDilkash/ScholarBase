@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { stripHtmlTags } from "@/lib/html";
 import {
   DEFAULT_SEO_IMAGE,
   SEO_SITE,
@@ -24,7 +25,7 @@ const absoluteUrl = (value: string): string =>
  * Pages that already strip manually are unaffected (stripping is idempotent).
  */
 const truncate = (text: string, max = 158): string => {
-  const clean = (text || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const clean = stripHtmlTags(text || "").replace(/\s+/g, " ").trim();
   if (!clean) return "";
   if (clean.length <= max) return clean;
   return `${clean.slice(0, max).trimEnd()}…`;

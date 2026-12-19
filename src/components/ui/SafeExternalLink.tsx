@@ -1,9 +1,9 @@
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { stripMailtoPrefix, validateEmailFormat } from "@/lib/email-normalizer";
 
-const FALLBACK_DASH = <span className="text-slate-400">—</span>;
+export const FALLBACK_DASH = <span className="text-slate-400">—</span>;
 
-function getSafeHttpUrl(url: string | null | undefined): string | null {
+export function getSafeHttpUrl(url: string | null | undefined): string | null {
   if (typeof url !== "string") return null;
   const trimmed = url.trim();
   if (!trimmed) return null;

@@ -1,4 +1,5 @@
 import { assertRichTextWithinLimit } from "@/lib/form";
+import { stripHtmlTags } from "@/lib/html";
 
 export const PUBLICATION_NOTICE_TYPES = [
   "CORRECTION",
@@ -25,7 +26,7 @@ export function validatePublicationNoticeInput(input: {
   } catch (error) {
     return error instanceof Error ? error.message : "The publication notice is too long.";
   }
-  if (!input.body.replace(/<[^>]*>/g, "").trim()) {
+  if (!stripHtmlTags(input.body)) {
     return "Add the reason and editorial explanation for this notice.";
   }
   return null;

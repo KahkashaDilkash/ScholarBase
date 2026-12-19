@@ -1,6 +1,4 @@
-"use client";
-
-// ⚡ Desktop keeps the original empty state beside the conversation sidebar.
+// Desktop keeps the original empty state beside the conversation sidebar.
 // On mobile, MessagesClientLayout renders the conversation list inline for this
 // route (`lg:hidden`), so this block is hidden below `lg` to avoid showing both.
 export default function MessagesPage() {

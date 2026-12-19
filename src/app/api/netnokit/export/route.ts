@@ -1,4 +1,4 @@
-import { getCurrentUser } from "@/lib/auth";
+import { getApiActiveUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -18,8 +18,9 @@ const bodySchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await getApiActiveUser();
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const { user } = auth;
 
   const limit = await checkRateLimit({
     namespace: "netnokit:export",

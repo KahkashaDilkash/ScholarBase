@@ -1,3 +1,4 @@
+import { escapeXml as xml } from "@/lib/html";
 import { buildJatsXml } from "@/lib/publishing/jats";
 import type { ArticleSummary, PublicVenue } from "@/lib/publishing/public";
 
@@ -15,15 +16,6 @@ export type OaiRecordItem = {
   articleUrl: string;
   datestamp: Date;
 };
-
-function xml(value: unknown): string {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
 
 function isoSeconds(date: Date): string {
   return date.toISOString().replace(/\.\d{3}Z$/, "Z");

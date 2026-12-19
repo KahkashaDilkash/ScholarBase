@@ -7,11 +7,19 @@ import { recoverDeletedAccount } from "@/lib/account-recovery";
 function getSafeNextPath(next: string | null): string {
   if (!next) return "/";
   const trimmed = next.trim();
-  // Prevent open redirect attacks (must start with / and not //)
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
-    return trimmed;
+  // Prevent open redirects (must be a single-slash same-origin path; reject backslashes and control chars).
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return "/";
   }
-  return "/";
+  try {
+    const parsed = new URL(trimmed, "https://internal.local");
+    if (parsed.origin !== "https://internal.local") {
+      return "/";
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/";
+  }
 }
 
 export async function GET(request: NextRequest) {

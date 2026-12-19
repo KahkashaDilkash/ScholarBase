@@ -62,7 +62,9 @@ function rule(match: (selector: string) => boolean, label: string): Rule {
   return found;
 }
 
-const lightTokens = customProperties(rule((s) => s === ":root", "`:root`").body);
+const lightTokens = customProperties(
+  rule((s) => s === ":root" || /(?:^|[;\s]):root$/.test(s), "`:root`").body,
+);
 const darkTokens = customProperties(
   rule(
     (s) => s.includes("html.dark") && s.includes('html[data-theme="dark"]'),

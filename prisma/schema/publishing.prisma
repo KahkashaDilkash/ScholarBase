@@ -367,6 +367,7 @@ model Manuscript {
 
   @@index([venueId, status, createdAt(sort: Desc)])
   @@index([venueId, status, publishedAt(sort: Desc), createdAt(sort: Desc), id(sort: Desc)])
+  @@index([status, updatedAt, id])
   @@index([editionId, status, createdAt(sort: Desc)])
   @@index([journalIssueId, status, createdAt(sort: Desc)])
   @@index([authorId, createdAt(sort: Desc)])

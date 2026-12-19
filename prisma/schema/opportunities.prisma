@@ -239,6 +239,7 @@ model CallForPaper {
   @@index([isDeleted, deadline])
   @@index([isDeleted, eventDate])
   @@index([isDeleted, category])
+  @@index([journalId])
 }
 
 model CallForPaperVote {

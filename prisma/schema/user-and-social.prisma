@@ -82,7 +82,6 @@ model InstitutionDomain {
 
   approvedBy User @relation("InstitutionDomainApprovedBy", fields: [approvedById], references: [id], onDelete: Cascade)
 
-  @@index([domain])
   @@index([isActive, createdAt(sort: Desc)])
 }
 

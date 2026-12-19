@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import { Star, UserPlus, Users, type LucideIcon } from "lucide-react";
 import { UserAvatar } from "@/components/ui/UserAvatar";

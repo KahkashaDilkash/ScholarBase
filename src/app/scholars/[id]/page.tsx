@@ -32,7 +32,8 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const profile = await getProfile(id).catch(() => null);
+  const currentUser = await getCurrentUser();
+  const profile = await getProfile(id, currentUser?.id).catch(() => null);
   if (!profile) {
     return buildMetadata({
       title: SEO_PAGES.scholars.title,

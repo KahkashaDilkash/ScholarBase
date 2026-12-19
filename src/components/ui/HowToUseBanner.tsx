@@ -5,7 +5,7 @@ import { BookOpen } from "lucide-react";
 
 type HowToUseBannerProps = {
   children: ReactNode;
-  guideHref: string;
+  guideHref?: string | null;
   guideLabel?: string;
   title?: string;
 };
@@ -17,8 +17,10 @@ export function HowToUseBanner({
   title = "How to use",
 }: HowToUseBannerProps) {
   const [isVisible, setIsVisible] = useState(true);
+  const href = guideHref?.trim();
 
-  if (!isVisible) return null;
+  // Hide automatically when no blog guide URL is configured.
+  if (!isVisible || !href) return null;
 
   return (
     <div className="mb-6 flex items-start justify-between gap-4 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-xs text-sky-800 sm:text-sm dark:text-sky-200">
@@ -26,7 +28,7 @@ export function HowToUseBanner({
         <BookOpen className="mt-0.5 h-4 w-4 shrink-0" />
         <span>
           <strong>{title}:</strong> {children}{" "}
-          <a href={guideHref} className="font-semibold underline underline-offset-2">{guideLabel}</a>.
+          <a href={href} className="font-semibold underline underline-offset-2">{guideLabel}</a>.
         </span>
       </p>
       <button

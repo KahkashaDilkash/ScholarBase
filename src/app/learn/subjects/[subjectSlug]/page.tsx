@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,6 +7,30 @@ import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES } from "@/constants/seo";
 import { resolveLearnBackLink, withReturnTo } from "@/lib/exam-prep/navigation";
 import { EXAM_TYPE_LABELS } from "@/lib/exam-prep/syllabus";
+import { createCachedValue } from "@/lib/tri-split/cache";
+
+const loadExamSubjectBySlugCached = createCachedValue(
+  "learn-subject-detail",
+  async (subjectSlug: string) =>
+    prisma.examSubject.findUnique({
+      where: { slug: subjectSlug },
+      include: {
+        // Uses materialized `questionCount` scalars — zero relational `_count`.
+        units: {
+          orderBy: { unitNumber: "asc" },
+        },
+        papers: {
+          where: { isPublished: true },
+          orderBy: [{ year: "desc" }, { createdAt: "desc" }],
+          take: 12,
+        },
+      },
+    }),
+);
+
+const getExamSubjectBySlug = cache(async (subjectSlug: string) =>
+  loadExamSubjectBySlugCached(subjectSlug),
+);
 
 export async function generateMetadata({
   params,
@@ -13,10 +38,7 @@ export async function generateMetadata({
   params: Promise<{ subjectSlug: string }>;
 }): Promise<Metadata> {
   const { subjectSlug } = await params;
-  const subject = await prisma.examSubject.findUnique({
-    where: { slug: subjectSlug },
-    select: { name: true, code: true, examType: true },
-  });
+  const subject = await getExamSubjectBySlug(subjectSlug);
   if (!subject) {
     return buildMetadata({
       title: "Subject Syllabus",
@@ -48,20 +70,7 @@ export default async function SubjectSyllabusHubPage({
     params,
     searchParams,
   ]);
-  const subject = await prisma.examSubject.findUnique({
-    where: { slug: subjectSlug },
-    include: {
-      // Uses materialized `questionCount` scalars — zero relational `_count`.
-      units: {
-        orderBy: { unitNumber: "asc" },
-      },
-      papers: {
-        where: { isPublished: true },
-        orderBy: [{ year: "desc" }, { createdAt: "desc" }],
-        take: 12,
-      },
-    },
-  });
+  const subject = await getExamSubjectBySlug(subjectSlug);
 
   if (!subject) notFound();
 

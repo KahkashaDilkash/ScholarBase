@@ -147,15 +147,11 @@ export async function POST(request: NextRequest) {
     if (event.type === "email.complained") {
       const emails = recipientEmails(event.data.to);
 
-      for (const email of emails) {
-        await prisma.outreachEmailUnsubscribe.upsert({
-          where: { email },
-          update: {},
-          create: { email },
-        });
-      }
-
       if (emails.length > 0) {
+        await prisma.outreachEmailUnsubscribe.createMany({
+          data: emails.map((email) => ({ email })),
+          skipDuplicates: true,
+        });
         await prisma.outreach.updateMany({
           where: { email: { in: emails } },
           data: { status: "UNSUBSCRIBED" },

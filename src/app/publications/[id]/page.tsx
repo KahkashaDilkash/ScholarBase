@@ -38,7 +38,8 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const p = await getPublicationById(id).catch(() => null);
+  const user = await getCurrentUser();
+  const p = await getPublicationById(id, user?.id).catch(() => null);
   if (!p) {
     return buildNoindexMetadata("Removed content");
   }

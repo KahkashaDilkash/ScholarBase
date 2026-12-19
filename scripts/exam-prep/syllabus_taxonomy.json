@@ -685,6 +685,301 @@
           ]
         }
       ]
+    },
+    {
+      "examType": "UGC_NET",
+      "paperKind": "PAPER_2",
+      "code": "01",
+      "name": "Economics",
+      "slug": "ugc-net-economics",
+      "units": [
+        {
+          "unitNumber": 1,
+          "code": "UNIT_1",
+          "title": "Micro Economics",
+          "slug": "unit-1-micro-economics",
+          "topics": [
+            "Theory of Consumer Behaviour",
+            "Theory of Production and Costs",
+            "Decision making under uncertainty; Attitude towards Risk",
+            "Game Theory - Non-cooperative games",
+            "Market Structures; competitive and non-competitive equilibria and efficiency properties",
+            "Factor Pricing",
+            "General Equilibrium Analysis",
+            "Efficiency Criteria: Pareto-Optimality, Kaldor-Hicks and Wealth Maximization",
+            "Welfare Economics: Fundamental Theorems, Social Welfare Function",
+            "Asymmetric Information: Adverse Selection and Moral Hazard"
+          ]
+        },
+        {
+          "unitNumber": 2,
+          "code": "UNIT_2",
+          "title": "Macro Economics",
+          "slug": "unit-2-macro-economics",
+          "topics": [
+            "National Income: Concepts and Measurement",
+            "Determination of output and employment: Classical and Keynesian approaches",
+            "Consumption Function",
+            "Investment Function",
+            "Multiplier and Accelerator",
+            "Demand for Money",
+            "Supply of Money",
+            "IS-LM Model Approach",
+            "Inflation and Phillips Curve Analysis",
+            "Business Cycles",
+            "Monetary and Fiscal Policy",
+            "Rational Expectation Hypothesis and its critique"
+          ]
+        },
+        {
+          "unitNumber": 3,
+          "code": "UNIT_3",
+          "title": "Statistics and Econometrics",
+          "slug": "unit-3-statistics-and-econometrics",
+          "topics": [
+            "Probability Theory: concepts, distributions, moments, Central Limit Theorem",
+            "Descriptive Statistics: measures of central tendency and dispersion, correlation, index numbers",
+            "Sampling methods and Sampling Distribution",
+            "Statistical Inference and Hypothesis Testing",
+            "Linear Regression Models and their properties - BLUE",
+            "Identification Problem",
+            "Simultaneous Equation Models - recursive and non-recursive",
+            "Discrete Choice Models",
+            "Time Series Analysis"
+          ]
+        },
+        {
+          "unitNumber": 4,
+          "code": "UNIT_4",
+          "title": "Mathematical Economics",
+          "slug": "unit-4-mathematical-economics",
+          "topics": [
+            "Sets, functions and continuity, sequence, series",
+            "Differential Calculus and its Applications",
+            "Linear Algebra - Matrices, Vector Spaces",
+            "Static Optimization Problems and their applications",
+            "Input-Output Model, Linear Programming",
+            "Difference and Differential Equations with applications"
+          ]
+        },
+        {
+          "unitNumber": 5,
+          "code": "UNIT_5",
+          "title": "International Economics",
+          "slug": "unit-5-international-economics",
+          "topics": [
+            "International Trade: basic concepts and analytical tools",
+            "Theories of International Trade",
+            "International Trade under imperfect competition",
+            "Balance of Payments: composition, equilibrium, disequilibrium and adjustment mechanisms",
+            "Exchange Rate: concepts and theories",
+            "Foreign Exchange Market and Arbitrage",
+            "Gains from Trade, Terms of Trade, Trade Multiplier",
+            "Tariff and Non-Tariff barriers to trade; Dumping",
+            "GATT, WTO and Regional Trade Blocks; Trade Policy Issues",
+            "IMF and World Bank"
+          ]
+        },
+        {
+          "unitNumber": 6,
+          "code": "UNIT_6",
+          "title": "Public Economics",
+          "slug": "unit-6-public-economics",
+          "topics": [
+            "Market Failure and Remedial Measures: Asymmetric Information, Public Goods, Externality",
+            "Regulation of Market - Collusion and Consumers Welfare",
+            "Public Revenue: Tax and Non-Tax Revenue, Direct and Indirect Taxes, Progressive and Non-Progressive Taxation, Incidence and Effects of Taxation",
+            "Public Expenditure",
+            "Public Debt and its Management",
+            "Public Budget and Budget Multiplier",
+            "Fiscal Policy and its implications"
+          ]
+        },
+        {
+          "unitNumber": 7,
+          "code": "UNIT_7",
+          "title": "Money and Banking",
+          "slug": "unit-7-money-and-banking",
+          "topics": [
+            "Components of Money Supply",
+            "Central Bank",
+            "Commercial Banking",
+            "Instruments and Working of Monetary Policy",
+            "Non-banking Financial Institutions",
+            "Capital Market and its Regulation"
+          ]
+        },
+        {
+          "unitNumber": 8,
+          "code": "UNIT_8",
+          "title": "Growth and Development Economics",
+          "slug": "unit-8-growth-and-development-economics",
+          "topics": [
+            "Economic Growth and Economic Development",
+            "Theories of Economic Development: Adam Smith, Ricardo, Marx, Schumpeter, Rostow, Balanced and Unbalanced Growth, Big Push approach",
+            "Models of Economic Growth: Harrod-Domar, Solow, Robinson, Kaldor",
+            "Technical Progress - disembodied and embodied; endogenous growth",
+            "Indicators of Economic Development: PQLI, HDI, SDGs",
+            "Poverty and Inequalities - concepts and measurement",
+            "Social Sector Development: Health, Education, Gender"
+          ]
+        },
+        {
+          "unitNumber": 9,
+          "code": "UNIT_9",
+          "title": "Environmental Economics and Demography",
+          "slug": "unit-9-environmental-economics-and-demography",
+          "topics": [
+            "Environment as a Public Good",
+            "Market Failure",
+            "Coase Theorem",
+            "Cost-Benefit Analysis and Compensation Criteria",
+            "Valuation of Environmental Goods",
+            "Theories of Population",
+            "Concepts and Measures: Fertility, Morbidity, Mortality",
+            "Age Structure, Demographic Dividend",
+            "Life Table",
+            "Migration"
+          ]
+        },
+        {
+          "unitNumber": 10,
+          "code": "UNIT_10",
+          "title": "Indian Economy",
+          "slug": "unit-10-indian-economy",
+          "topics": [
+            "Economic Growth in India: Pattern and Structure",
+            "Agriculture: pattern and structure of growth, major challenges, policy responses",
+            "Industry: pattern and structure of growth, major challenges, policy responses",
+            "Services: pattern and structure of growth, major challenges, policy responses",
+            "Rural Development - issues, challenges and policy responses",
+            "Urban Development - issues, challenges and policy responses",
+            "Foreign Trade: structure and direction, BOP, flow of foreign capital, trade policies",
+            "Infrastructure Development: physical and social; Public-Private Partnerships",
+            "Reforms in Land, Labour and Capital Markets",
+            "Centre-State Financial Relations and Finance Commissions of India; FRBM",
+            "Poverty, Inequality and Unemployment"
+          ]
+        }
+      ]
+    },
+    {
+      "examType": "UGC_NET",
+      "paperKind": "PAPER_2",
+      "code": "30",
+      "name": "English",
+      "slug": "ugc-net-english",
+      "units": [
+        {
+          "unitNumber": 1,
+          "code": "UNIT_1",
+          "title": "Drama",
+          "slug": "unit-1-drama",
+          "topics": [
+            "British, American, Indian and world drama",
+            "Tragedy, comedy, tragicomedy and modern dramatic forms",
+            "Major dramatists and plays"
+          ]
+        },
+        {
+          "unitNumber": 2,
+          "code": "UNIT_2",
+          "title": "Poetry",
+          "slug": "unit-2-poetry",
+          "topics": [
+            "British, American, Indian and world poetry",
+            "Forms, prosody and figures of speech",
+            "Major poets and poems"
+          ]
+        },
+        {
+          "unitNumber": 3,
+          "code": "UNIT_3",
+          "title": "Fiction, Short Story",
+          "slug": "unit-3-fiction-short-story",
+          "topics": [
+            "Novel and short story across literatures in English",
+            "Narrative techniques and major fiction writers"
+          ]
+        },
+        {
+          "unitNumber": 4,
+          "code": "UNIT_4",
+          "title": "Non-Fictional Prose",
+          "slug": "unit-4-non-fictional-prose",
+          "topics": [
+            "Essays, biography, autobiography, travel and critical prose"
+          ]
+        },
+        {
+          "unitNumber": 5,
+          "code": "UNIT_5",
+          "title": "Language: Basic Concepts, Theories and Pedagogy. English in Use",
+          "slug": "unit-5-language-basic-concepts-theories-and-pedagogy-english-in-use",
+          "topics": [
+            "Phonetics, phonology, morphology, syntax and semantics",
+            "Saussure, Chomsky, Halliday",
+            "Language acquisition theories and English teaching methods"
+          ]
+        },
+        {
+          "unitNumber": 6,
+          "code": "UNIT_6",
+          "title": "English in India: History, Evolution and Futures",
+          "slug": "unit-6-english-in-india-history-evolution-and-futures",
+          "topics": [
+            "Macaulay's Minute, Wood's Despatch, Hunter Commission",
+            "Orientalist-Anglicist debate",
+            "Indian writing in English",
+            "Three-language formula and NEP"
+          ]
+        },
+        {
+          "unitNumber": 7,
+          "code": "UNIT_7",
+          "title": "Cultural Studies",
+          "slug": "unit-7-cultural-studies",
+          "topics": [
+            "Cultural theory and popular culture",
+            "Identity, gender, caste, race, nation and postcoloniality",
+            "Media and cultural practice"
+          ]
+        },
+        {
+          "unitNumber": 8,
+          "code": "UNIT_8",
+          "title": "Literary Criticism",
+          "slug": "unit-8-literary-criticism",
+          "topics": [
+            "Classical poetics: Aristotle, Longinus, Horace, Bharata",
+            "English criticism: Sidney to Eliot",
+            "Modern and contemporary criticism"
+          ]
+        },
+        {
+          "unitNumber": 9,
+          "code": "UNIT_9",
+          "title": "Literary Theory post World War II",
+          "slug": "unit-9-literary-theory-post-world-war-ii",
+          "topics": [
+            "Structuralism, post-structuralism and deconstruction",
+            "Marxism, feminism, psychoanalysis and postcolonial theory",
+            "New historicism, cultural materialism and reader-response theory"
+          ]
+        },
+        {
+          "unitNumber": 10,
+          "code": "UNIT_10",
+          "title": "Research Methods and Materials in English",
+          "slug": "unit-10-research-methods-and-materials-in-english",
+          "topics": [
+            "Types of research and the research proposal",
+            "MLA and APA citation",
+            "Plagiarism and research ethics",
+            "Archives and digital resources"
+          ]
+        }
+      ]
     }
   ]
 }

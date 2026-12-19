@@ -864,21 +864,23 @@ export async function sendOutreachBatch(
     return { success: false, error: "Contact not found." };
   }
 
-  const unsubscribed = await prisma.outreachEmailUnsubscribe.findMany({
-    where: { email: { in: ordered.map((contact) => contact.email) } },
-    select: { email: true },
-  });
-  const optedOutEmails = new Set(unsubscribed.map((entry) => entry.email));
-
+  const contactEmails = ordered.map((contact) => contact.email);
   // A contact who already has an account should get product email, never cold
-  // outreach. One indexed lookup for the whole batch.
-  const members = await prisma.user.findMany({
-    where: {
-      email: { in: ordered.map((contact) => contact.email) },
-      isDeleted: false,
-    },
-    select: { email: true },
-  });
+  // outreach. Run both indexed lookups in parallel for the whole batch.
+  const [unsubscribed, members] = await Promise.all([
+    prisma.outreachEmailUnsubscribe.findMany({
+      where: { email: { in: contactEmails } },
+      select: { email: true },
+    }),
+    prisma.user.findMany({
+      where: {
+        email: { in: contactEmails },
+        isDeleted: false,
+      },
+      select: { email: true },
+    }),
+  ]);
+  const optedOutEmails = new Set(unsubscribed.map((entry) => entry.email));
   const memberEmails = new Set(members.map((entry) => entry.email));
 
   const results: OutreachBatchResultItem[] = [];

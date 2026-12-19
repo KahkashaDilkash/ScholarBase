@@ -15,7 +15,7 @@ import ListPageShell from "@/components/layout/ListPageShell";
 import { getTrendingSocialPosts } from "@/lib/trending";
 import { TrendingList } from "@/components/feed/TrendingList";
 import { FeedList } from "@/components/feed/FeedList";
-import { CreateSocialPostFormWrapper } from "@/components/feed/CreateSocialPostFormWrapper";
+import { CreateSocialPostForm } from "@/components/feed/CreateSocialPostForm";
 import { AsyncListRegion } from "@/components/cards/AsyncListRegion";
 
 type TrendingItem = import("@/types/trending").TrendingItem;
@@ -54,7 +54,7 @@ export default async function FeedPage({
       }
       all={
         <>
-          <CreateSocialPostFormWrapper />
+          <CreateSocialPostForm />
           <AsyncListRegion
             key={q}
             fetcher={async () => {

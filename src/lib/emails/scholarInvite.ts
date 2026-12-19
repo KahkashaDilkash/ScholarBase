@@ -1,3 +1,5 @@
+import { escapeHtml } from "@/lib/html";
+
 export interface ScholarInviteEmailProps {
   scholarName: string;
   subject: string;
@@ -126,20 +128,6 @@ const LEGACY_TEMPLATE_VALUES = {
     "If you would prefer not to receive further notes, simply reply and let us know.",
   ],
 } satisfies Record<keyof OutreachVariant, string[]>;
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>'"]/g, (character) => {
-    const entities: Record<string, string> = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      "'": "&#39;",
-      '"': "&quot;",
-    };
-
-    return entities[character];
-  });
-}
 
 function humanizeOutreachCopy(value: string): string {
   return value

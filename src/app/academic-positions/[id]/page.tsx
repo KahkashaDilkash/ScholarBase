@@ -35,7 +35,8 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const academicPosition = await getAcademicPositionById(id).catch(() => null);
+  const user = await getCurrentUser();
+  const academicPosition = await getAcademicPositionById(id, user?.id).catch(() => null);
   if (!academicPosition) return buildNoindexMetadata("Removed content");
   const affiliation = [academicPosition.department, academicPosition.subject]
     .map((part) => part?.trim())

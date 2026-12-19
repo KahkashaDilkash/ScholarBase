@@ -29,33 +29,46 @@ import {
   parseStructuredSummary,
 } from "@/lib/synth/paper-seo";
 import { getRelatedAnalyzedPapers } from "@/lib/synth/papers";
+import { createCachedValue } from "@/lib/tri-split/cache";
 
 export const dynamic = "force-dynamic";
 
-const getSynthPaperBySlug = cache(async (slug: string) =>
-  prisma.literatureWork.findUnique({
-    where: { slug },
-    include: {
-      journal: {
-        select: {
-          id: true,
-          title: true,
-          issn: true,
-          publisher: true,
-          abdcRanking: true,
-          scopusQuartile: true,
-          scopusIndexStatus: true,
-          sjrQuartile: true,
-          wosIndex: true,
-          jcrImpactFactor: true,
-          jcrQuartile: true,
-          openAccess: true,
-          openAlexDoajListed: true,
+const loadSynthPaperBySlugCached = createCachedValue(
+  "synth-paper-detail",
+  async (slug: string) =>
+    prisma.literatureWork.findUnique({
+      where: { slug },
+      include: {
+        journal: {
+          select: {
+            id: true,
+            title: true,
+            issn: true,
+            publisher: true,
+            abdcRanking: true,
+            scopusQuartile: true,
+            scopusIndexStatus: true,
+            sjrQuartile: true,
+            wosIndex: true,
+            jcrImpactFactor: true,
+            jcrQuartile: true,
+            openAccess: true,
+            openAlexDoajListed: true,
+          },
         },
       },
-    },
-  }),
+    }),
 );
+
+const getSynthPaperBySlug = cache(async (slug: string) => {
+  const work = await loadSynthPaperBySlugCached(slug);
+  if (!work) return null;
+  return {
+    ...work,
+    createdAt: new Date(work.createdAt),
+    enrichedAt: work.enrichedAt ? new Date(work.enrichedAt) : null,
+  };
+});
 
 export async function generateMetadata({
   params,

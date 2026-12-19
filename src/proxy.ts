@@ -88,43 +88,53 @@ export async function proxy(request: NextRequest) {
     host.startsWith("dev.") ||
     host.startsWith("preview.");
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          // 1. Update the request cookies so downstream Server Components see the refreshed session
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value),
-          );
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some(
+      (cookie) =>
+        cookie.name.startsWith("sb-") && cookie.name.includes("-auth-token"),
+    );
 
-          // 2. Re-create the response with the updated request headers,
-          //    keeping the forwarded nonce/CSP request headers (a bare
-          //    `{ request }` silently drops them).
-          const forwarded = new Headers(request.headers);
-          forwarded.set("x-nonce", nonce);
-          forwarded.set("Content-Security-Policy", csp);
-          response = NextResponse.next({
-            request: { headers: forwarded },
-          });
+  let user: { id: string } | null = null;
 
-          // 3. Write the cookies to the response for the browser
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options),
-          );
+  if (hasAuthCookie) {
+    const supabase = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        cookies: {
+          getAll() {
+            return request.cookies.getAll();
+          },
+          setAll(cookiesToSet) {
+            // 1. Update the request cookies so downstream Server Components see the refreshed session
+            cookiesToSet.forEach(({ name, value }) =>
+              request.cookies.set(name, value),
+            );
+
+            // 2. Re-create the response with the updated request headers,
+            //    keeping the forwarded nonce/CSP request headers (a bare
+            //    `{ request }` silently drops them).
+            const forwarded = new Headers(request.headers);
+            forwarded.set("x-nonce", nonce);
+            forwarded.set("Content-Security-Policy", csp);
+            response = NextResponse.next({
+              request: { headers: forwarded },
+            });
+
+            // 3. Write the cookies to the response for the browser
+            cookiesToSet.forEach(({ name, value, options }) =>
+              response.cookies.set(name, value, options),
+            );
+          },
         },
       },
-    },
-  );
+    );
 
-  // Refreshes the auth token if expired
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    // Refreshes the auth token if expired
+    const { data } = await supabase.auth.getUser();
+    user = data.user;
+  }
 
   const pathname = request.nextUrl.pathname;
 

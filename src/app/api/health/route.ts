@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
+import { checkRateLimit, getRequestIpKey } from "@/lib/rate-limit";
 
 /**
  * Liveness probe for Coolify / Docker healthchecks.
@@ -26,6 +27,20 @@ export async function GET(request: Request) {
 
   if (!deep) {
     return new NextResponse("ok", { status: 200, headers: NO_STORE });
+  }
+
+  const rateLimit = await checkRateLimit({
+    namespace: "health:deep",
+    key: getRequestIpKey(request.headers),
+    limit: 10,
+    window: "1 m",
+    onDegraded: "open",
+  });
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many health probe requests" },
+      { status: 429, headers: NO_STORE },
+    );
   }
 
   try {

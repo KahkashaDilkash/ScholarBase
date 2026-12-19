@@ -1,22 +1,11 @@
 import type { AnchorHTMLAttributes, ReactNode } from "react";
-import { SafeExternalLink } from "./SafeExternalLink";
-import { SafeEmailLink } from "./SafeExternalLink";
+import {
+  FALLBACK_DASH,
+  SafeEmailLink,
+  SafeExternalLink,
+  getSafeHttpUrl,
+} from "./SafeExternalLink";
 import { stripMailtoPrefix, validateEmailFormat } from "@/lib/email-normalizer";
-
-const FALLBACK_DASH = <span className="text-slate-400">—</span>;
-
-function getSafeHttpUrl(url: string | null | undefined): string | null {
-  if (typeof url !== "string") return null;
-  const trimmed = url.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
 
 type SmartExternalLinkProps = Omit<
   AnchorHTMLAttributes<HTMLAnchorElement>,
