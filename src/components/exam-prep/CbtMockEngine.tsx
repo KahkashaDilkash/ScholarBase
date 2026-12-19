@@ -148,11 +148,12 @@ export function CbtMockEngine({
     });
   }, [currentQuestion]);
 
-  // Restore an in-progress attempt once after mount. Saved state is discarded
-  // when its deadline has passed so an abandoned drill cannot leak into a new
-  // one (the server starts a new attempt on every visit).
+  // Restore an in-progress attempt once after mount ONLY if it belongs to
+  // this exact server `attemptId` and has not expired. A restarted ("Try Again")
+  // or submitted drill gets a fresh `attemptId` and must never inherit old answers.
   useEffect(() => {
     type SavedAttempt = {
+      attemptId?: string;
       drafts?: Record<string, QuestionDraftState>;
       currentIndex?: number;
       expiresAt?: number;
@@ -165,7 +166,11 @@ export function CbtMockEngine({
       saved = null;
     }
 
-    if (saved?.expiresAt && saved.expiresAt > Date.now()) {
+    if (
+      saved?.attemptId === attemptId &&
+      saved?.expiresAt &&
+      saved.expiresAt > Date.now()
+    ) {
       if (saved.drafts && typeof saved.drafts === "object") {
         setDrafts((prev) => ({ ...prev, ...saved.drafts }));
       }
@@ -188,15 +193,17 @@ export function CbtMockEngine({
       deadlineRef.current = Date.now() + durationLimitSeconds * 1000;
     }
     setHydrated(true);
-  }, [durationLimitSeconds, questions.length, storageKey]);
+  }, [attemptId, durationLimitSeconds, questions.length, storageKey]);
 
-  // Persist answers, marked state, position, and the absolute deadline.
+  // Persist answers, marked state, position, and the absolute deadline — but
+  // stop immediately once submitted so the timer interval cannot re-populate storage.
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || finishedRef.current) return;
     try {
       window.localStorage.setItem(
         storageKey,
         JSON.stringify({
+          attemptId,
           drafts,
           currentIndex,
           expiresAt: deadlineRef.current,
@@ -205,7 +212,7 @@ export function CbtMockEngine({
     } catch {
       // ignore storage quota
     }
-  }, [currentIndex, drafts, hydrated, storageKey]);
+  }, [attemptId, currentIndex, drafts, hydrated, storageKey]);
 
   // Mirror the browser's fullscreen state so the toggle icon stays truthful
   // when the user leaves fullscreen with Escape.
@@ -239,6 +246,7 @@ export function CbtMockEngine({
       window.localStorage.setItem(
         storageKey,
         JSON.stringify({
+          attemptId,
           drafts,
           currentIndex,
           expiresAt: deadlineRef.current,
@@ -314,6 +322,10 @@ export function CbtMockEngine({
   // 1-second timer + per-question time tracking
   useEffect(() => {
     const id = window.setInterval(() => {
+      if (finishedRef.current) {
+        window.clearInterval(id);
+        return;
+      }
       setRemainingSeconds((prev) => {
         if (prev <= 1) {
           window.clearInterval(id);
@@ -322,7 +334,7 @@ export function CbtMockEngine({
         }
         return prev - 1;
       });
-      if (currentQuestion) {
+      if (currentQuestion && !finishedRef.current) {
         setDrafts((prev) => {
           const existing = prev[currentQuestion.id] ?? {
             selectedOptionIds: [],

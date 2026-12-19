@@ -7,6 +7,7 @@ import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES } from "@/constants/seo";
 import { resolveLearnBackLink, withReturnTo } from "@/lib/exam-prep/navigation";
 import { EXAM_TYPE_LABELS } from "@/lib/exam-prep/syllabus";
+import { BackLink } from "@/components/ui/BackLink";
 import { createCachedValue } from "@/lib/tri-split/cache";
 
 const loadExamSubjectBySlugCached = createCachedValue(
@@ -84,13 +85,7 @@ export default async function SubjectSyllabusHubPage({
   return (
     <main className="mx-auto w-full max-w-4xl space-y-8 py-6 sm:py-8">
       <header className="space-y-2">
-        <Link
-          href={backLink.href}
-          className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-          prefetch={false}
-        >
-          ← {backLink.label}
-        </Link>
+        <BackLink href={backLink.href} label={backLink.label} className="-mx-3 mb-2" />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">

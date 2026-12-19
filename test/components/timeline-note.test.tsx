@@ -39,5 +39,8 @@ describe("TimelineNote", () => {
     const details = container.querySelector("details");
     expect(details).not.toBeNull();
     expect(details?.textContent).toContain("Read full note (450 characters)");
+    const preview = details?.querySelector("summary span.group-open\\:hidden");
+    expect(preview).not.toBeNull();
+    expect(preview?.textContent).toContain("Read full note (450 characters)");
   });
 });

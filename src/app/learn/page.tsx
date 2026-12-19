@@ -202,11 +202,6 @@ export default async function LearningZonePage({
                   paperSlug={paperSlug}
                   subjects={subjects}
                   initialFilterValues={filterValues}
-                  syllabusHref={
-                    activeSubject
-                      ? `/learn/subjects/${activeSubject.slug}`
-                      : undefined
-                  }
                 />
               )}
             </AsyncListRegion>

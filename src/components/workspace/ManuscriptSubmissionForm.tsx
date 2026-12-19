@@ -31,9 +31,13 @@ import {
   MAX_MANUSCRIPT_DECLARATION,
   MAX_MANUSCRIPT_JEL_CODES,
   MAX_MANUSCRIPT_JEL_CODE_LENGTH,
+  MAX_MANUSCRIPT_KEYWORD_COUNT,
+  MAX_MANUSCRIPT_KEYWORD_LENGTH,
   MAX_MANUSCRIPT_KEYWORDS,
   MAX_MANUSCRIPT_SIZE_LABEL,
   MAX_MANUSCRIPT_TITLE,
+  validateManuscriptJelCodes,
+  validateManuscriptKeywords,
 } from "@/lib/publishing/constants";
 import { formatFileSize } from "@/lib/format";
 import { useFormDraft } from "@/hooks/useFormDraft";
@@ -314,10 +318,14 @@ export function ManuscriptSubmissionForm(props: ManuscriptSubmissionProps) {
 
   const busy = stage !== "idle";
   const stageLabel = stage === "idle" ? "" : STAGE_LABELS[stage];
+  const keywordsError = validateManuscriptKeywords(keywords);
+  const jelError = validateManuscriptJelCodes(jelCodes);
   const overLimit =
     title.length > MAX_MANUSCRIPT_TITLE ||
     abstractText.length > MAX_MANUSCRIPT_ABSTRACT ||
     keywords.length > MAX_MANUSCRIPT_KEYWORDS ||
+    Boolean(keywordsError) ||
+    Boolean(jelError) ||
     jelCodes.length > MAX_MANUSCRIPT_JEL_CODES * (MAX_MANUSCRIPT_JEL_CODE_LENGTH + 1);
   const declarationsOverLimit = Object.values(declarations).some(
     (value) => value.length > MAX_MANUSCRIPT_DECLARATION,
@@ -355,6 +363,8 @@ export function ManuscriptSubmissionForm(props: ManuscriptSubmissionProps) {
     if (step === 1) {
       if (!title.trim()) return setError("Add a title before continuing.");
       if (!abstractText.trim()) return setError("Add an abstract before continuing.");
+      if (keywordsError) return setError(keywordsError);
+      if (jelError) return setError(jelError);
       if (overLimit) return setError("Shorten the fields marked over their limit.");
       if (!isInvitation && props.venueType === "CONFERENCE" && !editionId) {
         return setError("Choose the conference edition receiving this paper.");
@@ -584,7 +594,7 @@ export function ManuscriptSubmissionForm(props: ManuscriptSubmissionProps) {
         <Field
           id="manuscript-abstract"
           label="Abstract"
-          tooltip="A self-contained summary: question, method, results, conclusion. Reviewers are assigned against this text and it is shown on the public article page."
+          tooltip="Plain text only — bold or markdown markers are not formatted. Write a self-contained summary (question, method, results, conclusion) shown on the public article page and indexed metadata."
           counter={<CharacterCounter value={abstractText.length} max={MAX_MANUSCRIPT_ABSTRACT} />}
         >
           <textarea
@@ -596,13 +606,16 @@ export function ManuscriptSubmissionForm(props: ManuscriptSubmissionProps) {
             maxLength={MAX_MANUSCRIPT_ABSTRACT}
             required
           />
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Plain text only (formatting markup is not rendered in public metadata or feeds).
+          </p>
         </Field>
 
         <Field
           id="manuscript-keywords"
           label="Keywords"
           optional
-          tooltip="Comma-separated, up to 8. They feed reviewer matching and the article metadata; keep them specific to the paper."
+          tooltip={`Comma-separated, up to ${MAX_MANUSCRIPT_KEYWORD_COUNT} keywords (${MAX_MANUSCRIPT_KEYWORD_LENGTH} characters max per keyword). They feed reviewer matching and article metadata.`}
           counter={<CharacterCounter value={keywords.length} max={MAX_MANUSCRIPT_KEYWORDS} />}
         >
           <input
@@ -613,7 +626,18 @@ export function ManuscriptSubmissionForm(props: ManuscriptSubmissionProps) {
             onChange={(event) => setKeywords(event.target.value)}
             maxLength={MAX_MANUSCRIPT_KEYWORDS}
             placeholder="optics, telemedicine, low-resource settings"
+            aria-invalid={keywordsError ? true : undefined}
           />
+          {keywordsError ? (
+            <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">
+              {keywordsError}
+            </p>
+          ) : (
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Up to {MAX_MANUSCRIPT_KEYWORD_COUNT} comma-separated keywords, max{" "}
+              {MAX_MANUSCRIPT_KEYWORD_LENGTH} characters per keyword.
+            </p>
+          )}
         </Field>
 
         <Field
@@ -631,7 +655,13 @@ export function ManuscriptSubmissionForm(props: ManuscriptSubmissionProps) {
             onChange={(event) => setJelCodes(event.target.value)}
             maxLength={MAX_MANUSCRIPT_JEL_CODES * (MAX_MANUSCRIPT_JEL_CODE_LENGTH + 1)}
             placeholder="M12, O33"
+            aria-invalid={jelError ? true : undefined}
           />
+          {jelError ? (
+            <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">
+              {jelError}
+            </p>
+          ) : null}
         </Field>
       </section> : null}
 
@@ -857,7 +887,7 @@ export function ManuscriptSubmissionForm(props: ManuscriptSubmissionProps) {
             setDragging(false);
             if (!busy) acceptFile(event.dataTransfer.files?.[0] ?? null);
           }}
-          className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 px-4 py-8 text-center transition ${
+          className={`relative mt-4 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 px-4 py-8 text-center transition ${
             dragging
               ? "border-dashed border-blue-500 bg-blue-50 dark:bg-blue-950/30"
               : file

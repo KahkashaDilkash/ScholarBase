@@ -32,7 +32,7 @@ export interface AdminColumnsCtx {
 function renderTitle(item: AdminContentItem): ReactNode {
   const title = getEntityDisplayTitle(item);
   const className =
-    "line-clamp-2 font-medium text-slate-900 transition wrap-anywhere hover:text-blue-700 dark:text-slate-100 dark:hover:text-blue-300";
+    "font-medium text-slate-900 transition wrap-anywhere hover:text-blue-700 dark:text-slate-100 dark:hover:text-blue-300";
   return item.detailHref ? (
     <Link
       prefetch={false}
@@ -249,24 +249,41 @@ export function buildContentColumns(
       key: "title",
       header: view === "comments" ? "Comment" : "Title",
       render: renderTitle,
+      cellClassName: "w-60",
     },
     {
       key: "author",
       header: "Author",
-      cellClassName: "text-slate-600 dark:text-slate-400",
-      render: (item) => renderPerson(item.author),
+      render: (item) => (
+        <div className="truncate text-slate-600 dark:text-slate-400">
+          {renderPerson(item.author)}
+        </div>
+      ),
+      cellClassName: "w-36",
     },
-    { key: "reports", header: "Reports", render: renderReports },
-    { key: "appealed", header: "Appealed", render: renderAppealed },
+    {
+      key: "reports",
+      header: "Reports",
+      render: renderReports,
+      cellClassName: "w-20",
+    },
+    {
+      key: "appealed",
+      header: "Appealed",
+      render: renderAppealed,
+      cellClassName: "w-24",
+    },
     {
       key: "status",
       header: "Status",
       render: (item) => renderStatusBadges(item, ctx),
+      cellClassName: "w-28",
     },
     {
       key: "actions",
       header: "Actions",
       render: (item) => renderActions(item, ctx),
+      cellClassName: "w-16",
     },
   ];
 }
@@ -292,20 +309,39 @@ export function buildUsersColumns(
     {
       key: "email",
       header: "Email",
-      cellClassName: "text-slate-600 dark:text-slate-400",
-      render: (item) => item.email,
+      render: (item) => (
+        <span
+          className="block truncate text-slate-600 dark:text-slate-400"
+          title={item.email ?? undefined}
+        >
+          {item.email}
+        </span>
+      ),
+      cellClassName: "w-56",
     },
-    { key: "reports", header: "Reports", render: renderReports },
-    { key: "appealed", header: "Appealed", render: renderAppealed },
+    {
+      key: "reports",
+      header: "Reports",
+      render: renderReports,
+      cellClassName: "w-20",
+    },
+    {
+      key: "appealed",
+      header: "Appealed",
+      render: renderAppealed,
+      cellClassName: "w-24",
+    },
     {
       key: "status",
       header: "Status",
       render: (item) => renderStatusBadges(item, ctx),
+      cellClassName: "w-28",
     },
     {
       key: "actions",
       header: "Actions",
       render: (item) => renderActions(item, ctx),
+      cellClassName: "w-16",
     },
   ];
 }
@@ -319,21 +355,29 @@ export function buildAppealsColumns(
     {
       key: "module",
       header: "Module",
-      cellClassName: "text-slate-600 dark:text-slate-400",
-      render: (item) => getModuleLabel(item.contentType || ""),
+      render: (item) => (
+        <span className="text-slate-600 dark:text-slate-400">
+          {getModuleLabel(item.contentType || "")}
+        </span>
+      ),
+      cellClassName: "w-28",
     },
     {
       key: "owner",
       header: "Owner",
-      cellClassName: "text-slate-600 dark:text-slate-400",
-      render: (item) => renderPerson(item.owner),
+      render: (item) => (
+        <div className="truncate text-slate-600 dark:text-slate-400">
+          {renderPerson(item.owner)}
+        </div>
+      ),
+      cellClassName: "w-32",
     },
     {
       key: "adminStatus",
       header: "Admin Status",
       render: (item) => (
         <span
-          className={`inline-flex min-w-8 items-center justify-center rounded-full px-2 py-0.5 text-xs font-bold ${
+          className={`inline-flex min-w-8 items-center justify-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${
             item.status === "ACTIONED"
               ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300"
               : item.status === "DISMISSED"
@@ -344,13 +388,14 @@ export function buildAppealsColumns(
           {item.status}
         </span>
       ),
+      cellClassName: "w-28",
     },
     {
       key: "reason",
       header: "Reason",
       render: (item) => (
         <span
-          className="max-w-60 truncate text-sm text-slate-600 dark:text-slate-400"
+          className="block truncate text-sm text-slate-600 dark:text-slate-400"
           title={item.appealReason ?? undefined}
         >
           {typeof item.category === "string"
@@ -359,13 +404,14 @@ export function buildAppealsColumns(
           {item.appealReason || "—"}
         </span>
       ),
+      cellClassName: "w-56",
     },
     {
       key: "entityStatus",
       header: "Entity Status",
       render: (item) => (
         <span
-          className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+          className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${
             item.entityStatus === "DELETED"
               ? "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
               : item.entityStatus === "FROZEN"
@@ -380,11 +426,13 @@ export function buildAppealsColumns(
               : "Active"}
         </span>
       ),
+      cellClassName: "w-28",
     },
     {
       key: "actions",
       header: "Actions",
       render: (item) => renderActions(item, ctx),
+      cellClassName: "w-16",
     },
   ];
 }

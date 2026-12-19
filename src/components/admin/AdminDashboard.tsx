@@ -55,6 +55,14 @@ type Stats = {
   sections: Record<string, number>;
 };
 
+/** Sub-tabs of the merged Appeals section. */
+type AppealsTab = "appeals" | "reports";
+
+const APPEALS_TABS: { id: AppealsTab; label: string }[] = [
+  { id: "appeals", label: "Appeals" },
+  { id: "reports", label: "Reports" },
+];
+
 type AdminDashboardProps = {
   initialStats: Stats;
   initialData?: AdminPage<AdminContentItem>;
@@ -91,6 +99,9 @@ export function AdminDashboard({
   // not just the active one (hydration-safe, same pattern as the nav hook).
   const { sectionStates, setSectionState } = useAdminSectionState();
   const [isRejectionModalOpen, setIsRejectionModalOpen] = useState(false);
+  // Appeals section is merged with Reports: one section, two tabs. Kept as
+  // dashboard state so switching sections and coming back preserves the tab.
+  const [appealsTab, setAppealsTab] = useState<AppealsTab>("appeals");
   const tableRef = useRef<HTMLDivElement>(null);
   const [itemToReject, setItemToReject] = useState<{
     contentId: string;
@@ -99,16 +110,25 @@ export function AdminDashboard({
   const [, startTransition] = useTransition();
   const { toast } = useToast();
 
-  const ui = sectionStates[activeTab] ?? DEFAULT_SECTION_STATE;
-  const { view, page, sortBy, statusFilter, entityStatusFilter } = ui;
+  const storedUi = sectionStates[activeTab] ?? DEFAULT_SECTION_STATE;
+  const isSupervisorsTab = activeTab === "supervisors";
+  const isJournalsTab = activeTab === "journals";
+  // Sub-views are persisted per section, so a stale value saved for another
+  // section (e.g. "recommendations" from Supervisors) must never leak into a
+  // section whose toolbar doesn't offer it.
+  const view: ContentView =
+    (storedUi.view === "recommendations" && !isSupervisorsTab) ||
+    (storedUi.view === "journalReviews" && !isJournalsTab)
+      ? "posts"
+      : storedUi.view;
+  const { page, sortBy, statusFilter, entityStatusFilter } = storedUi;
   const isInstitutionDomainsTab = activeTab === "institutionDomains";
   const isInviteTab = activeTab === "invites";
   const isShieldTab = activeTab === "shield";
   const isSynthTab = activeTab === "synth";
   const isNetnoKitTab = activeTab === "netnokit";
-  const isSupervisorsTab = activeTab === "supervisors";
-  const isJournalsTab = activeTab === "journals";
-  const isReportsTab = activeTab === "reports";
+  const isAppealsTab = activeTab === "appeals";
+  const showReportsPanel = isAppealsTab && appealsTab === "reports";
 
   const setUi = (patch: Partial<SectionUiState>) =>
     setSectionState(activeTab, patch);
@@ -136,7 +156,7 @@ export function AdminDashboard({
       ),
     staleTime: Infinity,
     gcTime: 5 * 60 * 1000,
-    enabled: activeTab === "appeals",
+    enabled: isAppealsTab && !showReportsPanel,
   });
   const appealsData = appealsQuery.data;
   const stats = statsQuery.data;
@@ -456,72 +476,103 @@ export function AdminDashboard({
             <div ref={tableRef} className="scroll-mt-20">
               <NetnoKitUsagePanel />
             </div>
-          ) : isReportsTab ? (
-            <div ref={tableRef} className="scroll-mt-20">
-              <AdminReportsPanel module="MESSAGES" initialTitle="Group Conversation Reports" />
-            </div>
           ) : (
-            <div
-              ref={tableRef}
-              className={`scroll-mt-20 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden transition-opacity ${isPending ? "opacity-50" : "opacity-100"}`}
-            >
-              <AdminToolbar
-                title={`${activeSectionTitle} Management`}
-                subtitle={
-                  activeTab !== "users"
-                    ? view === "comments"
-                      ? "Comments"
-                      : view === "recommendations"
-                        ? "Recommendations"
-                        : view === "journalReviews"
-                          ? "Journal Reviews"
-                          : "Posts"
-                    : undefined
-                }
-                showPostsComments={activeTab !== "users"}
-                showRecommendations={isSupervisorsTab}
-                showJournalReviews={isJournalsTab}
-                view={view}
-                onViewSelect={handleViewSelect}
-                showAppealFilters={activeTab === "appeals"}
-                statusFilter={statusFilter}
-                onStatusFilterChange={handleStatusFilterChange}
-                entityStatusFilter={entityStatusFilter}
-                onEntityStatusFilterChange={handleEntityStatusFilterChange}
-                showStatusFilter={
-                  activeTab !== "users" && activeTab !== "appeals"
-                }
-                showSort={activeTab !== "users"}
-                sortBy={sortBy}
-                onToggleSort={() =>
-                  handleSortChange(
-                    sortBy === "createdAt" ? "reportCount" : "createdAt",
-                  )
-                }
-              />
-
-              {isPending ? (
-                <div className="p-8 text-center">
-                  <Loader2 className="inline-block h-8 w-8 animate-spin text-slate-400" />
+            <div ref={tableRef} className="scroll-mt-20 space-y-4">
+              {isAppealsTab && (
+                <div
+                  role="tablist"
+                  aria-label="Appeals and reports"
+                  className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800"
+                >
+                  {APPEALS_TABS.map(({ id, label }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={appealsTab === id}
+                      onClick={() => setAppealsTab(id)}
+                      className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                        appealsTab === id
+                          ? "bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-300"
+                          : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
-              ) : (
-                <AdminTable
-                  columns={columns}
-                  rows={tableItems}
-                  rowKey={(item) => item.id}
-                  emptyMessage={emptyMessage}
-                />
               )}
 
-              {data.totalPages > 1 && (
-                <AdminPagination
-                  page={data.page}
-                  total={data.total}
-                  totalPages={data.totalPages}
-                  itemsCount={data.items.length}
-                  isPending={isPending}
-                  onPageChange={handlePageChange}
-                />
+              {showReportsPanel ? (
+                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+                  <AdminReportsPanel
+                    module="MESSAGES"
+                    initialTitle="Group Conversation Reports"
+                  />
+                </div>
+              ) : (
+                <div
+                  className={`rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden transition-opacity ${isPending ? "opacity-50" : "opacity-100"}`}
+                >
+                  <AdminToolbar
+                    title={`${activeSectionTitle} Management`}
+                    subtitle={
+                      activeTab !== "users"
+                        ? view === "comments"
+                          ? "Comments"
+                          : view === "recommendations"
+                            ? "Recommendations"
+                            : view === "journalReviews"
+                              ? "Journal Reviews"
+                              : "Posts"
+                        : undefined
+                    }
+                    showPostsComments={activeTab !== "users"}
+                    showRecommendations={isSupervisorsTab}
+                    showJournalReviews={isJournalsTab}
+                    view={view}
+                    onViewSelect={handleViewSelect}
+                    showAppealFilters={isAppealsTab}
+                    statusFilter={statusFilter}
+                    onStatusFilterChange={handleStatusFilterChange}
+                    entityStatusFilter={entityStatusFilter}
+                    onEntityStatusFilterChange={handleEntityStatusFilterChange}
+                    showStatusFilter={
+                      activeTab !== "users" && !isAppealsTab
+                    }
+                    showSort={activeTab !== "users"}
+                    sortBy={sortBy}
+                    onToggleSort={() =>
+                      handleSortChange(
+                        sortBy === "createdAt" ? "reportCount" : "createdAt",
+                      )
+                    }
+                  />
+
+                  {isPending ? (
+                    <div className="p-8 text-center">
+                      <Loader2 className="inline-block h-8 w-8 animate-spin text-slate-400" />
+                    </div>
+                  ) : (
+                    <AdminTable
+                      columns={columns}
+                      rows={tableItems}
+                      rowKey={(item) => item.id}
+                      emptyMessage={emptyMessage}
+                    />
+                  )}
+
+                  {data.totalPages > 1 && (
+                    <AdminPagination
+                      page={data.page}
+                      total={data.total}
+                      totalPages={data.totalPages}
+                      itemsCount={data.items.length}
+                      isPending={isPending}
+                      onPageChange={handlePageChange}
+                    />
+                  )}
+                </div>
               )}
             </div>
           )}

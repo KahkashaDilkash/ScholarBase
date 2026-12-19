@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { BackLink } from "@/components/ui/BackLink";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { cloneElement, isValidElement, type ReactNode } from "react";
@@ -154,14 +154,7 @@ export default function DetailPageCardShell({
     >
       {structuredData}
 
-      <Link
-        prefetch={false}
-        href={backHref}
-        className="mb-6 inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:text-slate-300 dark:hover:bg-slate-800"
-      >
-        <ChevronLeft className="h-4 w-4" />
-        {backLabel}
-      </Link>
+      <BackLink href={backHref} label={backLabel} />
 
       <div className="2xl:grid 2xl:grid-cols-[minmax(0,44rem)_minmax(0,1fr)] 2xl:items-start 2xl:gap-8">
         {/* Left: main card + discussion, both capped at the original width */}

@@ -103,11 +103,16 @@ export type ReviewerLookupCandidate = {
   name: string | null;
   handle: string | null;
   email: string;
+  unavailableReason?:
+    | "already-assigned"
+    | "declined-this-round"
+    | "conflict-declared";
 };
 
 /**
  * Editorial-only reviewer lookup by name, handle, or email prefix.
- * Excludes the manuscript author and any previously conflicted reviewers.
+ * Excludes the manuscript author and annotates conflicted or same-round
+ * assigned/declined scholars so editors know why they cannot be invited.
  */
 export async function searchReviewerCandidatesAction(
   query: string,
@@ -131,7 +136,12 @@ export async function searchReviewerCandidatesAction(
       authorId: true,
       round: true,
       reviews: {
-        select: { reviewerId: true, round: true, conflictDeclaredAt: true },
+        select: {
+          reviewerId: true,
+          round: true,
+          invitationStatus: true,
+          conflictDeclaredAt: true,
+        },
       },
     },
   });
@@ -140,17 +150,29 @@ export async function searchReviewerCandidatesAction(
   const actor = await actorFor(auth.user.id, manuscript.venueId);
   if (!canAssignReviewer(actor)) return [];
 
-  const blockedIds = new Set<string>([manuscript.authorId]);
+  const unavailableByReviewer = new Map<
+    string,
+    NonNullable<ReviewerLookupCandidate["unavailableReason"]>
+  >();
   for (const review of manuscript.reviews) {
-    if (review.round === manuscript.round || review.conflictDeclaredAt) {
-      blockedIds.add(review.reviewerId);
+    if (review.conflictDeclaredAt) {
+      unavailableByReviewer.set(review.reviewerId, "conflict-declared");
+      continue;
+    }
+    if (review.round === manuscript.round) {
+      unavailableByReviewer.set(
+        review.reviewerId,
+        review.invitationStatus === "DECLINED"
+          ? "declined-this-round"
+          : "already-assigned",
+      );
     }
   }
 
-  return prisma.user.findMany({
+  const users = await prisma.user.findMany({
     where: {
       isDeleted: false,
-      id: { notIn: [...blockedIds] },
+      id: { not: manuscript.authorId },
       OR: [
         { name: { contains: term, mode: "insensitive" } },
         { handle: { contains: term, mode: "insensitive" } },
@@ -165,6 +187,11 @@ export async function searchReviewerCandidatesAction(
       handle: true,
       email: true,
     },
+  });
+
+  return users.map((user) => {
+    const unavailableReason = unavailableByReviewer.get(user.id);
+    return unavailableReason ? { ...user, unavailableReason } : user;
   });
 }
 

@@ -403,7 +403,7 @@ export default async function EditorialPage({
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
                       isActive
-                        ? "bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-950"
+                        ? "bg-slate-700 text-white dark:bg-slate-900/15 dark:text-slate-950"
                         : "bg-slate-200/70 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                     }`}
                   >

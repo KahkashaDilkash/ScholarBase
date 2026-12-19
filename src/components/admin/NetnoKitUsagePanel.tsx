@@ -10,7 +10,6 @@ import {
 import { AdminTable, type AdminColumn } from "@/components/admin/AdminTable";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { UsageSummaryCard } from "@/components/admin/UsageSummaryCard";
-import { Button } from "@/components/ui/button";
 import { ADMIN_PAGE_SIZE } from "@/lib/constants";
 import type {
   AdminNetnoKitKind,
@@ -65,11 +64,14 @@ const COLUMNS: AdminColumn<AdminNetnoKitUsageItem>[] = [
     key: "provider",
     header: "Provider",
     render: (item) => (
-      <span className="font-mono text-xs text-slate-700 dark:text-slate-300">
+      <span
+        className="block truncate font-mono text-xs text-slate-700 dark:text-slate-300"
+        title={item.provider ?? undefined}
+      >
         {item.provider ?? "—"}
       </span>
     ),
-    cellClassName: "w-40",
+    cellClassName: "w-48",
   },
   {
     key: "commentCount",
@@ -141,21 +143,20 @@ export function NetnoKitUsagePanel() {
           {KIND_TABS.map(({ id, label, Icon }) => {
             const count = summary?.[id === "COLLECT" ? "collect" : "export"].total;
             return (
-              <Button
+              <button
                 key={id}
                 type="button"
-                size="sm"
                 onClick={() => handleKindChange(id)}
-                className={`flex-1 rounded-none border-none bg-transparent px-3 py-2 text-xs font-semibold transition ${tabClass(kind, id)}`}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold transition ${tabClass(kind, id)}`}
               >
-                <Icon className="mr-1.5 h-3.5 w-3.5" />
+                <Icon className="h-3.5 w-3.5" />
                 {label}
                 {typeof count === "number" && (
-                  <span className="ml-1.5 rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                  <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
                     {count}
                   </span>
                 )}
-              </Button>
+              </button>
             );
           })}
         </div>

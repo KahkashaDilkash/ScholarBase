@@ -10,10 +10,12 @@ export const metadata: Metadata = buildNoindexMetadata("Timed CBT Mock");
 
 export default async function CbtMockPaperPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ paperId: string }>;
+  searchParams: Promise<{ fresh?: string }>;
 }) {
-  const { paperId } = await params;
+  const [{ paperId }, qs] = await Promise.all([params, searchParams]);
   const user = await getCurrentUser();
   if (!user) {
     redirect(`/login?next=/learn/mock/${paperId}`);
@@ -22,6 +24,7 @@ export default async function CbtMockPaperPage({
   const started = await startMockAttempt({
     paperId,
     mode: "PYQ_PAPER",
+    fresh: qs.fresh === "1",
   });
 
   if (!started.success || !started.data) {

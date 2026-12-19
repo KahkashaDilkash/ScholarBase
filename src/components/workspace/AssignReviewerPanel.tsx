@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 
 import { useDebouncedTerm } from "@/hooks/useDebouncedTerm";
 
@@ -27,6 +27,15 @@ const EMPTY: ReviewActionResult = { success: false, message: "" };
 const MAX_EMAIL = 320;
 const MIN_PICKER_QUERY = 3;
 
+const UNAVAILABLE_REASON_LABELS: Record<
+  NonNullable<ReviewerLookupCandidate["unavailableReason"]>,
+  string
+> = {
+  "already-assigned": "Already assigned",
+  "declined-this-round": "Declined this round",
+  "conflict-declared": "Conflict declared",
+};
+
 /**
  * Attach a reviewer to this paper via scholar lookup or account email.
  *
@@ -49,6 +58,7 @@ export function AssignReviewerPanel({
 }) {
   const [state, formAction] = useActionState(assignReviewerAction, EMPTY);
   const [email, setEmail] = useState("");
+  const selectedEmailRef = useRef("");
   const [matches, setMatches] = useState<ReviewerLookupCandidate[]>([]);
   const [searching, setSearching] = useState(false);
   const { appliedQuery } = useDebouncedTerm(email, {
@@ -57,9 +67,17 @@ export function AssignReviewerPanel({
   // A term containing a space is an email, not a scholar-name query.
   const searchTerm = email.trim().includes(" ") ? "" : appliedQuery;
 
+  const pickCandidate = (candidateEmail: string) => {
+    selectedEmailRef.current = candidateEmail;
+    setEmail(candidateEmail);
+    setMatches([]);
+    setSearching(false);
+  };
+
   useEffect(() => {
     if (state.success) {
       setEmail("");
+      selectedEmailRef.current = "";
       setMatches([]);
     }
   }, [state]);
@@ -70,8 +88,11 @@ export function AssignReviewerPanel({
       setSearching(false);
       return;
     }
-    // Don't keep querying once the exact email matches a currently shown item.
+    // Selecting a scholar or prior reviewer fills the exact email; don't
+    // immediately re-open the lookup popover for that chosen email.
     if (
+      (selectedEmailRef.current &&
+        selectedEmailRef.current.toLowerCase() === searchTerm.toLowerCase()) ||
       matches.some(
         (candidate) => candidate.email.toLowerCase() === searchTerm.toLowerCase(),
       )
@@ -121,7 +142,15 @@ export function AssignReviewerPanel({
           className="mt-1"
           autoComplete="off"
           inputMode="email"
-          onValueChange={setEmail}
+          onValueChange={(value) => {
+            if (
+              selectedEmailRef.current &&
+              value.toLowerCase() !== selectedEmailRef.current.toLowerCase()
+            ) {
+              selectedEmailRef.current = "";
+            }
+            setEmail(value);
+          }}
           placeholder="Search name, @handle, or reviewer@university.edu"
           required
           type="text"
@@ -138,31 +167,49 @@ export function AssignReviewerPanel({
               <ul className="space-y-1" role="listbox" aria-label="Matching scholars">
                 {matches.map((candidate) => (
                   <li key={candidate.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEmail(candidate.email);
-                        setMatches([]);
-                      }}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition hover:bg-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <span className="min-w-0 truncate">
-                        <span className="font-medium text-slate-900 dark:text-slate-100">
-                          {candidate.name ?? candidate.handle ?? candidate.email}
-                        </span>
-                        {candidate.handle ? (
-                          <span className="ml-1 text-slate-500 dark:text-slate-400">
-                            @{candidate.handle}
+                    {candidate.unavailableReason ? (
+                      <div className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs opacity-70">
+                        <span className="min-w-0 truncate">
+                          <span className="font-medium text-slate-900 dark:text-slate-100">
+                            {candidate.name ?? candidate.handle ?? candidate.email}
                           </span>
-                        ) : null}
-                        <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">
-                          {candidate.email}
+                          {candidate.handle ? (
+                            <span className="ml-1 text-slate-500 dark:text-slate-400">
+                              @{candidate.handle}
+                            </span>
+                          ) : null}
+                          <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {candidate.email}
+                          </span>
                         </span>
-                      </span>
-                      <span className="shrink-0 font-medium text-blue-700 dark:text-blue-300">
-                        Select
-                      </span>
-                    </button>
+                        <span className="shrink-0 rounded-full border border-(--card-border) px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                          {UNAVAILABLE_REASON_LABELS[candidate.unavailableReason]}
+                        </span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => pickCandidate(candidate.email)}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <span className="min-w-0 truncate">
+                          <span className="font-medium text-slate-900 dark:text-slate-100">
+                            {candidate.name ?? candidate.handle ?? candidate.email}
+                          </span>
+                          {candidate.handle ? (
+                            <span className="ml-1 text-slate-500 dark:text-slate-400">
+                              @{candidate.handle}
+                            </span>
+                          ) : null}
+                          <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {candidate.email}
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-medium text-blue-700 dark:text-blue-300">
+                          Select
+                        </span>
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -213,10 +260,10 @@ export function AssignReviewerPanel({
                 </span>
                 <button
                   className="text-xs font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
-                  onClick={() => setEmail(reviewer.email)}
+                  onClick={() => pickCandidate(reviewer.email)}
                   type="button"
                 >
-                  Use
+                  {currentRound > 0 ? `Select for round ${currentRound}` : "Use"}
                 </button>
               </li>
             ))}
@@ -243,7 +290,7 @@ export function AssignReviewerPanel({
                 </span>
                 <button
                   className="text-xs font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
-                  onClick={() => setEmail(suggestion.email)}
+                  onClick={() => pickCandidate(suggestion.email)}
                   type="button"
                 >
                   Use

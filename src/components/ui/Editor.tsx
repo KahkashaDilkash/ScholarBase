@@ -66,7 +66,7 @@ const Editor = ({
     table: false,
   });
 
-  const isEditorDriven = useRef(false);
+  const lastEmittedHtmlRef = useRef<string | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [imageUploading, setImageUploading] = useState(false);
   // Index of the inline image open in the lightbox, or null.
@@ -122,8 +122,9 @@ const Editor = ({
     ],
     content: value,
     onUpdate: ({ editor }) => {
-      isEditorDriven.current = true;
-      onChange(editor.getHTML());
+      const html = editor.getHTML();
+      lastEmittedHtmlRef.current = html;
+      onChange(html);
       onEditorUpdate?.(editor);
     },
     editorProps: {
@@ -140,14 +141,15 @@ const Editor = ({
       return;
     }
 
-    if (isEditorDriven.current) {
-      isEditorDriven.current = false;
+    if (lastEmittedHtmlRef.current !== null && lastEmittedHtmlRef.current === value) {
+      lastEmittedHtmlRef.current = null;
       return;
     }
+    lastEmittedHtmlRef.current = null;
 
     const currentHTML = editor.getHTML();
     if (value !== currentHTML) {
-      editor.commands.setContent(value);
+      editor.commands.setContent(value || "", { emitUpdate: false });
     }
 
     setPendingStates({

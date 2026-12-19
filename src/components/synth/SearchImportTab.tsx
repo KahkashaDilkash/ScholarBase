@@ -3,6 +3,8 @@
 import { useMemo, useRef, useState } from "react";
 import {
   CheckSquare,
+  ChevronLeft,
+  ChevronRight,
   Database,
   History,
   Loader2,
@@ -36,6 +38,9 @@ import type {
 } from "@/lib/synth/types";
 import { JournalTierBadges } from "./JournalTierBadges";
 import type { WorkspaceSearchLogDTO } from "./workspaceTypes";
+
+const SEARCH_PAGE_SIZE = 40;
+const MAX_SEARCH_PAGES = 50;
 
 interface SearchDraft extends Record<string, unknown> {
   blocks: ConceptBlock[];
@@ -106,6 +111,7 @@ export function SearchImportTab({
   const [importing, setImporting] = useState(false);
   const [results, setResults] = useState<PaperCandidate[]>([]);
   const [totalHits, setTotalHits] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const existingOpenAlexIds = useMemo(
@@ -150,16 +156,18 @@ export function SearchImportTab({
     [journalFilters],
   );
 
-  const runSearch = async () => {
+  const runSearch = async (targetPage = 1) => {
     if (!effectiveQuery && !hasActiveJournalFilter) {
       toast("Enter search terms or select a journal quality filter.", "error");
       return;
     }
+    const clampedPage = Math.max(1, Math.min(MAX_SEARCH_PAGES, targetPage));
     setSearching(true);
     try {
       const params = new URLSearchParams({
         q: effectiveQuery,
-        perPage: "40",
+        page: String(clampedPage),
+        perPage: String(SEARCH_PAGE_SIZE),
       });
       appendJournalFiltersToSearchParams(params, journalFilters);
       if (yearFrom) params.set("yearFrom", yearFrom);
@@ -170,6 +178,7 @@ export function SearchImportTab({
       const data = (await res.json()) as {
         results?: PaperCandidate[];
         totalOpenAlexHits?: number;
+        page?: number;
         error?: string;
       };
       if (!res.ok) {
@@ -179,6 +188,7 @@ export function SearchImportTab({
       const list = data.results ?? [];
       setResults(list);
       setTotalHits(data.totalOpenAlexHits ?? list.length);
+      setCurrentPage(data.page ?? clampedPage);
       const newResults = list.filter(
         (r) =>
           (!r.openAlexId || !existingOpenAlexIds.has(r.openAlexId)) &&
@@ -186,9 +196,9 @@ export function SearchImportTab({
       );
       setSelectedIds(new Set(newResults.map((r) => r.tempId)));
       if (list.length === 0) {
-        toast("No results found for these terms and filters.", "info");
+        toast("No results found for this page/filter.", "info");
       } else if (newResults.length === 0) {
-        toast("All matching papers are already in this screening queue.", "info");
+        toast("All matching papers on this page are already in this screening queue.", "info");
       }
     } catch {
       toast("Network error running OpenAlex search.", "error");
@@ -453,7 +463,7 @@ export function SearchImportTab({
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !isComposing(e)) {
                   e.preventDefault();
-                  runSearch();
+                  void runSearch(1);
                 }
               }}
               placeholder={
@@ -464,7 +474,7 @@ export function SearchImportTab({
             />
             <button
               type="button"
-              onClick={runSearch}
+              onClick={() => void runSearch(1)}
               disabled={searching}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 dark:bg-sky-600 dark:hover:bg-sky-500"
             >
@@ -524,11 +534,22 @@ export function SearchImportTab({
       </div>
 
       {/* Results Import Bar */}
-      {results.length > 0 && (
+      {results.length > 0 && (() => {
+        const startItem = (currentPage - 1) * SEARCH_PAGE_SIZE + 1;
+        const endItem = startItem + results.length - 1;
+        const totalBrowsablePages = Math.min(
+          MAX_SEARCH_PAGES,
+          Math.max(1, Math.ceil(totalHits / SEARCH_PAGE_SIZE)),
+        );
+        const hasNextPage =
+          currentPage < totalBrowsablePages && results.length === SEARCH_PAGE_SIZE;
+
+        return (
         <div className="space-y-3 rounded-3xl border border-slate-200/80 bg-white/90 p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/85">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 sm:text-sm">
-              Showing {results.length} matching records (OpenAlex total hits: {totalHits.toLocaleString()}) ·{" "}
+              Showing {startItem.toLocaleString()}–{endItem.toLocaleString()} of{" "}
+              {totalHits.toLocaleString()} OpenAlex hits ·{" "}
               <span className="text-sky-600">{selectedIds.size} selected</span>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -636,8 +657,45 @@ export function SearchImportTab({
               );
             })}
           </div>
+
+          {/* OpenAlex Pagination Footer */}
+          <div className="flex flex-col gap-2 border-t border-slate-200/80 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Page {currentPage} of {totalBrowsablePages}
+              {totalHits > SEARCH_PAGE_SIZE * MAX_SEARCH_PAGES
+                ? " (capped at 2,000 browsable OpenAlex results — add terms or filters to narrow)"
+                : ""}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={searching || currentPage <= 1}
+                onClick={() => void runSearch(currentPage - 1)}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Previous 40
+              </button>
+              <button
+                type="button"
+                disabled={searching || !hasNextPage}
+                onClick={() => void runSearch(currentPage + 1)}
+                className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-45 dark:bg-sky-600 dark:hover:bg-sky-500"
+              >
+                {searching ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <>
+                    Next 40
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Multi-Database RIS / BIB / CSV Import */}
       <div className="grid gap-4 lg:grid-cols-2">

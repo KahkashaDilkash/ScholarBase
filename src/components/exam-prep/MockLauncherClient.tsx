@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useIsFetching } from "@tanstack/react-query";
-import { Clock, Play, Sparkles, Trophy } from "lucide-react";
+import { BookOpen, Clock, Play, Sparkles, Trophy } from "lucide-react";
 import { CacheBackedList } from "@/components/layout/CacheBackedList";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { Select } from "@/components/ui/Select";
@@ -103,16 +103,31 @@ export function MockLauncherClient({
         onSubmit={handleLaunchCustom}
         className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"
       >
-        <div className="mb-4 flex items-center gap-2">
-          <Sparkles className="h-5 w-5 text-emerald-600" />
-          <div>
-            <h2 className="text-base font-bold text-slate-950 dark:text-white">
-              Start a Custom Timed Drill
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Practice by Paper 1, Commerce, Management, or any individual syllabus unit with authentic NTA CBT controls.
-            </p>
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+            <div>
+              <h2 className="text-base font-bold text-slate-950 dark:text-white">
+                Start a Custom Timed Drill
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Practice by Paper 1, Commerce, Management, or any individual syllabus unit with authentic NTA CBT controls.
+              </p>
+            </div>
           </div>
+          {activeSubject ? (
+            <Link
+              href={withReturnTo(
+                `/learn/subjects/${activeSubject.slug}`,
+                currentMocksUrl,
+              )}
+              prefetch={false}
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 hover:border-emerald-300 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+            >
+              <BookOpen className="h-3.5 w-3.5 shrink-0" />
+              <span>{activeSubject.name} Units →</span>
+            </Link>
+          ) : null}
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

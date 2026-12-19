@@ -402,6 +402,17 @@ export async function submitCameraReadyAction(
       title: `Galley proof ready: ${manuscript.title}`,
       body: `${manuscript.venue.name} uploaded formatted production files. Review and approve the final proof on your submission page.`,
     });
+  } else if (!isEditor) {
+    await notifyDeskOfSubmission({
+      venueId: manuscript.venueId,
+      actorId: auth.user.id,
+      manuscriptId: manuscript.id,
+      excludeUserId: auth.user.id,
+      type: "manuscript-status-update",
+      targetType: "editorial",
+      title: `Production files uploaded: ${manuscript.title}`,
+      body: `Author uploaded the camera-ready PDF and DOCX production source for ${manuscript.venue.name}. Ready for final publication check.`,
+    });
   }
 
   revalidatePath(`/workspace/submissions/${manuscript.id}`);

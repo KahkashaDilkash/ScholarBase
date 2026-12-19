@@ -12,7 +12,6 @@ import {
 import { getNotificationLink } from "@/lib/notification-links";
 import { formatPublishedContentTitle, canonicalizeActorPrefix, formatNotificationPreview } from "@/lib/notification-text";
 import { formatTimeAgo } from "@/utils/time-ago";
-import { Building2 } from "lucide-react";
 import { CacheBackedList } from "@/components/layout/CacheBackedList";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import Link from "next/link";
@@ -155,9 +154,15 @@ export function NotificationCard({
   };
   const content = (
     <div className="flex items-start gap-4">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-950 text-sm font-semibold text-white dark:bg-slate-800 dark:text-slate-200">
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-950 text-sm font-semibold text-white dark:bg-slate-800 dark:text-slate-200">
         {useEditorialBadge ? (
-          <Building2 className="h-5 w-5" aria-hidden="true" />
+          // Match ScholarBase's crisp dark SB brand badge cleanly.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src="/favicon.svg"
+            alt="ScholarBase Editorial Office"
+            className="h-9 w-9 object-contain"
+          />
         ) : notification.actor.avatarUrl ? (
           <UserAvatar
             src={notification.actor.avatarUrl}

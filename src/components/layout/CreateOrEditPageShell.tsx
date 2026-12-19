@@ -1,6 +1,5 @@
-import { ChevronLeft } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { BackLink } from "@/components/ui/BackLink";
 
 const clsx = (...inputs: Array<string | false | null | undefined>) =>
   inputs.filter(Boolean).join(" ");
@@ -46,19 +45,7 @@ export default function CreateOrEditPageShell({
       )}
     >
       <div className="mb-8">
-        <Link
-          prefetch={false}
-          href={backHref}
-          // ⚡ `-mx-3 px-3`: the padding exists only to give the hover background room,
-          // but plain `px-3` pushed the chevron and label 12px right of the
-          // title. The negative margin cancels it so the link's CONTENT lines up
-          // with the h1/description/form below while the hover hit-area still
-          // extends past the text edge.
-          className="-mx-3 mb-6 inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          {backLabel}
-        </Link>
+        <BackLink href={backHref} label={backLabel} className="-mx-3 mb-6" />
         <h1 className="text-3xl font-semibold tracking-tight text-slate-950 dark:text-slate-50">
           {title}
         </h1>

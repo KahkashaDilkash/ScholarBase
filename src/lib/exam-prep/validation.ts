@@ -76,6 +76,7 @@ export const startMockAttemptSchema = z.object({
   examType: z.enum(["UGC_NET", "CSIR_NET", "SET", "BET", "OTHER"]).default("UGC_NET"),
   mode: z.enum(["FULL_MOCK", "PYQ_PAPER", "UNIT_PRACTICE"]).default("PYQ_PAPER"),
   questionCount: z.number().int().min(5).max(150).optional(),
+  fresh: z.boolean().optional(),
 });
 
 export const submitMockAttemptSchema = z.object({

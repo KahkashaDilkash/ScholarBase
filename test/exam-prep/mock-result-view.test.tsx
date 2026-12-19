@@ -140,7 +140,7 @@ describe("MockResultView scorecard QA fixes", () => {
 
     const html = container.innerHTML;
     expect(html).toContain(
-      'href="/learn/mock/practice?subjectId=subj-1&amp;unitId=unit-1&amp;count=5"',
+      'href="/learn/mock/practice?subjectId=subj-1&amp;unitId=unit-1&amp;count=5&amp;fresh=1"',
     );
     expect(html).toContain(
       'href="/learn/questions/q-one?returnTo=%2Flearn%2Fmock%2Fattempt%2Fatt-1"',

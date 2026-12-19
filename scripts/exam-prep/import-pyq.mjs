@@ -278,7 +278,15 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
   }
   for (const grp of payload.groups ?? []) {
     const grpImageUrl = await resolveVisualUrl(storage, baseDir, paper.slug, authorId, grp);
-    const stimulusText = normalizeExamText(grp.stimulusText ?? "");
+    const stimulusText = normalizeExamText(grp.stimulusText ?? "").replace(
+      /^\s*\d+[.)]\s*/,
+      "",
+    );
+    if (!grpImageUrl && stimulusText.trim().length < 50) {
+      throw new Error(
+        `Group stimulus too short after normalization: ${grp.groupKey}`,
+      );
+    }
     const match = findExistingGroup(existingGroups, grp, stimulusText, titleCounts);
     if (match) {
       await prisma.questionGroup.update({
@@ -334,6 +342,12 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
     const explanation = q.explanation
       ? normalizeExamText(q.explanation)
       : q.explanation;
+    if (!stem.trim()) {
+      throw new Error(`Empty stem after normalization: ${q.slug}`);
+    }
+    if (options.some((opt) => !String(opt.text).trim())) {
+      throw new Error(`Empty option text after normalization: ${q.slug}`);
+    }
     if (q.questionType === "MATCH_THE_FOLLOWING" && !hasMarkdownTable(stem)) {
       console.warn(`Match list without a table after normalization: ${q.slug}`);
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { VoteType } from "@prisma/client";
 import { BookOpenCheck, Edit3, Lock, Plus, Trash2 } from "lucide-react";
@@ -46,6 +46,77 @@ export interface ExamQuestionAnswerItem {
     role?: string | null;
   } | null;
   votes?: Array<{ voteType: VoteType }>;
+}
+
+const ANSWER_COLLAPSE_PX = 260;
+
+function AnswerBodyCollapse({ content }: { content: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const prevExpanded = useRef(expanded);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      setOverflows(el.scrollHeight > ANSWER_COLLAPSE_PX + 12);
+    };
+    measure();
+
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [content]);
+
+  useEffect(() => {
+    if (prevExpanded.current && !expanded && toggleRef.current) {
+      const card = toggleRef.current.closest("article");
+      (card ?? toggleRef.current).scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }
+    prevExpanded.current = expanded;
+  }, [expanded]);
+
+  const showCollapsed = !expanded && overflows;
+
+  return (
+    <div className="min-w-0">
+      <div
+        ref={containerRef}
+        className={`relative min-w-0 overflow-hidden wrap-anywhere ${
+          showCollapsed ? "max-h-60" : ""
+        }`}
+      >
+        <RichContent
+          content={content}
+          preserveLineBreaks
+          className="text-sm leading-relaxed text-slate-800 wrap-anywhere dark:text-slate-200"
+        />
+        {showCollapsed ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-slate-50/95 via-slate-50/60 to-transparent dark:from-slate-900/95 dark:via-slate-900/60"
+          />
+        ) : null}
+      </div>
+      {overflows || expanded ? (
+        <button
+          ref={toggleRef}
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          className="mt-1.5 inline-flex text-xs font-semibold text-blue-700 transition hover:text-blue-800 hover:underline dark:text-blue-300 dark:hover:text-blue-200"
+        >
+          {expanded ? "View less" : "View more"}
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 interface QuestionAnswersSectionProps {
@@ -400,12 +471,8 @@ export function QuestionAnswersSection({
                   </div>
                 </div>
 
-                <div className="mt-2.5 pl-9">
-                  <RichContent
-                    content={answer.content}
-                    preserveLineBreaks
-                    className="text-sm leading-relaxed text-slate-800 dark:text-slate-200"
-                  />
+                <div className="mt-2.5 min-w-0 sm:pl-9">
+                  <AnswerBodyCollapse content={answer.content} />
 
                   <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">

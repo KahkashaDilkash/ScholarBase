@@ -134,7 +134,7 @@ export function RevisionUploadPanel({
           </FieldLabel>
           <label
             htmlFor="revision-pdf-file"
-            className={`mt-1.5 flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition ${
+            className={`relative mt-1.5 flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition ${
               file
                 ? "border-emerald-500/60 bg-emerald-50/50 dark:bg-emerald-950/20"
                 : "border-dashed border-(--card-border) hover:border-slate-400 dark:hover:border-slate-500"

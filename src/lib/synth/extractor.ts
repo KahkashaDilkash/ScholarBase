@@ -259,14 +259,21 @@ ${boundedText}
   };
 
   const rawCells = Array.isArray(parsed?.cells) ? parsed.cells : [];
-  const byKey = new Map(
-    rawCells
-      .filter((c) => typeof c?.columnKey === "string")
-      .map((c) => [String(c.columnKey), c]),
-  );
+  const normalizeKey = (s: string) =>
+    s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  const byExact = new Map<string, (typeof rawCells)[number]>();
+  const byNormalized = new Map<string, (typeof rawCells)[number]>();
+  for (const c of rawCells) {
+    if (typeof c?.columnKey !== "string" || !c.columnKey.trim()) continue;
+    byExact.set(c.columnKey, c);
+    byNormalized.set(normalizeKey(c.columnKey), c);
+  }
 
   return params.columns.map((col) => {
-    const raw = byKey.get(col.key);
+    const raw =
+      byExact.get(col.key) ??
+      byNormalized.get(normalizeKey(col.key)) ??
+      byNormalized.get(normalizeKey(col.label));
     const value =
       typeof raw?.value === "string" && raw.value.trim()
         ? raw.value.trim()

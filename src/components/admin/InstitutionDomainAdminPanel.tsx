@@ -78,19 +78,21 @@ const requestColumns = (
     key: "domain",
     header: "Domain",
     render: (item) => (
-      <span className="font-mono text-xs text-slate-700 dark:text-slate-300">
+      <span className="block truncate font-mono text-xs text-slate-700 dark:text-slate-300">
         {item.domain}
       </span>
     ),
+    cellClassName: "w-44",
   },
   {
     key: "requester",
     header: "Requester",
     render: (item) => (
-      <div className="text-slate-600 dark:text-slate-400">
+      <div className="truncate text-slate-600 dark:text-slate-400">
         <SafeEmailLink email={item.requesterEmail} />
       </div>
     ),
+    cellClassName: "w-48",
   },
   {
     key: "evidence",
@@ -109,17 +111,18 @@ const requestColumns = (
     key: "status",
     header: "Status",
     render: (item) => (
-      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+      <span className="inline-block whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
         {item.status}
       </span>
     ),
+    cellClassName: "w-24",
   },
   {
     key: "actions",
     header: "Actions",
     render: (item) =>
       item.status === "PENDING" ? (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => onReview(item.id, "APPROVED")}
@@ -142,6 +145,7 @@ const requestColumns = (
           {item.reviewNote || "Reviewed"}
         </span>
       ),
+    cellClassName: "w-40",
   },
 ];
 

@@ -187,10 +187,35 @@ export async function POST(request: Request) {
       return acc;
     }, {});
 
+    const existingCells = await prisma.extractionCell.findMany({
+      where: { reviewPaperId },
+      select: { columnId: true, value: true },
+    });
+    const existingByColId = new Map(
+      existingCells.map((cell) => [cell.columnId, cell.value]),
+    );
+    const hasUsableExtraction = extracted.some(
+      (cell) =>
+        cell.value.trim().length > 0 &&
+        cell.value !== "Not reported in provided text",
+    );
+
     await prisma.$transaction(async (tx) => {
       for (const cell of extracted) {
         const columnId = columnByKey.get(cell.columnKey);
         if (!columnId) continue;
+        const prevValue = existingByColId.get(columnId)?.trim();
+        const isIncomingEmpty =
+          !cell.value.trim() || cell.value === "Not reported in provided text";
+        if (
+          isIncomingEmpty &&
+          prevValue &&
+          prevValue !== "Not reported in provided text"
+        ) {
+          // Preserve an earlier real extraction instead of overwriting it with
+          // "Not reported in provided text" when a fallback source comes up empty.
+          continue;
+        }
         await tx.extractionCell.upsert({
           where: {
             reviewPaperId_columnId: {
@@ -219,10 +244,12 @@ export async function POST(request: Request) {
         });
       }
 
-      await tx.reviewPaper.update({
-        where: { id: reviewPaperId },
-        data: { fullTextSource: sourceBasis },
-      });
+      if (hasUsableExtraction || reviewPaper.fullTextSource === "NONE") {
+        await tx.reviewPaper.update({
+          where: { id: reviewPaperId },
+          data: { fullTextSource: sourceBasis },
+        });
+      }
 
       // Update canonical LiteratureWork summary only when enriched from full text
       // or if not yet enriched; keep `isIndexable` strictly conservative until

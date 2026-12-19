@@ -181,6 +181,7 @@ describe("ManuscriptSubmissionForm direct submission", () => {
       container.querySelector<HTMLLabelElement>('label[for="manuscript-file"]')!;
     expect(dropzone().textContent).toContain("Drop your PDF here, or browse");
     expect(dropzone().className).toContain("border-dashed");
+    expect(dropzone().className).toContain("relative");
 
     await act(async () => {
       const file = {
@@ -236,5 +237,38 @@ describe("ManuscriptSubmissionForm direct submission", () => {
       (element) => element.textContent?.trim(),
     );
     expect(footerButtons).toEqual(["Cancel", "Back", "Continue"]);
+  });
+
+  it("validates individual keyword length on step 1 before advancing to later steps", async () => {
+    await act(async () => {
+      root.render(
+        <ManuscriptSubmissionForm
+          kind="direct"
+          venueSlug="journal-optics"
+          venueName="Journal of Optics"
+          venueType="JOURNAL"
+          defaultAuthor={{ name: "Ada Author", email: "ada@example.com", orcid: null }}
+          initialCorrespondingAuthor={null}
+        />,
+      );
+    });
+
+    await act(async () => {
+      setValue(container.querySelector<HTMLInputElement>("#manuscript-title")!, "A valid title");
+      setValue(container.querySelector<HTMLTextAreaElement>("#manuscript-abstract")!, "A valid abstract.");
+      setValue(
+        container.querySelector<HTMLInputElement>("#manuscript-keywords")!,
+        "longitudinal study on automated reasoning, optics",
+      );
+    });
+
+    expect(container.textContent).toContain("Each keyword must be 24 characters or fewer.");
+
+    await act(async () => {
+      button(container, "Continue")!.click();
+    });
+
+    // Must remain on step 1 rather than allowing the user to reach step 5 before failing.
+    expect(container.querySelector("#manuscript-keywords")).not.toBeNull();
   });
 });

@@ -1275,21 +1275,24 @@ export async function startMockAttempt(rawInput: unknown) {
   }));
 
   // Reopening or reloading the same drill should resume the active attempt
-  // instead of creating a new row and spending another `exam-mock:start` unit.
-  const existingAttempt = await prisma.mockAttempt.findFirst({
-    where: {
-      userId: user.id,
-      status: "IN_PROGRESS",
-      mode: input.mode,
-      paperId: paper?.id ?? null,
-      subjectId,
-      unitId: input.unitId ?? null,
-      examType,
-      totalQuestions: questions.length,
-    },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, startedAt: true, durationLimitSeconds: true },
-  });
+  // instead of creating a new row and spending another `exam-mock:start` unit,
+  // unless `fresh` was explicitly requested (e.g. clicking "Try Again").
+  const existingAttempt = input.fresh
+    ? null
+    : await prisma.mockAttempt.findFirst({
+        where: {
+          userId: user.id,
+          status: "IN_PROGRESS",
+          mode: input.mode,
+          paperId: paper?.id ?? null,
+          subjectId,
+          unitId: input.unitId ?? null,
+          examType,
+          totalQuestions: questions.length,
+        },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, startedAt: true, durationLimitSeconds: true },
+      });
   if (
     existingAttempt &&
     existingAttempt.startedAt.getTime() + existingAttempt.durationLimitSeconds * 1000 >

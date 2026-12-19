@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { CheckCircle2, Circle, Loader2, Plus, Trash2 } from "lucide-react";
 
@@ -138,12 +138,51 @@ export type VenueSettingsValues = {
 
 const EMPTY: VenueActionResult = { success: false, message: "" };
 
-function SubmitButton({ label = "Save venue settings" }: { label?: string }) {
+function VenueActionButtons({
+  saveLabel,
+  continueLabel,
+  onSkip,
+  onSaveAndContinue,
+}: {
+  saveLabel: string;
+  continueLabel?: string;
+  onSkip?: () => void;
+  onSaveAndContinue: () => void;
+}) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className="sb-button-primary">
-      {pending ? <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Saving…</span> : label}
-    </button>
+    <div className="flex flex-wrap items-center gap-3">
+      {onSkip ? (
+        <button
+          type="button"
+          onClick={onSkip}
+          disabled={pending}
+          className="sb-button-soft"
+        >
+          {continueLabel ?? "Next section"}
+        </button>
+      ) : null}
+      {onSkip ? (
+        <button
+          type="submit"
+          disabled={pending}
+          onClick={onSaveAndContinue}
+          className="sb-button-soft"
+        >
+          {pending ? "Saving…" : "Save & continue"}
+        </button>
+      ) : null}
+      <button type="submit" disabled={pending} className="sb-button-primary">
+        {pending ? (
+          <span className="inline-flex items-center gap-2">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Saving…
+          </span>
+        ) : (
+          saveLabel
+        )}
+      </button>
+    </div>
   );
 }
 
@@ -180,6 +219,8 @@ function FieldHeader({
 export function VenueSettingsForm({ venue, section = "general", onContinue, continueLabel }: { venue: VenueSettingsValues; section?: "general" | "policies"; onContinue?: () => void; continueLabel?: string }) {
   const [state, formAction] = useActionState(updateVenueSettingsAction, EMPTY);
   const { toast } = useToast();
+  const advanceAfterSaveRef = useRef(false);
+  const lastHandledStateRef = useRef<VenueActionResult>(EMPTY);
   const draftKey = `draft_venue_settings_${venue.id}`;
   const [draft, updateDraftField, , isRestored] = useFormDraft<VenueDraft>(draftKey, {
     name: venue.name,
@@ -205,13 +246,20 @@ export function VenueSettingsForm({ venue, section = "general", onContinue, cont
   const board = Array.isArray(draft.board) ? draft.board : [];
 
   useEffect(() => {
-    if (!state.message) return;
+    if (!state.message || lastHandledStateRef.current === state) return;
+    lastHandledStateRef.current = state;
     toast({
       title: state.success ? "Venue settings saved" : "Could not save venue settings",
       description: state.message,
       variant: state.success ? "default" : "destructive",
     });
-  }, [state, toast]);
+    if (state.success && advanceAfterSaveRef.current) {
+      advanceAfterSaveRef.current = false;
+      onContinue?.();
+    } else if (!state.success) {
+      advanceAfterSaveRef.current = false;
+    }
+  }, [state, toast, onContinue]);
 
   useEffect(() => {
     if (!state.success) return;
@@ -240,7 +288,7 @@ export function VenueSettingsForm({ venue, section = "general", onContinue, cont
     <form action={formAction} className="space-y-8">
       <input type="hidden" name="venueId" value={venue.id} />
       {section === "policies" && <>
-        <input type="hidden" name="name" value={draft.name} /><input type="hidden" name="coverImageUrl" value={draft.coverImageUrl} /><input type="hidden" name="editorName" value={draft.editorName} /><input type="hidden" name="editorAffiliation" value={draft.editorAffiliation} /><input type="hidden" name="frequency" value={draft.frequency} /><input type="hidden" name="contactEmail" value={draft.contactEmail} /><input type="hidden" name="publisherLocation" value={draft.publisherLocation} /><input type="hidden" name="country" value={draft.country} /><input type="hidden" name="language" value={draft.language} /><input type="hidden" name="subjectArea" value={draft.subjectArea} /><input type="hidden" name="medium" value={draft.medium} /><input type="hidden" name="startYear" value={draft.startYear} /><input type="hidden" name="reviewModel" value={draft.reviewModel} />
+        <input type="hidden" name="name" value={draft.name} /><input type="hidden" name="coverImageUrl" value={draft.coverImageUrl} /><input type="hidden" name="editorName" value={draft.editorName} /><input type="hidden" name="editorAffiliation" value={draft.editorAffiliation} /><input type="hidden" name="frequency" value={draft.frequency} /><input type="hidden" name="contactEmail" value={draft.contactEmail} /><input type="hidden" name="publisherLocation" value={draft.publisherLocation} /><input type="hidden" name="country" value={draft.country} /><input type="hidden" name="language" value={draft.language} /><input type="hidden" name="subjectArea" value={draft.subjectArea} /><input type="hidden" name="medium" value={draft.medium} /><input type="hidden" name="startYear" value={draft.startYear} /><input type="hidden" name="emailSignature" value={draft.emailSignature} /><input type="hidden" name="reviewModel" value={draft.reviewModel} />
         {board.map((row, index) => <span key={`hidden-board-${index}`}><input type="hidden" name="boardName" value={row.name} /><input type="hidden" name="boardRoleTitle" value={row.roleTitle} /><input type="hidden" name="boardAffiliation" value={row.affiliation} /><input type="hidden" name="boardCountry" value={row.country ?? ""} /><input type="hidden" name="boardOrcid" value={row.orcid} /></span>)}
       </>}
       {section === "general" && <section className="sb-card space-y-4">
@@ -425,12 +473,16 @@ export function VenueSettingsForm({ venue, section = "general", onContinue, cont
       {!isRestored && <p className="text-xs text-slate-500 dark:text-slate-400">Restoring your draft…</p>}
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-(--card-border) pt-4">
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Changes are saved only when you choose Save. You can move between sections without losing this draft.
+          Green checks update only after saving. Choosing Skip keeps an unsaved draft on this browser without saving to the database.
         </p>
-        <div className="flex flex-wrap items-center gap-3">
-          <SubmitButton label={section === "policies" ? "Save policies" : "Save profile & board"} />
-          {onContinue ? <button type="button" onClick={onContinue} className="sb-button-soft">{continueLabel ?? "Continue"}</button> : null}
-        </div>
+        <VenueActionButtons
+          saveLabel={section === "policies" ? "Save policies" : "Save profile & board"}
+          continueLabel={continueLabel}
+          onSkip={onContinue}
+          onSaveAndContinue={() => {
+            advanceAfterSaveRef.current = true;
+          }}
+        />
       </div>
     </form>
   );
@@ -485,7 +537,19 @@ export function VenueSettingsPanel({
           <Select
             id="venue-settings-select"
             value={selected.id}
-            onChange={(event) => setSelectedId(event.target.value)}
+            onChange={(event) => {
+              const nextId = event.target.value;
+              setSelectedId(nextId);
+              if (typeof window !== "undefined") {
+                const params = new URLSearchParams(window.location.search);
+                params.set("venue", nextId);
+                window.history.replaceState(
+                  null,
+                  "",
+                  `${window.location.pathname}?${params.toString()}`,
+                );
+              }
+            }}
             className="sb-select sm:max-w-sm"
           >
             {venues.map((venue) => (
@@ -539,7 +603,7 @@ export function VenueSettingsPanel({
         </details>
       ) : null}
       <SetupProgress steps={setupSteps} current={activeTab} onSelect={(id) => setActiveTab(id as typeof activeTab)} />
-      {activeTab === "general" ? <VenueSettingsForm key={`${selected.id}-general`} venue={selected} section="general" onContinue={() => setActiveTab("policies")} continueLabel="Continue to policies" /> : activeTab === "policies" ? <VenueSettingsForm key={`${selected.id}-policies`} venue={selected} section="policies" onContinue={() => setActiveTab("publishing")} continueLabel={selected.type === "JOURNAL" ? "Continue to issues" : "Continue to editions"} /> : <VenuePublishingRecords venue={selected} />}
+      {activeTab === "general" ? <VenueSettingsForm key={`${selected.id}-general`} venue={selected} section="general" onContinue={() => setActiveTab("policies")} continueLabel="Skip to policies" /> : activeTab === "policies" ? <VenueSettingsForm key={`${selected.id}-policies`} venue={selected} section="policies" onContinue={() => setActiveTab("publishing")} continueLabel={selected.type === "JOURNAL" ? "Skip to issues" : "Skip to editions"} /> : <VenuePublishingRecords venue={selected} />}
     </div>
   );
 }

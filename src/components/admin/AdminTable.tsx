@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { isValidElement, type ReactNode } from "react";
 
 /**
  * A single column definition. The `<thead>` and every `<tbody>` row are both
@@ -13,7 +13,11 @@ export interface AdminColumn<T> {
   header: ReactNode;
   /** `<td>` content for a given row. */
   render: (item: T) => ReactNode;
-  /** Extra classes merged onto the base `px-4 py-3` cell padding. */
+  /**
+   * Extra classes for the column, applied to both the `<th>` and every `<td>`.
+   * The table is `table-fixed`, so the first row (the header) decides each
+   * column's width: a width hint on body cells alone is ignored.
+   */
   cellClassName?: string;
 }
 
@@ -24,6 +28,30 @@ interface AdminTableProps<T> {
   /** Shown in a full-width cell (colSpan derived from `columns.length`, never
    *  hardcoded) when `rows` is empty. */
   emptyMessage?: ReactNode;
+}
+
+/**
+ * Flattens a rendered cell back to its text so every cell can carry the full
+ * string as a native hover tooltip. Cells truncate visually (`truncate`,
+ * `line-clamp`), but the complete text is still what was rendered, so hovering
+ * always reveals it. Returns undefined for cells with no text (checkboxes,
+ * icon-only dropdowns).
+ */
+function textFromNode(node: ReactNode): string | undefined {
+  if (typeof node === "string") return node.trim() || undefined;
+  if (typeof node === "number") return String(node);
+  if (Array.isArray(node)) {
+    const parts = node
+      .map(textFromNode)
+      .filter((part): part is string => Boolean(part));
+    return parts.length > 0 ? parts.join(" ") : undefined;
+  }
+  if (isValidElement(node)) {
+    return textFromNode(
+      (node.props as { children?: ReactNode }).children,
+    );
+  }
+  return undefined;
 }
 
 /** Generic, column-definition-driven data table. Purely presentational — zero
@@ -43,7 +71,7 @@ export function AdminTable<T>({
             {columns.map((col) => (
               <th
                 key={col.key}
-                className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-300"
+                className={`px-4 py-3 font-semibold text-slate-700 dark:text-slate-300 ${col.cellClassName ?? ""}`.trim()}
               >
                 {col.header}
               </th>
@@ -66,14 +94,18 @@ export function AdminTable<T>({
                 key={rowKey(item)}
                 className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30"
               >
-                {columns.map((col) => (
-                  <td
-                    key={col.key}
-                    className={`px-4 py-3 ${col.cellClassName ?? ""}`.trim()}
-                  >
-                    {col.render(item)}
-                  </td>
-                ))}
+                {columns.map((col) => {
+                  const content = col.render(item);
+                  return (
+                    <td
+                      key={col.key}
+                      title={textFromNode(content)}
+                      className={`px-4 py-3 ${col.cellClassName ?? ""}`.trim()}
+                    >
+                      {content}
+                    </td>
+                  );
+                })}
               </tr>
             ))
           )}

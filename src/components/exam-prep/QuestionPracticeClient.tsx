@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,8 +16,19 @@ import { RichContent } from "@/components/content/RichContent";
 import { MathText } from "@/components/content/MathText";
 import { useUser } from "@/hooks/useUser";
 import { useAuthModal } from "@/components/interactions/AuthModal";
+import {
+  type LocalPracticeStatus,
+  practiceStorageKey,
+  readPracticeStatus,
+  writePracticeStatus,
+} from "@/lib/exam-prep/local-progress";
+import { EXAM_TYPE_LABELS, QUESTION_TYPE_LABELS } from "@/lib/exam-prep/syllabus";
 import { normalizeQuestionOptions } from "@/lib/exam-prep/validation";
 import { withReturnTo } from "@/lib/exam-prep/navigation";
+import {
+  PracticeStatusBadge,
+  PracticeStatusControls,
+} from "@/components/exam-prep/PracticeStatusUi";
 import {
   QuestionAnswersSection,
   type ExamQuestionAnswerItem,
@@ -27,6 +38,9 @@ interface QuestionPracticeClientProps {
   question: {
     id: string;
     slug: string;
+    examType: keyof typeof EXAM_TYPE_LABELS;
+    questionType: keyof typeof QUESTION_TYPE_LABELS;
+    questionNumber?: number | null;
     stem: string;
     imageUrl?: string | null;
     imageAlt?: string | null;
@@ -36,6 +50,10 @@ interface QuestionPracticeClientProps {
     explanation?: string | null;
     attemptCount: number;
     correctCount: number;
+    totalAnswers?: number;
+    subject?: { name: string; slug: string } | null;
+    unit?: { unitNumber: number; title: string; slug: string } | null;
+    paper?: { title: string; slug: string; year?: number | null; session?: string | null } | null;
     questionGroup?: {
       id: string;
       title?: string | null;
@@ -60,8 +78,23 @@ export function QuestionPracticeClient({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [checked, setChecked] = useState(false);
   const [answerComposerOpen, setAnswerComposerOpen] = useState(false);
+  const [practiceStatus, setPracticeStatus] = useState<LocalPracticeStatus | null>(
+    null,
+  );
+
+  const storageKey = practiceStorageKey(user?.id);
+
+  useEffect(() => {
+    setPracticeStatus(readPracticeStatus(storageKey, question.id));
+  }, [storageKey, question.id]);
+
+  const updatePracticeStatus = (next: LocalPracticeStatus | null) => {
+    setPracticeStatus(next);
+    writePracticeStatus(storageKey, question.id, next);
+  };
 
   const answers = question.answers ?? [];
+  const answerCount = Math.max(answers.length, question.totalAnswers ?? 0);
   const isUnanswered = question.answerStatus === "UNANSWERED";
   const hasOwnAnswer = Boolean(user && answers.some((a) => a.authorId === user.id));
 
@@ -74,7 +107,11 @@ export function QuestionPracticeClient({
   const toggleOption = (optId: string) => {
     if (isUnanswered) {
       setSelectedIds([optId]);
+      if (!practiceStatus) updatePracticeStatus("attempted");
       return;
+    }
+    if (!practiceStatus) {
+      updatePracticeStatus("attempted");
     }
     if (question.answerStatus === "MULTIPLE") {
       setSelectedIds((prev) =>
@@ -94,8 +131,67 @@ export function QuestionPracticeClient({
     setAnswerComposerOpen(true);
   };
 
+  const examLabel = EXAM_TYPE_LABELS[question.examType] ?? question.examType;
+  const currentQuestionUrl = withReturnTo(`/learn/questions/${question.slug}`, returnTo);
+
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="rounded-full bg-slate-900 px-2.5 py-0.5 font-semibold text-white dark:bg-slate-100 dark:text-slate-950">
+          {examLabel}
+        </span>
+        {question.subject ? (
+          <Link
+            href={withReturnTo(`/learn/subjects/${question.subject.slug}`, returnTo)}
+            className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            prefetch={false}
+          >
+            {question.subject.name}
+          </Link>
+        ) : null}
+        {question.unit ? (
+          <Link
+            href={`/learn?tab=questions&subject=${question.subject?.slug ?? ""}&unit=${question.unit.slug}`}
+            className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-800 hover:border-emerald-300 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+            prefetch={false}
+          >
+            Unit {question.unit.unitNumber}: {question.unit.title}
+          </Link>
+        ) : null}
+        {question.paper ? (
+          <Link
+            href={withReturnTo(`/learn/papers/${question.paper.slug}`, currentQuestionUrl)}
+            className="rounded-full border border-slate-200 px-2.5 py-0.5 text-slate-600 hover:underline dark:border-slate-700 dark:text-slate-300"
+            prefetch={false}
+          >
+            {question.paper.session ?? question.paper.year ?? question.paper.title}
+            {question.questionNumber ? ` · Q${question.questionNumber}` : ""}
+          </Link>
+        ) : null}
+        <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-slate-500 dark:border-slate-700 dark:text-slate-300">
+          {QUESTION_TYPE_LABELS[question.questionType]}
+        </span>
+        {question.questionGroup ? (
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+            <BookOpen className="h-3 w-3" />
+            Includes Passage / DI
+          </span>
+        ) : null}
+        {isUnanswered ? (
+          <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+            Needs Answer
+          </span>
+        ) : null}
+        {answerCount > 0 ? (
+          <a
+            href="#community-answers"
+            className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-medium text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
+          >
+            {answerCount} {answerCount === 1 ? "answer" : "answers"}
+          </a>
+        ) : null}
+        <PracticeStatusBadge status={practiceStatus} />
+      </div>
       {question.questionGroup ? (
         <details
           open
@@ -200,11 +296,22 @@ export function QuestionPracticeClient({
             {!isUnanswered ? (
               <button
                 type="button"
-                onClick={() => setChecked((prev) => !prev)}
+                onClick={() => {
+                  if (!checked && !practiceStatus) {
+                    updatePracticeStatus("attempted");
+                  }
+                  setChecked((prev) => !prev);
+                }}
                 className="rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-slate-200"
               >
                 {checked ? "Hide Solution" : "Check Answer & Explanation"}
               </button>
+            ) : null}
+            {(checked || practiceStatus) ? (
+              <PracticeStatusControls
+                status={practiceStatus}
+                onChange={updatePracticeStatus}
+              />
             ) : null}
             <button
               type="button"

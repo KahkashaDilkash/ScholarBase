@@ -327,6 +327,41 @@ describe("exam-prep server actions", () => {
     expect(checkRateLimit).not.toHaveBeenCalled();
   });
 
+  it("starts a brand-new MockAttempt when fresh is true even if an IN_PROGRESS attempt exists", async () => {
+    mockPrisma.examQuestion.findMany.mockResolvedValue([
+      {
+        id: "q-1",
+        slug: "q-1",
+        questionNumber: 1,
+        paperKind: "PAPER_2",
+        questionType: "SINGLE_CHOICE",
+        marks: 2,
+        negativeMarks: 0,
+        stem: "Sample stem?",
+        imageUrl: null,
+        imageAlt: null,
+        options: [{ id: "1", label: "1", text: "A" }],
+        unit: null,
+        questionGroup: null,
+      },
+    ]);
+    mockPrisma.mockAttempt.create.mockResolvedValue({ id: "attempt-fresh" });
+
+    const res = await startMockAttempt({
+      subjectId: "subj-1",
+      mode: "UNIT_PRACTICE",
+      questionCount: 10,
+      fresh: true,
+    });
+
+    expect(res.success).toBe(true);
+    expect(mockPrisma.mockAttempt.findFirst).not.toHaveBeenCalled();
+    expect(mockPrisma.mockAttempt.create).toHaveBeenCalled();
+    if (res.success && res.data) {
+      expect(res.data.attemptId).toBe("attempt-fresh");
+    }
+  });
+
   it("does not rate-limit subject-filtered paper browsing", async () => {
     await getExamPaperPage({ subjectSlug: "english", limit: 10 });
     expect(mockAllowSearchRequest).not.toHaveBeenCalled();

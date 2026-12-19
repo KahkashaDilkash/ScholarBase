@@ -7,6 +7,7 @@ import { buildMetadata } from "@/lib/seo";
 import { SEO_PAGES } from "@/constants/seo";
 import { resolveLearnBackLink, withReturnTo } from "@/lib/exam-prep/navigation";
 import { plainText } from "@/lib/schema";
+import { BackLink } from "@/components/ui/BackLink";
 import { createCachedValue } from "@/lib/tri-split/cache";
 
 const loadExamPaperBySlugCached = createCachedValue(
@@ -82,14 +83,8 @@ export default async function SolvedPaperHubPage({
 
   return (
     <main className="mx-auto w-full max-w-4xl space-y-6 py-6 sm:py-8">
+      <BackLink href={backLink.href} label={backLink.label} className="-mx-3 mb-0" />
       <header className="space-y-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-        <Link
-          href={backLink.href}
-          className="text-xs font-semibold text-slate-500 hover:underline dark:text-slate-400"
-          prefetch={false}
-        >
-          ← {backLink.label}
-        </Link>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="wrap-anywhere text-2xl font-bold text-slate-950 dark:text-white sm:text-3xl">

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   deleteExamQuestion,
@@ -9,7 +8,7 @@ import { buildMetadata, buildNoindexMetadata } from "@/lib/seo";
 import { SEO_PAGES } from "@/constants/seo";
 import { buildBreadcrumbList, plainText } from "@/lib/schema";
 import { buildQaPageJsonLd } from "@/lib/exam-prep/jsonld";
-import { EXAM_TYPE_LABELS, QUESTION_TYPE_LABELS } from "@/lib/exam-prep/syllabus";
+import { EXAM_TYPE_LABELS } from "@/lib/exam-prep/syllabus";
 import { JsonLd } from "@/components/seo/JsonLd";
 import DetailPageCardShell from "@/components/cards/DetailPageCardShell";
 import OwnerActionsDropdown from "@/components/cards/OwnerActionsDropdown";
@@ -116,7 +115,6 @@ export default async function ExamQuestionDetailPage({
   // Only pay for the admin lookup when the viewer is not the author.
   const isAdmin = user && !isOwner ? await isUserAdmin(user.id) : false;
   const relatedQuestions = await getRelatedExamQuestions(question);
-  const examLabel = EXAM_TYPE_LABELS[question.examType];
   const answerList = question.answers ?? [];
   const topCommunityAnswer = answerList[0];
   const answerSummary =
@@ -272,46 +270,6 @@ export default async function ExamQuestionDetailPage({
         />
       }
     >
-      <div className="mb-4 flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="rounded-full bg-slate-900 px-2.5 py-0.5 font-semibold text-white dark:bg-slate-100 dark:text-slate-950">
-          {examLabel}
-        </span>
-        <Link
-          href={`/learn/subjects/${question.subject.slug}`}
-          className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-          prefetch={false}
-        >
-          {question.subject.name}
-        </Link>
-        {question.unit ? (
-          <Link
-            href={`/learn?tab=questions&subject=${question.subject.slug}&unit=${question.unit.slug}`}
-            className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
-            prefetch={false}
-          >
-            Unit {question.unit.unitNumber}: {question.unit.title}
-          </Link>
-        ) : null}
-        {question.paper ? (
-          <Link
-            href={`/learn/papers/${question.paper.slug}`}
-            className="rounded-full border border-slate-200 px-2.5 py-0.5 text-slate-600 hover:underline dark:border-slate-700 dark:text-slate-300"
-            prefetch={false}
-          >
-            {question.paper.title}
-            {question.questionNumber ? ` · Q${question.questionNumber}` : ""}
-          </Link>
-        ) : null}
-        <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-slate-500 dark:border-slate-700">
-          {QUESTION_TYPE_LABELS[question.questionType]}
-        </span>
-        {question.answerStatus === "UNANSWERED" ? (
-          <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
-            Needs Answer
-          </span>
-        ) : null}
-      </div>
-
       <QuestionPracticeClient question={question} returnTo={returnTo} />
     </DetailPageCardShell>
   );

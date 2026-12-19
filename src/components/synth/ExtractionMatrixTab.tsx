@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
+  ExternalLink,
   FileText,
   KeyRound,
   Loader2,
@@ -20,6 +21,7 @@ import {
   updateExtractionCellManualAction,
   updatePaperQualityAction,
 } from "@/app/actions/synth";
+import { SafeExternalLink } from "@/components/ui/SafeExternalLink";
 import { TextField } from "@/components/ui/TextField";
 import { Dialog } from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
@@ -28,7 +30,9 @@ import { readByokKey } from "@/lib/synth/byok";
 import {
   MAX_SYNTH_COLUMN_LABEL,
   MAX_SYNTH_COLUMN_PROMPT,
+  MAX_SYNTH_PAPER_TEXT,
 } from "@/lib/synth/constants";
+import { chunkAcademicSections } from "@/lib/synth/sections";
 import type { SynthesisReport } from "@/lib/synth/types";
 import { ByokKeyDialog } from "./ByokKeyDialog";
 import { JournalTierBadges } from "./JournalTierBadges";
@@ -60,6 +64,7 @@ export function ExtractionMatrixTab({
     studyId: string;
     mode: "oa_pdf" | "local_pdf" | "abstract";
   } | null>(null);
+  const [blockedOaIds, setBlockedOaIds] = useState<Set<string>>(() => new Set());
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
   const cancelBatchRef = useRef(false);
   const localPdfInputRef = useRef<HTMLInputElement | null>(null);
@@ -145,7 +150,9 @@ export function ExtractionMatrixTab({
       );
       if (!foundSomething) {
         toast(
-          "Extraction ran but found nothing in this source. Try the full-text PDF instead of the abstract.",
+          sourceBasis === "ABSTRACT_ONLY"
+            ? "Extraction ran but found nothing in this abstract. Try Parse OA PDF or drop your Local PDF for full-text details."
+            : "Extraction found no matching details for your columns in this PDF (it may be scanned or not cover those columns). Check your column prompts or PDF text.",
           "error",
         );
         await onUpdated();
@@ -177,12 +184,19 @@ export function ExtractionMatrixTab({
         error?: string;
       };
       if (!res.ok || !data.cleanedText) {
+        setBlockedOaIds((prev) => new Set(prev).add(paper.id));
         toast(
-          data.error || "OA PDF could not be fetched; drop your PDF locally or extract abstract.",
+          `${data.error || "OA PDF could not be fetched."} Open the OA link on this row in your browser, save the PDF, and upload via Local PDF.`,
           "error",
         );
         return;
       }
+      setBlockedOaIds((prev) => {
+        if (!prev.has(paper.id)) return prev;
+        const next = new Set(prev);
+        next.delete(paper.id);
+        return next;
+      });
       await runExtraction(paper, data.cleanedText, "OA_URL", "oa_pdf");
     } catch {
       toast("Failed to extract Open Access PDF.", "error");
@@ -204,7 +218,19 @@ export function ExtractionMatrixTab({
         toast("No extractable text found in that file (scanned PDF?).", "error");
         return;
       }
-      await runExtraction(paper, parsed.text, "LOCAL_BROWSER_PDF", "local_pdf");
+      if (
+        file.name.toLowerCase().endsWith(".pdf") &&
+        (parsed.wordCount < 25 || parsed.text.trim().length < 150)
+      ) {
+        toast(
+          `Only ${parsed.wordCount} readable words found in "${file.name}". This PDF appears scanned/image-only — run OCR or upload a searchable PDF.`,
+          "error",
+        );
+        return;
+      }
+      const { cleanedText } = chunkAcademicSections(parsed.text);
+      const boundedText = (cleanedText || parsed.text).slice(0, MAX_SYNTH_PAPER_TEXT);
+      await runExtraction(paper, boundedText, "LOCAL_BROWSER_PDF", "local_pdf");
     } catch (err) {
       toast(
         err instanceof Error ? err.message : "Could not parse local PDF.",
@@ -602,7 +628,7 @@ export function ExtractionMatrixTab({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleOaPdfExtract(paper)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60 sm:text-sm"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60 sm:text-sm"
                       >
                         {activeMode === "oa_pdf" && (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -617,7 +643,7 @@ export function ExtractionMatrixTab({
                         pendingPdfPaperRef.current = paper;
                         localPdfInputRef.current?.click();
                       }}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60 dark:bg-sky-600 sm:text-sm"
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60 dark:bg-sky-600 sm:text-sm"
                     >
                       {activeMode === "local_pdf" && (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -636,7 +662,7 @@ export function ExtractionMatrixTab({
                             "abstract",
                           )
                         }
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 sm:text-sm"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 sm:text-sm"
                       >
                         {activeMode === "abstract" && (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -645,6 +671,17 @@ export function ExtractionMatrixTab({
                       </button>
                     )}
                   </div>
+                  {blockedOaIds.has(paper.id) && (paper.work.oaPdfUrl || paper.work.landingUrl) && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-200">
+                      <span>Publisher blocked direct fetch. Save PDF manually &amp; upload via Local PDF:</span>
+                      <SafeExternalLink
+                        url={paper.work.oaPdfUrl || paper.work.landingUrl}
+                        className="inline-flex items-center gap-1 font-semibold underline"
+                      >
+                        Open PDF Link <ExternalLink className="h-3 w-3" />
+                      </SafeExternalLink>
+                    </div>
+                  )}
 
                   <div className="space-y-2 border-t border-slate-100 pt-2 dark:border-slate-800">
                     {project.columns.map((col) => {
@@ -695,8 +732,8 @@ export function ExtractionMatrixTab({
             <table className="w-full min-w-230 border-collapse text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/90 dark:border-slate-800 dark:bg-slate-950">
-                  <th className="sticky left-0 z-20 w-10 bg-slate-50 p-3 text-center dark:bg-slate-950">Synth</th>
-                  <th className="sticky left-10 z-10 w-72 bg-slate-50 p-3 font-bold text-slate-800 dark:bg-slate-950 dark:text-slate-200">
+                  <th className="sticky left-0 z-20 w-14 min-w-14 bg-slate-50 p-3 text-center dark:bg-slate-950">Synth</th>
+                  <th className="sticky left-14 z-10 w-72 min-w-72 bg-slate-50 p-3 font-bold text-slate-800 dark:bg-slate-950 dark:text-slate-200">
                     Study &amp; Source Resolution
                   </th>
                   <th className="w-28 p-3 font-bold text-slate-800 dark:text-slate-200">
@@ -740,7 +777,7 @@ export function ExtractionMatrixTab({
 
                   return (
                     <tr key={paper.id} className="align-top hover:bg-slate-50/50 dark:hover:bg-slate-950/40">
-                      <td className="sticky left-0 z-20 bg-white p-3 text-center dark:bg-slate-900">
+                      <td className="sticky left-0 z-20 w-14 min-w-14 bg-white p-3 text-center dark:bg-slate-900">
                         <input
                           type="checkbox"
                           checked={selectedForSynth.has(paper.id)}
@@ -756,7 +793,7 @@ export function ExtractionMatrixTab({
                           aria-label={`Select ${paper.work.title} for synthesis`}
                         />
                       </td>
-                      <td className="sticky left-10 z-10 space-y-2 bg-white p-3 dark:bg-slate-900">
+                      <td className="sticky left-14 z-10 w-72 min-w-72 space-y-2 bg-white p-3 dark:bg-slate-900">
                         <p className="font-semibold text-slate-950 dark:text-white">
                           {paper.work.title}
                         </p>
@@ -775,7 +812,7 @@ export function ExtractionMatrixTab({
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleOaPdfExtract(paper)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 sm:text-sm"
+                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                             >
                               {activeMode === "oa_pdf" ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -792,7 +829,7 @@ export function ExtractionMatrixTab({
                               pendingPdfPaperRef.current = paper;
                               localPdfInputRef.current?.click();
                             }}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-900 px-2 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500 sm:text-sm"
+                            className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500"
                           >
                             {activeMode === "local_pdf" ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
@@ -813,7 +850,7 @@ export function ExtractionMatrixTab({
                                   "abstract",
                                 )
                               }
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 sm:text-sm"
+                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                             >
                               {activeMode === "abstract" && (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -822,6 +859,18 @@ export function ExtractionMatrixTab({
                             </button>
                           )}
                         </div>
+                        {blockedOaIds.has(paper.id) && (paper.work.oaPdfUrl || paper.work.landingUrl) && (
+                          <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-[11px] leading-snug text-amber-800 dark:text-amber-200">
+                            Publisher blocked direct fetch.{" "}
+                            <SafeExternalLink
+                              url={paper.work.oaPdfUrl || paper.work.landingUrl}
+                              className="inline-flex items-center gap-0.5 font-semibold underline"
+                            >
+                              Open PDF <ExternalLink className="h-2.5 w-2.5" />
+                            </SafeExternalLink>{" "}
+                            and drop via Local PDF.
+                          </div>
+                        )}
                       </td>
 
                       {/* 1-5 Risk-of-Bias / Quality Rating */}

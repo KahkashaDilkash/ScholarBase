@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  RotateCcw,
   XCircle,
 } from "lucide-react";
 import type { VoteType } from "@prisma/client";
@@ -20,11 +19,21 @@ import { BookmarkButton } from "@/components/interactions/BookmarkButton";
 import { RichContent } from "@/components/content/RichContent";
 import { MathText } from "@/components/content/MathText";
 import { QuestionGroupDisclosure } from "./QuestionGroupDisclosure";
+import {
+  PracticeStatusBadge,
+  PracticeStatusControls,
+} from "./PracticeStatusUi";
 import { useToast } from "@/components/ui/Toast";
 import { deleteExamQuestion } from "@/app/actions/exam-prep";
+import {
+  type LocalPracticeStatus,
+  practiceStorageKey,
+  readPracticeStatus,
+  writePracticeStatus,
+} from "@/lib/exam-prep/local-progress";
 import { withReturnTo } from "@/lib/exam-prep/navigation";
 import { normalizeQuestionOptions } from "@/lib/exam-prep/validation";
-import { EXAM_TYPE_LABELS } from "@/lib/exam-prep/syllabus";
+import { EXAM_TYPE_LABELS, QUESTION_TYPE_LABELS } from "@/lib/exam-prep/syllabus";
 import { formatPaperSessionLabel } from "@/lib/format";
 
 export interface ExamQuestionCardData {
@@ -32,6 +41,7 @@ export interface ExamQuestionCardData {
   slug: string;
   examType: keyof typeof EXAM_TYPE_LABELS;
   paperKind: string;
+  questionType?: keyof typeof QUESTION_TYPE_LABELS;
   questionNumber?: number | null;
   topic?: string | null;
   stem: string;
@@ -73,39 +83,6 @@ export interface ExamQuestionCardData {
   bookmarks?: { id: string }[];
 }
 
-type LocalPracticeStatus = "attempted" | "solved" | "revise";
-
-function readPracticeStatus(storageKey: string, questionId: string): LocalPracticeStatus | null {
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Record<string, LocalPracticeStatus>;
-    const val = parsed?.[questionId];
-    return val === "attempted" || val === "solved" || val === "revise" ? val : null;
-  } catch {
-    return null;
-  }
-}
-
-function writePracticeStatus(
-  storageKey: string,
-  questionId: string,
-  status: LocalPracticeStatus | null,
-) {
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    const parsed: Record<string, LocalPracticeStatus> = raw ? JSON.parse(raw) : {};
-    if (status === null) {
-      delete parsed[questionId];
-    } else {
-      parsed[questionId] = status;
-    }
-    window.localStorage.setItem(storageKey, JSON.stringify(parsed));
-  } catch {
-    // Ignore storage quota / private-mode errors cleanly.
-  }
-}
-
 export function ExamQuestionCard({
   question,
   currentUserId,
@@ -121,7 +98,7 @@ export function ExamQuestionCard({
   const [revealed, setRevealed] = useState(false);
   const [practiceStatus, setPracticeStatus] = useState<LocalPracticeStatus | null>(null);
 
-  const storageKey = `sb:exam-prep:practice:${currentUserId ?? "anon"}`;
+  const storageKey = practiceStorageKey(currentUserId);
 
   useEffect(() => {
     setPracticeStatus(readPracticeStatus(storageKey, question.id));
@@ -258,6 +235,11 @@ export function ExamQuestionCard({
             {question.questionNumber ? ` · Q${question.questionNumber}` : ""}
           </Link>
         ) : null}
+        {question.questionType ? (
+          <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-slate-500 dark:border-slate-700 dark:text-slate-300">
+            {QUESTION_TYPE_LABELS[question.questionType]}
+          </span>
+        ) : null}
         {question.questionGroup ? (
           <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
             <BookOpen className="h-3 w-3" />
@@ -274,20 +256,7 @@ export function ExamQuestionCard({
             {answerCount} {answerCount === 1 ? "answer" : "answers"}
           </span>
         ) : null}
-        {practiceStatus === "solved" || practiceStatus === "attempted" ? (
-          <span
-            className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
-            title="Practiced on this browser"
-          >
-            <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden />
-            {practiceStatus === "solved" ? "Solved" : "Attempted"}
-          </span>
-        ) : practiceStatus === "revise" ? (
-          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
-            <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden />
-            Revise Again
-          </span>
-        ) : null}
+        <PracticeStatusBadge status={practiceStatus} />
         {solveRate !== null ? (
           <span className="ml-auto text-slate-500 dark:text-slate-400">
             {solveRate}% solved ({question.attemptCount})
@@ -413,35 +382,10 @@ export function ExamQuestionCard({
             </button>
 
             {revealed ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    updatePracticeStatus(practiceStatus === "solved" ? "attempted" : "solved")
-                  }
-                  className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                    practiceStatus === "solved"
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200"
-                      : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                  }`}
-                >
-                  {practiceStatus === "solved" ? "Marked Solved ✓" : "Mark Solved"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updatePracticeStatus(practiceStatus === "revise" ? "attempted" : "revise")
-                  }
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                    practiceStatus === "revise"
-                      ? "border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
-                      : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                  }`}
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  Revise Again
-                </button>
-              </div>
+              <PracticeStatusControls
+                status={practiceStatus}
+                onChange={updatePracticeStatus}
+              />
             ) : null}
           </div>
         )}

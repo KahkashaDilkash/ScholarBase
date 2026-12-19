@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolveGeminiApiKey } from "@/lib/synth/extractor";
+import {
+  extractGroundedMatrixCells,
+  resolveGeminiApiKey,
+} from "@/lib/synth/extractor";
 import {
   appendJournalFiltersToSearchParams,
   matchesJournalFilterSpec,
@@ -135,10 +138,82 @@ describe("assertSafeOaUrl & DNS/Redirect SSRF Guard", () => {
   });
 });
 
-describe("BYOK resolution", () => {
+describe("BYOK resolution & Grounded Extractor", () => {
   it("prefers explicit BYOK key over environment key", () => {
     const info = resolveGeminiApiKey("user-byok-key-123");
     expect(info).toEqual({ apiKey: "user-byok-key-123", isByok: true });
+  });
+
+  it("maps case-insensitive and label-matched AI keys without dropping extracted cells", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  cells: [
+                    {
+                      columnKey: "Methodology & Model",
+                      value: "Comparative qualitative review",
+                      verbatimQuote: "This study conducts a comparative qualitative review of digital banking.",
+                      sectionHint: "Methods",
+                    },
+                    {
+                      columnKey: "DATASET_SAMPLE",
+                      value: "USA and Nigeria policy documents",
+                      verbatimQuote: "policy documents across the USA and Nigeria from 2015 to 2024.",
+                      sectionHint: "Data",
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    ) as typeof fetch;
+
+    try {
+      const cells = await extractGroundedMatrixCells({
+        title: "Digital Banking Review",
+        sourceText:
+          "## Methods\nThis study conducts a comparative qualitative review of digital banking using policy documents across the USA and Nigeria from 2015 to 2024.",
+        sourceBasis: "LOCAL_BROWSER_PDF",
+        apiKey: "groq-test-key",
+        provider: "groq",
+        columns: [
+          {
+            key: "methodology",
+            label: "Methodology & Model",
+            promptInstruction: "Research design",
+            dataType: "TEXT",
+          },
+          {
+            key: "dataset_sample",
+            label: "Dataset & Sample Size",
+            promptInstruction: "Sample",
+            dataType: "TEXT",
+          },
+        ],
+      });
+
+      expect(cells).toHaveLength(2);
+      expect(cells[0]).toMatchObject({
+        columnKey: "methodology",
+        value: "Comparative qualitative review",
+        isQuoteVerified: true,
+      });
+      expect(cells[1]).toMatchObject({
+        columnKey: "dataset_sample",
+        value: "USA and Nigeria policy documents",
+        isQuoteVerified: true,
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
 

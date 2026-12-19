@@ -93,12 +93,13 @@ export function MockResultView({ attempt, rankSummary, leaderboard }: ResultProp
   };
 
   const retakeHref = attempt.paperId
-    ? `/learn/mock/${attempt.paperId}`
+    ? `/learn/mock/${attempt.paperId}?fresh=1`
     : (() => {
         const qs = new URLSearchParams();
         if (attempt.subjectId) qs.set("subjectId", attempt.subjectId);
         if (attempt.unitId) qs.set("unitId", attempt.unitId);
         qs.set("count", String(Math.max(5, attempt.totalQuestions || 25)));
+        qs.set("fresh", "1");
         return `/learn/mock/practice?${qs.toString()}`;
       })();
 

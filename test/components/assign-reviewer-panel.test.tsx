@@ -101,7 +101,7 @@ describe("AssignReviewerPanel", () => {
     expect(input.value).toBe("missing@example.edu");
   });
 
-  it("autocompletes registered scholars by prefix and populates the email field", async () => {
+  it("autocompletes registered scholars by prefix and does not re-query after selection", async () => {
     searchReviewers.mockResolvedValue([
       {
         id: "rev-2",
@@ -125,6 +125,7 @@ describe("AssignReviewerPanel", () => {
       await new Promise((resolve) => setTimeout(resolve, 400));
     });
 
+    expect(searchReviewers).toHaveBeenCalledTimes(1);
     expect(searchReviewers).toHaveBeenCalledWith("eupho", "ms-1");
     const selectBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
       btn.textContent?.includes("Dr. Euphoria"),
@@ -133,8 +134,80 @@ describe("AssignReviewerPanel", () => {
 
     await act(async () => {
       selectBtn?.click();
+      await new Promise((resolve) => setTimeout(resolve, 400));
     });
 
     expect(input.value).toBe("euphoria@example.edu");
+    expect(searchReviewers).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[role="listbox"]')).toBeNull();
+  });
+
+  it("shows declined same-round scholars with a clear status label and no Select button", async () => {
+    searchReviewers.mockResolvedValue([
+      {
+        id: "rev-declined",
+        name: "Harshit Reviewer",
+        handle: "harshit",
+        email: "harshit@example.edu",
+        unavailableReason: "declined-this-round",
+      },
+    ]);
+
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <AssignReviewerPanel manuscriptId="ms-1" />
+        </ToastProvider>,
+      );
+    });
+
+    const input = container.querySelector<HTMLInputElement>("#assign-reviewer-email")!;
+    await act(async () => {
+      setValue(input, "harshit");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+
+    expect(container.textContent).toContain("Harshit Reviewer");
+    expect(container.textContent).toContain("Declined this round");
+    const selectBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("Harshit Reviewer"),
+    );
+    expect(selectBtn).toBeUndefined();
+  });
+
+  it("labels prior-round quick invite cleanly for the active revision round", async () => {
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <AssignReviewerPanel
+            manuscriptId="ms-1"
+            currentRound={1}
+            priorRoundReviewers={[
+              {
+                id: "rev-prev",
+                name: "Prior Reviewer",
+                handle: "prior",
+                email: "prior@example.edu",
+                lastRound: 0,
+              },
+            ]}
+          />
+        </ToastProvider>,
+      );
+    });
+
+    const pickBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("Select for round 1"),
+    );
+    expect(pickBtn).toBeDefined();
+
+    await act(async () => {
+      pickBtn?.click();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+
+    const input = container.querySelector<HTMLInputElement>("#assign-reviewer-email")!;
+    expect(input.value).toBe("prior@example.edu");
+    expect(searchReviewers).not.toHaveBeenCalled();
   });
 });

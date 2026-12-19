@@ -308,35 +308,43 @@ export function OutreachPanel() {
       key: "name",
       header: "Name",
       render: (item: OutreachRow) => (
-        <div className="font-medium text-slate-900 dark:text-slate-100">
+        <div
+          className="truncate font-medium text-slate-900 dark:text-slate-100"
+          title={item.name || undefined}
+        >
           {item.name || "—"}
         </div>
       ),
+      cellClassName: "w-32",
     },
     {
       key: "email",
       header: "Email",
       render: (item: OutreachRow) => (
-        <div className="text-slate-900 dark:text-slate-100 truncate max-w-50">
+        <div
+          className="truncate text-slate-900 dark:text-slate-100"
+          title={item.email}
+        >
           {item.email}
         </div>
       ),
-      cellClassName: "max-w-50",
+      cellClassName: "w-48",
     },
     {
       key: "institution",
       header: "Institution",
       render: (item: OutreachRow) => (
-        <div className="text-slate-500 dark:text-slate-400 truncate max-w-37.5">
+        <div className="truncate text-slate-500 dark:text-slate-400">
           {item.institution ?? "—"}
         </div>
       ),
+      cellClassName: "w-36",
     },
     {
       key: "status",
       header: "Status",
       render: (item: OutreachRow) => (
-        <span className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${statusStyle(item.status)}`}>
+        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${statusStyle(item.status)}`}>
           {statusIcon(item.status)}
           {statusLabel(item.status)}
         </span>
@@ -347,19 +355,21 @@ export function OutreachPanel() {
       key: "sentAt",
       header: "Sent At",
       render: (item: OutreachRow) => (
-        <div className="text-slate-500 dark:text-slate-400 text-xs">
+        <div className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
           {formatDate(item.emailSentAt)}
         </div>
       ),
+      cellClassName: "w-28",
     },
     {
       key: "sendCount",
       header: "Sends",
       render: (item: OutreachRow) => (
-        <div className="text-slate-900 dark:text-slate-100 font-mono text-xs">
+        <div className="font-mono text-xs text-slate-900 dark:text-slate-100">
           {item.sendCount}
         </div>
       ),
+      cellClassName: "w-16",
     },
     {
       key: "actions",
@@ -367,7 +377,7 @@ export function OutreachPanel() {
       render: (item: OutreachRow) => (
         <OutreachActionsDropdown contact={item} page={page} filters={listFilters} />
       ),
-      cellClassName: "w-24",
+      cellClassName: "w-16",
     },
   ] as const;
 
@@ -381,24 +391,22 @@ export function OutreachPanel() {
       {/* Tab switch: Contacts vs Compose */}
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800/50 sm:max-w-90">
         <div className="flex">
-          <Button
+          <button
             type="button"
-            size="sm"
             onClick={() => setView("contacts")}
-            className={`flex-1 rounded-none border-none bg-transparent px-3 py-2 text-xs font-semibold transition ${segmentClass(view === "contacts")}`}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold transition ${segmentClass(view === "contacts")}`}
           >
-            <Mail className="mr-1.5 h-3.5 w-3.5" />
+            <Mail className="h-3.5 w-3.5" />
             Contacts
-          </Button>
-          <Button
+          </button>
+          <button
             type="button"
-            size="sm"
             onClick={() => setView("compose")}
-            className={`flex-1 rounded-none border-none bg-transparent px-3 py-2 text-xs font-semibold transition ${segmentClass(view === "compose")}`}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold transition ${segmentClass(view === "compose")}`}
           >
-            <Edit3 className="mr-1.5 h-3.5 w-3.5" />
+            <Edit3 className="h-3.5 w-3.5" />
             Compose
-          </Button>
+          </button>
         </div>
       </div>
 

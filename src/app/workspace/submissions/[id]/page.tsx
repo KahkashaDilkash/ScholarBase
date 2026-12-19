@@ -13,6 +13,7 @@ import { formatFileSize } from "@/lib/format";
 import { buildAuthorList } from "@/lib/publishing/citations";
 import { canAuthorWithdraw } from "@/lib/publishing/transitions";
 import {
+  formatManuscriptFileKind,
   MANUSCRIPT_EVENT_LABELS,
   MANUSCRIPT_STATUS_LABELS,
 } from "@/lib/publishing/labels";
@@ -285,7 +286,7 @@ export default async function SubmissionDetailPage({
                       {file.fileName}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {file.kind === "MANUSCRIPT" ? "Manuscript" : file.kind}
+                      {formatManuscriptFileKind(file.kind)}
                       {` · Round ${file.round}`}
                       {formatFileSize(file.sizeBytes)
                         ? ` · ${formatFileSize(file.sizeBytes)}`

@@ -11,7 +11,12 @@ export const metadata: Metadata = buildNoindexMetadata("Custom Timed CBT Drill")
 export default async function CustomPracticeMockPage({
   searchParams,
 }: {
-  searchParams: Promise<{ subjectId?: string; unitId?: string; count?: string }>;
+  searchParams: Promise<{
+    subjectId?: string;
+    unitId?: string;
+    count?: string;
+    fresh?: string;
+  }>;
 }) {
   const qs = await searchParams;
   const user = await getCurrentUser();
@@ -31,6 +36,7 @@ export default async function CustomPracticeMockPage({
     unitId: qs.unitId || null,
     mode: "UNIT_PRACTICE",
     questionCount: count,
+    fresh: qs.fresh === "1",
   });
 
   if (!started.success || !started.data) {

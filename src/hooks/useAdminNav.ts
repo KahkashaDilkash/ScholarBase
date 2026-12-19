@@ -29,7 +29,10 @@ function readStoredSection(): string | undefined {
         ? parsed.activeSection
         : undefined;
     // Requests and approved domains were merged into a single tabbed section.
-    return stored === "institutionRequests" ? DEFAULT_SECTION : stored;
+    if (stored === "institutionRequests") return DEFAULT_SECTION;
+    // Reports were merged into the Appeals section as a second tab.
+    if (stored === "reports") return "appeals";
+    return stored;
   } catch {
     return undefined;
   }

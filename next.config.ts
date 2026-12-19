@@ -80,6 +80,17 @@ const nextConfig: NextConfig = {
   deploymentId: process.env.SOURCE_COMMIT,
   turbopack: {
     root: __dirname,
+    // journal-source-data reads the versioned catalogs in data/ at runtime.
+    // Turbopack resolves that directory statically and warns that it matches
+    // every file in data/ (including the untracked papers corpus, tens of
+    // thousands of files); the files that actually ship are pinned by
+    // outputFileTracingIncludes above, so the warning is noise here.
+    ignoreIssue: [
+      {
+        path: "**/src/lib/openalex/journal-source-data.ts",
+        description: /Overly broad patterns/,
+      },
+    ],
   },
   experimental: {
     // ImageUploadField accepts source files up to 5 MB. Server Actions include

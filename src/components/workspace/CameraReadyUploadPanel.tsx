@@ -2,25 +2,49 @@
 
 import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Loader2, Upload } from "lucide-react";
+import { CheckCircle2, FileText, Loader2, Upload } from "lucide-react";
 
 import {
   approveProofAction,
   submitCameraReadyAction,
   type ManuscriptActionResult,
 } from "@/app/actions/manuscripts";
+import { FieldLabel } from "@/components/ui/FieldLabel";
 import { LocalDate } from "@/components/ui/LocalDate";
 import { SubmitBtn } from "@/components/ui/SubmitBtn";
 import { ActionResultMessage } from "@/components/workspace/ActionResultMessage";
+import { formatFileSize } from "@/lib/format";
 import { uploadSignedManuscriptFile } from "@/lib/publishing/client-upload";
 import {
   isPdfUpload,
   MANUSCRIPT_DOCX_MIME,
   MAX_MANUSCRIPT_BYTES,
+  MAX_MANUSCRIPT_SIZE_LABEL,
   MAX_MANUSCRIPT_SOURCE_BYTES,
 } from "@/lib/publishing/constants";
 
 const EMPTY_PROOF: ManuscriptActionResult = { success: false, message: "" };
+
+function validatePdfSelection(file: File | null): string | null {
+  if (!file) return null;
+  if (!isPdfUpload(file)) return "The final file must be a PDF.";
+  if (file.size <= 0 || file.size > MAX_MANUSCRIPT_BYTES) {
+    return `The final PDF must be smaller than ${MAX_MANUSCRIPT_SIZE_LABEL}.`;
+  }
+  return null;
+}
+
+function validateDocxSelection(file: File | null): string | null {
+  if (!file) return null;
+  const isDocx =
+    file.name.toLowerCase().endsWith(".docx") &&
+    (!file.type || file.type === MANUSCRIPT_DOCX_MIME);
+  if (!isDocx) return "The production source must be a .docx Word document.";
+  if (file.size <= 0 || file.size > MAX_MANUSCRIPT_SOURCE_BYTES) {
+    return `The DOCX production source must be smaller than ${MAX_MANUSCRIPT_SIZE_LABEL}.`;
+  }
+  return null;
+}
 
 export function CameraReadyUploadPanel({
   manuscriptId,
@@ -38,21 +62,67 @@ export function CameraReadyUploadPanel({
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
   const [proofState, approveAction] = useActionState(approveProofAction, EMPTY_PROOF);
 
+  function handlePdfChange(selected: File | null) {
+    setIsError(false);
+    setMessage("");
+    const err = validatePdfSelection(selected);
+    if (err) {
+      setIsError(true);
+      setMessage(err);
+      setFile(null);
+      return;
+    }
+    setFile(selected);
+  }
+
+  function handleDocxChange(selected: File | null) {
+    setIsError(false);
+    setMessage("");
+    const err = validateDocxSelection(selected);
+    if (err) {
+      setIsError(true);
+      setMessage(err);
+      setSourceFile(null);
+      return;
+    }
+    setSourceFile(selected);
+  }
+
   async function submit() {
-    if (!file || !sourceFile) return setMessage("Choose both the final PDF and the DOCX production source.");
-    if (!isPdfUpload(file) || file.size <= 0 || file.size > MAX_MANUSCRIPT_BYTES) return setMessage("Choose a PDF smaller than 25 MB.");
-    if (!sourceFile.name.toLowerCase().endsWith(".docx") || (sourceFile.type && sourceFile.type !== MANUSCRIPT_DOCX_MIME) || sourceFile.size <= 0 || sourceFile.size > MAX_MANUSCRIPT_SOURCE_BYTES) return setMessage("Choose a DOCX source smaller than 25 MB.");
+    if (!file || !sourceFile) {
+      setIsError(true);
+      return setMessage("Choose both the final PDF and the DOCX production source.");
+    }
+    const pdfErr = validatePdfSelection(file);
+    if (pdfErr) {
+      setIsError(true);
+      return setMessage(pdfErr);
+    }
+    const docxErr = validateDocxSelection(sourceFile);
+    if (docxErr) {
+      setIsError(true);
+      return setMessage(docxErr);
+    }
+
     setBusy(true);
+    setIsError(false);
     setMessage("");
     try {
       const [pdfUpload, docxUpload] = await Promise.all([
         uploadSignedManuscriptFile(file, "PDF"),
         uploadSignedManuscriptFile(sourceFile, "DOCX"),
       ]);
-      if (!pdfUpload.ok) return setMessage(pdfUpload.message);
-      if (!docxUpload.ok) return setMessage(docxUpload.message);
+      if (!pdfUpload.ok) {
+        setIsError(true);
+        return setMessage(pdfUpload.message);
+      }
+      if (!docxUpload.ok) {
+        setIsError(true);
+        return setMessage(docxUpload.message);
+      }
       const formData = new FormData();
       formData.set("manuscriptId", manuscriptId);
       formData.set("filePath", pdfUpload.path);
@@ -64,6 +134,7 @@ export function CameraReadyUploadPanel({
       formData.set("sourceDocxSize", String(sourceFile.size));
       formData.set("sourceDocxSha256", docxUpload.sha256);
       const result = await submitCameraReadyAction({ success: false, message: "" }, formData);
+      setIsError(!result.success);
       setMessage(result.message);
       if (result.success) {
         setFile(null);
@@ -71,6 +142,7 @@ export function CameraReadyUploadPanel({
         router.refresh();
       }
     } catch {
+      setIsError(true);
       setMessage("The camera-ready upload failed. Please try again.");
     } finally {
       setBusy(false);
@@ -94,7 +166,7 @@ export function CameraReadyUploadPanel({
         <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            Final proof approved <LocalDate date={proofApprovedAt} />
+            Final proof confirmed <LocalDate date={proofApprovedAt} />
           </span>
         </div>
       ) : hasCameraReady && mode === "author" ? (
@@ -116,26 +188,95 @@ export function CameraReadyUploadPanel({
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm font-medium">
-          Final PDF
-          <input
-            type="file"
-            accept="application/pdf,.pdf"
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            disabled={busy}
-            className="mt-1 block max-w-full text-sm"
-          />
-        </label>
-        <label className="text-sm font-medium">
-          DOCX source
-          <input
-            type="file"
-            accept="application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx"
-            onChange={(event) => setSourceFile(event.target.files?.[0] ?? null)}
-            disabled={busy}
-            className="mt-1 block max-w-full text-sm"
-          />
-        </label>
+        <div>
+          <FieldLabel
+            htmlFor={`camera-ready-pdf-${manuscriptId}`}
+            tip={`Camera-ready non-anonymous PDF up to ${MAX_MANUSCRIPT_SIZE_LABEL}.`}
+          >
+            Final PDF
+          </FieldLabel>
+          <label
+            htmlFor={`camera-ready-pdf-${manuscriptId}`}
+            className={`relative mt-1.5 flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition ${
+              file
+                ? "border-emerald-500/60 bg-emerald-50/50 dark:bg-emerald-950/20"
+                : "border-dashed border-(--card-border) hover:border-slate-400 dark:hover:border-slate-500"
+            } ${busy ? "pointer-events-none opacity-60" : ""}`}
+          >
+            <input
+              id={`camera-ready-pdf-${manuscriptId}`}
+              type="file"
+              accept="application/pdf,.pdf"
+              onChange={(event) => handlePdfChange(event.target.files?.[0] ?? null)}
+              disabled={busy}
+              className="sr-only"
+            />
+            {file ? (
+              <>
+                <FileText className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <span className="min-w-0 flex-1 break-all font-medium text-slate-900 dark:text-slate-100">
+                  {file.name}
+                  {formatFileSize(file.size) ? ` · ${formatFileSize(file.size)}` : ""}
+                </span>
+                <span className="shrink-0 text-xs font-medium text-emerald-700 underline dark:text-emerald-300">
+                  Change
+                </span>
+              </>
+            ) : (
+              <>
+                <Upload className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                <span className="text-slate-600 dark:text-slate-300">
+                  Choose final PDF (up to {MAX_MANUSCRIPT_SIZE_LABEL})
+                </span>
+              </>
+            )}
+          </label>
+        </div>
+
+        <div>
+          <FieldLabel
+            htmlFor={`camera-ready-docx-${manuscriptId}`}
+            tip={`Editable .docx Word source for typesetting and XML indexing, up to ${MAX_MANUSCRIPT_SIZE_LABEL}.`}
+          >
+            DOCX source
+          </FieldLabel>
+          <label
+            htmlFor={`camera-ready-docx-${manuscriptId}`}
+            className={`relative mt-1.5 flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition ${
+              sourceFile
+                ? "border-emerald-500/60 bg-emerald-50/50 dark:bg-emerald-950/20"
+                : "border-dashed border-(--card-border) hover:border-slate-400 dark:hover:border-slate-500"
+            } ${busy ? "pointer-events-none opacity-60" : ""}`}
+          >
+            <input
+              id={`camera-ready-docx-${manuscriptId}`}
+              type="file"
+              accept="application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx"
+              onChange={(event) => handleDocxChange(event.target.files?.[0] ?? null)}
+              disabled={busy}
+              className="sr-only"
+            />
+            {sourceFile ? (
+              <>
+                <FileText className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <span className="min-w-0 flex-1 break-all font-medium text-slate-900 dark:text-slate-100">
+                  {sourceFile.name}
+                  {formatFileSize(sourceFile.size) ? ` · ${formatFileSize(sourceFile.size)}` : ""}
+                </span>
+                <span className="shrink-0 text-xs font-medium text-emerald-700 underline dark:text-emerald-300">
+                  Change
+                </span>
+              </>
+            ) : (
+              <>
+                <Upload className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                <span className="text-slate-600 dark:text-slate-300">
+                  Choose DOCX source (up to {MAX_MANUSCRIPT_SIZE_LABEL})
+                </span>
+              </>
+            )}
+          </label>
+        </div>
       </div>
 
       <button
@@ -147,7 +288,18 @@ export function CameraReadyUploadPanel({
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
         {busy ? "Uploading…" : mode === "editor" ? "Upload galley package" : "Upload production package"}
       </button>
-      {message ? <p role="status" className="text-sm text-slate-600 dark:text-slate-300">{message}</p> : null}
+      {message ? (
+        <p
+          role={isError ? "alert" : "status"}
+          className={`text-sm ${
+            isError
+              ? "text-red-600 dark:text-red-400"
+              : "text-emerald-700 dark:text-emerald-300"
+          }`}
+        >
+          {message}
+        </p>
+      ) : null}
     </section>
   );
 }

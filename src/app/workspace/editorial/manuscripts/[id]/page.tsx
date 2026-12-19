@@ -19,6 +19,7 @@ import {
 } from "@/lib/publishing/access";
 import {
   EDITORIAL_ROLE_LABELS,
+  formatManuscriptFileKind,
   MANUSCRIPT_EVENT_LABELS,
   MANUSCRIPT_STATUS_LABELS,
   REVIEW_DECISION_LABELS,
@@ -466,7 +467,7 @@ export default async function EditorialManuscriptPage({
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                 You reviewed {priorTask.round === 0 ? "the initial submission" : `round ${priorTask.round}`}.
                 {manuscript.round > priorTask.round
-                  ? ` The author has submitted revision round ${manuscript.round}; an editor will send a new invitation if another report is requested.`
+                  ? ` Revision round ${manuscript.round} has been submitted and is currently awaiting a new invitation from the editor. You will receive a notification if invited to review the revision.`
                   : ""}
               </p>
             </section>
@@ -623,7 +624,7 @@ export default async function EditorialManuscriptPage({
                       {file.fileName}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {file.kind === "MANUSCRIPT" ? "Manuscript" : file.kind}
+                      {formatManuscriptFileKind(file.kind)}
                       {` · round ${file.round}`}
                       {formatFileSize(file.sizeBytes)
                         ? ` · ${formatFileSize(file.sizeBytes)}`
@@ -741,7 +742,6 @@ export default async function EditorialManuscriptPage({
                         {body ? (
                           <details
                             className="group mt-2.5 rounded-xl border border-(--card-border) bg-slate-50/50 p-3 dark:bg-slate-900/40"
-                            open={completedReports <= 1}
                           >
                             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
                               <span>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useMemo } from "react";
 import { useIsFetching } from "@tanstack/react-query";
+import { BookOpen } from "lucide-react";
 
 import { CacheBackedList } from "@/components/layout/CacheBackedList";
 import { SearchInput } from "@/components/ui/SearchInput";
@@ -29,7 +30,6 @@ export function ExamQuestionList({
   paperSlug,
   subjects,
   initialFilterValues,
-  syllabusHref,
 }: {
   questions: ExamQuestionCardData[];
   currentUserId?: string;
@@ -37,7 +37,6 @@ export function ExamQuestionList({
   paperSlug?: string;
   subjects: readonly ExamSubjectFilterSource[];
   initialFilterValues: FilterValues;
-  syllabusHref?: string;
 }) {
   const { query, setQuery, appliedQuery, isDebouncing, handleSearch, handleClear } =
     useListSearch("/learn", initialQuery);
@@ -109,6 +108,42 @@ export function ExamQuestionList({
         />
       </form>
 
+      {subjects.length > 0 ? (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <BookOpen className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            Syllabus Hubs (10 Units):
+          </span>
+          {subjects.map((subject) => {
+            const active = subject.slug === activeSubject?.slug;
+            return (
+              <Link
+                key={subject.id}
+                href={withReturnTo(
+                  `/learn/subjects/${subject.slug}`,
+                  currentQuestionBankUrl,
+                )}
+                prefetch={false}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  active
+                    ? "border-emerald-600 bg-emerald-50 text-emerald-900 dark:border-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-200"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                }`}
+              >
+                <span>{subject.name}</span>
+                {typeof subject.questionCount === "number" &&
+                subject.questionCount > 0 ? (
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    ({subject.questionCount.toLocaleString("en-US")})
+                  </span>
+                ) : null}
+                <span aria-hidden>→</span>
+              </Link>
+            );
+          })}
+        </div>
+      ) : null}
+
       {/* Same placement as every other list module: search first, filters
           directly below it, both feeding the same list query. */}
       <ListFilterBar
@@ -118,23 +153,12 @@ export function ExamQuestionList({
         onClearAll={clearAll}
         className="mb-4"
         trailing={
-          <div className="flex flex-wrap items-center gap-3">
-            {totalScopedCount !== null && totalScopedCount > 0 ? (
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {totalScopedCount.toLocaleString("en-US")}{" "}
-                {totalScopedCount === 1 ? "question" : "questions"}
-              </span>
-            ) : null}
-            {syllabusHref ? (
-              <Link
-                href={withReturnTo(syllabusHref, currentQuestionBankUrl)}
-                className="text-xs font-semibold text-emerald-700 underline-offset-4 hover:underline dark:text-emerald-400"
-                prefetch={false}
-              >
-                Syllabus Hub →
-              </Link>
-            ) : null}
-          </div>
+          totalScopedCount !== null && totalScopedCount > 0 ? (
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {totalScopedCount.toLocaleString("en-US")}{" "}
+              {totalScopedCount === 1 ? "question" : "questions"}
+            </span>
+          ) : null
         }
       />
 

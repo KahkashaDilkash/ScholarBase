@@ -99,3 +99,17 @@ export const MANUSCRIPT_EVENT_LABELS: Record<ManuscriptEventType, string> = {
   PUBLISHED: "Published",
   WITHDRAWN: "Withdrawn",
 };
+
+/** Readable display label for uploaded manuscript files across UI lists. */
+export function formatManuscriptFileKind(kind: string): string {
+  switch (kind) {
+    case "MANUSCRIPT":
+      return "Manuscript PDF";
+    case "CAMERA_READY":
+      return "Final PDF (camera-ready)";
+    case "PRODUCTION_SOURCE":
+      return "DOCX production source";
+    default:
+      return kind;
+  }
+}
