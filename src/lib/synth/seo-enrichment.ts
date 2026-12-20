@@ -1,5 +1,4 @@
-import type { Redis } from "@upstash/redis";
-import { getRedisClient } from "@/lib/redis";
+import { getEnrichmentStore, type SynthStore } from "./local-store";
 import { aiApiKeys, hasAvailableAiKey, pickAiApiKey } from "@/lib/ai-keys";
 import prisma from "@/lib/db";
 import { acquireLease, LEASE_TTL_MS } from "@/lib/lease";
@@ -173,7 +172,7 @@ function hostOf(url: string): string | null {
 }
 
 /** Hosts whose recent refusals make another attempt a waste of the budget. */
-async function blockedHosts(redis: Redis, urls: string[]): Promise<Set<string>> {
+async function blockedHosts(redis: SynthStore, urls: string[]): Promise<Set<string>> {
   const hosts = Array.from(
     new Set(urls.map(hostOf).filter((host): host is string => host !== null)),
   );
@@ -192,7 +191,7 @@ async function blockedHosts(redis: Redis, urls: string[]): Promise<Set<string>> 
 }
 
 /** One more refusal. The TTL is set with the first one so it never grows. */
-async function noteHostFailure(redis: Redis, host: string): Promise<void> {
+async function noteHostFailure(redis: SynthStore, host: string): Promise<void> {
   const key = `${HOST_FAILURE_KEY_PREFIX}${host}`;
   try {
     const failures = await redis.incr(key);
@@ -203,7 +202,7 @@ async function noteHostFailure(redis: Redis, host: string): Promise<void> {
 }
 
 /** A working host forgets its past refusals immediately. */
-async function noteHostSuccess(redis: Redis, host: string): Promise<void> {
+async function noteHostSuccess(redis: SynthStore, host: string): Promise<void> {
   await redis.del(`${HOST_FAILURE_KEY_PREFIX}${host}`).catch(() => {});
 }
 
@@ -260,7 +259,7 @@ function parsePoolEntry(raw: unknown): PoolEntry | null {
 }
 
 /** Atomically takes up to `count` entries; concurrent shards never overlap. */
-async function popPoolEntries(redis: Redis, count: number): Promise<PoolEntry[]> {
+async function popPoolEntries(redis: SynthStore, count: number): Promise<PoolEntry[]> {
   const size = Number(await redis.llen(POOL_KEY).catch(() => 0));
   const take = Math.min(count, Number.isFinite(size) ? size : 0);
   if (take <= 0) return [];
@@ -271,7 +270,7 @@ async function popPoolEntries(redis: Redis, count: number): Promise<PoolEntry[]>
 }
 
 async function pushPoolEntries(
-  redis: Redis,
+  redis: SynthStore,
   entries: PoolEntry[],
   position: "head" | "tail",
 ): Promise<void> {
@@ -482,7 +481,7 @@ export async function runSynthSeoEnrichment(options?: {
     };
   }
 
-  const redis = getRedisClient();
+  const redis = getEnrichmentStore();
   if (!redis) {
     return { success: false, reason: "redis_unavailable" };
   }

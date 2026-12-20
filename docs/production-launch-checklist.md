@@ -75,6 +75,13 @@ added fail-open by default.
 Still open (P2): Redis health alerting so a degraded-mode activation pages
 someone instead of only logging `warnOnce` once per namespace per instance.
 
+Emergency override: setting `REDIS_RATE_LIMIT_DEGRADED_MODE=open` makes all
+degraded calls fail open, including write paths normally protected by
+`enforceRateLimit`. This is only for a short Upstash outage or exhausted quota;
+it does not bypass a healthy limiter's normal denial. Remove the variable as
+soon as Redis recovers because it temporarily disables write-side abuse
+protection.
+
 ### 3. Constant-time token verification
 
 Status: fixed.

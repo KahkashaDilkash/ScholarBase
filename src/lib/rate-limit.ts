@@ -42,6 +42,36 @@ type RateLimitOutcome =
 
 const limiterCache = new Map<string, Ratelimit | null>()
 const warnedNamespaces = new Set<string>()
+let emergencyModeWarningShown = false
+
+/**
+ * Emergency-only override for an Upstash outage or exhausted quota.
+ *
+ * `open` lets degraded requests continue, including write paths that normally
+ * fail closed. It does not allow requests that Redis successfully rejected as
+ * over their configured limit. Remove the environment variable as soon as
+ * Redis recovers; leaving it enabled disables write-side abuse protection.
+ */
+function getDegradedMode(requested: 'open' | 'closed'): 'open' | 'closed' {
+    const override = process.env.REDIS_RATE_LIMIT_DEGRADED_MODE?.trim().toLowerCase()
+    if (override !== 'open' && override !== 'closed') {
+        if (override && !emergencyModeWarningShown) {
+            emergencyModeWarningShown = true
+            console.warn(
+                '[RateLimit] Ignoring invalid REDIS_RATE_LIMIT_DEGRADED_MODE; using per-call policy.',
+            )
+        }
+        return requested
+    }
+
+    if (!emergencyModeWarningShown) {
+        emergencyModeWarningShown = true
+        console.warn(
+            `[RateLimit] Emergency degraded mode is ${override.toUpperCase()}; remove REDIS_RATE_LIMIT_DEGRADED_MODE after Redis recovers.`,
+        )
+    }
+    return override
+}
 
 function warnOnce(namespace: string, error: unknown, mode: 'open' | 'closed') {
     if (warnedNamespaces.has(namespace)) return
@@ -132,14 +162,15 @@ export async function checkRateLimit({
     window,
     onDegraded = 'open',
 }: RateLimitConfig): Promise<RateLimitOutcome> {
-    const limiter = getLimiter(namespace, limit, window, onDegraded)
+    const degradedMode = getDegradedMode(onDegraded)
+    const limiter = getLimiter(namespace, limit, window, degradedMode)
 
     if (!limiter) {
         // Redis client could not even be constructed (missing env). Fail
         // according to caller policy; 'closed' denies so `!allowed` checks
         // block without any caller change.
-        warnOnce(namespace, new Error('Redis unavailable (no client)'), onDegraded)
-        if (onDegraded === 'closed') {
+        warnOnce(namespace, new Error('Redis unavailable (no client)'), degradedMode)
+        if (degradedMode === 'closed') {
             return { allowed: false, limited: false, degraded: true }
         }
         return { allowed: true, limited: false, degraded: true }
@@ -153,8 +184,8 @@ export async function checkRateLimit({
 
         return { allowed: true, limited: false, degraded: false }
     } catch (error) {
-        warnOnce(namespace, error, onDegraded)
-        if (onDegraded === 'closed') {
+        warnOnce(namespace, error, degradedMode)
+        if (degradedMode === 'closed') {
             return { allowed: false, limited: false, degraded: true }
         }
         return { allowed: true, limited: false, degraded: true }

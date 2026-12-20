@@ -70,6 +70,7 @@ import {
 beforeEach(() => {
   fromEnvThrows = false;
   limitMode = "ok";
+  delete process.env.REDIS_RATE_LIMIT_DEGRADED_MODE;
 });
 
 describe("client IP proxy trust", () => {
@@ -157,6 +158,32 @@ describe("checkRateLimit degraded policy", () => {
     });
     expect(outcome).toEqual({ allowed: false, limited: true, degraded: false });
   });
+
+  it("allows degraded closed calls when the emergency override is open", async () => {
+    process.env.REDIS_RATE_LIMIT_DEGRADED_MODE = "open";
+    limitMode = "throw";
+    const outcome = await checkRateLimit({
+      namespace: "p11:emergency:open",
+      key: "k",
+      limit: 5,
+      window: "1 m",
+      onDegraded: "closed",
+    });
+    expect(outcome).toEqual({ allowed: true, limited: false, degraded: true });
+  });
+
+  it("does not bypass a normal healthy limit denial in emergency mode", async () => {
+    process.env.REDIS_RATE_LIMIT_DEGRADED_MODE = "open";
+    limitMode = "deny";
+    const outcome = await checkRateLimit({
+      namespace: "p11:emergency:deny",
+      key: "k",
+      limit: 5,
+      window: "1 m",
+      onDegraded: "closed",
+    });
+    expect(outcome).toEqual({ allowed: false, limited: true, degraded: false });
+  });
 });
 
 describe("enforceRateLimit fails closed (write paths)", () => {
@@ -191,6 +218,19 @@ describe("enforceRateLimit fails closed (write paths)", () => {
     await expect(
       enforceRateLimit({
         namespace: "p11:enforce:ok",
+        key: "k",
+        limit: 5,
+        window: "10 m",
+      }),
+    ).resolves.toEqual({ allowed: true });
+  });
+
+  it("allows normally fail-closed writes when emergency mode is open and Redis is down", async () => {
+    process.env.REDIS_RATE_LIMIT_DEGRADED_MODE = "open";
+    limitMode = "throw";
+    await expect(
+      enforceRateLimit({
+        namespace: "p11:enforce:emergency",
         key: "k",
         limit: 5,
         window: "10 m",

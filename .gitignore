@@ -81,3 +81,6 @@ skills-lock.json
 /data/papers/**/extracted.json
 /data/papers/**/review.html
 diagnosis-*.txt
+
+# Local enrichment store (SYNTH_LOCAL_STORE=1)
+.synth-store.json*
