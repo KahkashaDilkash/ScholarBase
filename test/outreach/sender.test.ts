@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as emailModule from "@/lib/email";
 import {
+  readOutreachCronConfig,
   runOutreachCron,
   type OutreachCronConfig,
   type OutreachRedis,
@@ -216,6 +217,14 @@ describe("runOutreachCron guards", () => {
 
     expect(result).toMatchObject({ success: true, sent: 0, reason: "probability_skip" });
     expect(emailModule.sendScholarOutreachEmail).not.toHaveBeenCalled();
+  });
+
+  it("is configured for about fifty sends a day at one email per run", () => {
+    const production = readOutreachCronConfig();
+    const runsPerDay = 72; // */20 cron across an all-day window
+
+    expect(production.dailyLimit).toBe(50);
+    expect(production.probability * runsPerDay).toBeGreaterThanOrEqual(50);
   });
 
   it("sends a newly added pending contact when the production roll passes", async () => {

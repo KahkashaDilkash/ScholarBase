@@ -71,7 +71,7 @@ ensure_tunnel() {
   if ss -ltn 2>/dev/null | grep -q ":${PROD_TUNNEL_PORT} "; then return 0; fi
   log "tunnel: reopening port ${PROD_TUNNEL_PORT}"
   local db_ip
-  db_ip=$(ssh -i "$SSH_KEY" -o BatchMode=yes "$SSH_HOST" \
+  db_ip=$(ssh -i "$SSH_KEY" -o BatchMode=yes -o ConnectTimeout=10 "$SSH_HOST" \
     "sudo docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{println}}{{end}}' ${DB_CONTAINER}" 2>/dev/null |
     grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | head -1)
   if [ -z "$db_ip" ]; then
@@ -95,7 +95,9 @@ ensure_tunnel() {
 
 ensure_server() {
   local code
-  code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health 2>/dev/null)
+  # Hard timeout: a dev server that accepts the connection but never answers
+  # (event loop busy with PDF parsing) used to hang the whole supervisor here.
+  code=$(curl -s -m 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health 2>/dev/null)
   if [ "$code" = "200" ]; then return 0; fi
   log "server: unhealthy (${code:-no response}); restarting next dev"
   pgrep -f 'ScholarBase/node_modules/.bin/next dev' | xargs -r kill 2>/dev/null
@@ -108,10 +110,12 @@ ensure_server() {
   NODE_OPTIONS="--no-network-family-autoselection${NODE_OPTIONS:+ $NODE_OPTIONS}" \
     DATABASE_URL="postgresql://postgres:${password}@127.0.0.1:${PROD_TUNNEL_PORT}/postgres" \
     DIRECT_URL="postgresql://postgres:${password}@127.0.0.1:${PROD_TUNNEL_PORT}/postgres" \
-    nohup npm run dev >>"$LOG_FILE" 2>&1 &
+    # Pin the port: without it Next silently moves to 3001+ when 3000 is still
+    # held by a dying process, and the health check on 3000 never passes again.
+    nohup npm run dev -- -p 3000 >>"$LOG_FILE" 2>&1 &
   local i
   for i in $(seq 1 90); do
-    if [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health 2>/dev/null)" = "200" ]; then
+    if [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health 2>/dev/null)" = "200" ]; then
       log "server: ready"
       return 0
     fi

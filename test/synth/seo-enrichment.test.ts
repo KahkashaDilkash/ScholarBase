@@ -916,7 +916,7 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
     expect(redisIncrMock).toHaveBeenCalledWith("synth:pdf-host:hostile.test");
     expect(redisExpireMock).toHaveBeenCalledWith(
       "synth:pdf-host:hostile.test",
-      24 * 60 * 60,
+      6 * 60 * 60,
     );
     expect(res).toMatchObject({
       success: true,

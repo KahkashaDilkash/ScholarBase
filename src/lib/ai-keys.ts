@@ -55,6 +55,13 @@ const KEY_DAILY_COOLDOWN_MS = 60 * 60 * 1_000;
  * process, so it is parked for hours instead of a minute.
  */
 const KEY_DEAD_COOLDOWN_MS = 6 * 60 * 60 * 1_000;
+/**
+ * Background work yields after this many keys. Grinding the whole pool on a
+ * quota wall turns one cron run into many minutes that keep its lease and
+ * heavy-job slot held, so the next cycle only sees "busy". The next scheduled
+ * run retries with fresh keys anyway.
+ */
+const MAX_BACKGROUND_KEY_ATTEMPTS = 2;
 
 type RotationState = {
   cursor: number;
@@ -232,8 +239,13 @@ export async function callWithAiKeyRotation<T>(
     ? pool.filter((candidate) => candidate !== key)
     : [];
 
+  const candidates =
+    scope === "background"
+      ? [key, ...fallbacks].slice(0, MAX_BACKGROUND_KEY_ATTEMPTS)
+      : [key, ...fallbacks];
+
   let lastError: unknown;
-  for (const candidate of [key, ...fallbacks]) {
+  for (const candidate of candidates) {
     try {
       return await attempt(candidate);
     } catch (error) {

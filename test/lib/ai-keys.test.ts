@@ -260,6 +260,24 @@ describe("ai-keys", () => {
     expect(hasAvailableAiKey("gemini")).toBe(false);
   });
 
+  it("bounds how many keys a background job grinds through", async () => {
+    Object.assign(process.env, {
+      GEMINI_API_KEY_1: "a",
+      GEMINI_API_KEY_2: "b",
+      GEMINI_API_KEY_3: "c",
+    });
+    const attempt = vi.fn(async () => {
+      throw new Error("429 quota exceeded");
+    });
+
+    await expect(
+      callWithAiKeyRotation("gemini", "a", attempt, "background"),
+    ).rejects.toThrow("429");
+    // The pool has three keys; background work stops after two so the run does
+    // not hold its lease for minutes.
+    expect(attempt).toHaveBeenCalledTimes(2);
+  });
+
   it("throws the last error when every key is exhausted", async () => {
     Object.assign(process.env, { GROQ_API_KEY: "a", GROQ_API_KEY_1: "b" });
 

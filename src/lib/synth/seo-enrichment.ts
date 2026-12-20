@@ -88,12 +88,13 @@ const HOST_FAILURE_KEY_PREFIX = "synth:pdf-host:";
 /** Consecutive refusals before a host is skipped. */
 const HOST_BLOCK_THRESHOLD = 3;
 /**
- * How long a host stays skipped. A publisher 403 is a property of the host,
- * not of a paper or a moment, so a day is the useful horizon: a 6 h block let
- * the same ScienceDirect/Wiley/T&F links back into the walk several times a
- * day and burn the PDF budget on them.
+ * How long a host stays skipped. Measured: at 24 h the block list grew to 127
+ * hosts and nearly every candidate had all of its OA locations blocked, so the
+ * walk stopped fetching anything and yield fell to zero. 6 h keeps the memory
+ * useful without starving the crawl: blocked links are retried later, and a
+ * genuinely dead host just re-blocks after three attempts.
  */
-const HOST_BLOCK_TTL_SECONDS = 24 * 60 * 60;
+const HOST_BLOCK_TTL_SECONDS = 6 * 60 * 60;
 const MIN_ALL_TIME_CITATIONS = 10;
 const MIN_RECENT_CITATIONS = 5;
 

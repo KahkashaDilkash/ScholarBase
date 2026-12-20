@@ -31,7 +31,7 @@ A long-running task that `sleep`s for hours holds a container slot, can overlap
 the next run, and dies on redeploy. Instead the task is short and frequent:
 
 1. it runs every 20 minutes;
-2. inside the sending window it rolls the send probability (`0.4`, a constant in
+2. it rolls the send probability (`0.7`, a constant in
    `src/lib/outreach/sender.ts`);
 3. if the roll passes it picks **one** eligible contact and sends.
 
@@ -47,7 +47,7 @@ A candidate must satisfy every rule:
 | `status = PENDING` | Already-contacted/bounced/opted-out rows are never picked |
 | `sendCount = 0` | Never contact an address twice from the automated path |
 | `userId IS NULL` | A contact linked to an account is not cold outreach |
-| `createdAt <= now - 24h` | A fresh import is not mailed immediately |
+| `createdAt <= now` | Admin-added contacts are intentional and send immediately |
 | email absent from `OutreachEmailUnsubscribe` | Opt-out always wins |
 | email not in `User` | Existing members must not receive cold email |
 | domain not already used today | 1 per university per day by default |
@@ -62,7 +62,7 @@ existing `[status, createdAt]` index covers. The list is shuffled in memory;
   switch to forget about.
 - Redis lock `cron:outreach:lock` (`SET NX PX 120000`) prevents overlapping runs
   from double-sending.
-- Daily counter `cron:outreach:sent:{YYYY-MM-DD}` enforces the daily cap (`20`).
+- Daily counter `cron:outreach:sent:{YYYY-MM-DD}` enforces the daily cap (`50`).
 - Domain counter `cron:outreach:domain:{domain}:{YYYY-MM-DD}` enforces one email
   per recipient domain per day.
 - Template rotation counter `cron:outreach:rotation:{YYYY-MM-DD}` walks the
@@ -125,11 +125,11 @@ Sending policy is **code, not environment**. The values live at the top of
 
 | Constant | Value | Notes |
 |---|---|---|
-| `DAILY_LIMIT` | `20` | Shared with Resend's daily quota |
-| `SEND_PROBABILITY` | `0.4` | ~17 sends/day at 42 runs/day |
-| `WINDOW_START_UTC` | `7` | Sending window, UTC |
-| `WINDOW_END_UTC` | `21` | Exclusive |
-| `MIN_AGE_HOURS` | `24` | Import cooldown |
+| `DAILY_LIMIT` | `50` | Shared with Resend's daily quota |
+| `SEND_PROBABILITY` | `0.7` | ~50 sends/day at 72 runs/day |
+| `WINDOW_START_UTC` | `0` | Sending window, UTC |
+| `WINDOW_END_UTC` | `24` | Equal to start = open all day |
+| `MIN_AGE_HOURS` | `0` | Admin-added contacts send immediately |
 | `DOMAIN_DAILY_LIMIT` | `1` | Per recipient domain |
 
 Change a constant and redeploy when the policy changes. There are no

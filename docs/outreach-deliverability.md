@@ -87,9 +87,8 @@ contacts at one institution spread across twenty days instead of one hour.
 - Existing members are skipped by exact email in both the manual and automated
   paths, so someone who signed up is not cold-emailed.
 - Permanent bounces are removed from the PENDING pool automatically.
-- Contacts have a 24-hour cooldown after import (`MIN_AGE_HOURS` in
-  `src/lib/outreach/sender.ts`) so a large import does not trigger an immediate
-  burst.
+- Admin-added contacts send immediately (`MIN_AGE_HOURS` is `0` in
+  `src/lib/outreach/sender.ts`); the schedule and daily cap provide the pacing.
 - Keep the `source` field populated. EU/UK recipients need a justifiable lawful
   basis; being able to say where each address came from matters if someone asks.
 

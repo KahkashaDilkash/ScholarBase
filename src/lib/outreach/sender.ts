@@ -169,9 +169,13 @@ const DOMAIN_TTL_SECONDS = 24 * 60 * 60;
  * layer, while eligible contacts are retried on later runs.
  */
 const DAILY_LIMIT = 50;
-const SEND_PROBABILITY = 0.6;
-const WINDOW_START_UTC = 7;
-const WINDOW_END_UTC = 23;
+// The scheduler runs every 20 minutes, so a full day is 72 invocations.
+// 72 x 0.7 = ~50 sends/day while still sending at most one email per run.
+const SEND_PROBABILITY = 0.7;
+const WINDOW_START_UTC = 0;
+// Equal start/end means the window is open all day; `isWithinWindow` treats
+// it as always inside so the probability roll alone paces delivery.
+const WINDOW_END_UTC = 24;
 // A contact explicitly added by an admin is already intentional. The cron
 // cadence and caps provide pacing, so a hidden 24-hour delay should not leave
 // a visible PENDING contact unexplained.

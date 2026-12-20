@@ -41,6 +41,10 @@ const securityHeaders = [
 const onnxRuntimePlatform = `${process.platform}/${process.arch}`;
 
 const nextConfig: NextConfig = {
+  // Keep the repository's project-specific AGENTS.md authoritative. Next dev
+  // otherwise rewrites its managed agent-rules block when it detects an AI
+  // coding agent.
+  agentRules: false,
   output: "standalone",
   outputFileTracingIncludes: {
     "/api/cron/embed-content": [
