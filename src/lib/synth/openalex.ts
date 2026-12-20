@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { getRedisClient as getRedis } from "@/lib/redis";
+import { createCachedValue } from "@/lib/tri-split/cache";
 import { JOURNAL_FILTER_SPEC } from "@/lib/list-filters/journal";
 import { countActiveFilters, parseFilterValues } from "@/lib/list-filters/parse";
 import {
@@ -170,6 +169,36 @@ export interface SynthSearchResponse {
 const SELECT_FIELDS =
   "id,doi,title,display_name,publication_year,cited_by_count,referenced_works_count,referenced_works,abstract_inverted_index,authorships,primary_location,best_oa_location,locations";
 
+const getCachedOpenAlexWorks = createCachedValue<
+  OpenAlexWorksResponse,
+  [string]
+>(
+  "synth-openalex-works-v2",
+  async (url) => fetchOpenAlexJson<OpenAlexWorksResponse>(url),
+  { revalidateSeconds: SEARCH_CACHE_TTL_SEC },
+);
+
+const getCachedOpenAlexSeed = createCachedValue<
+  { referenced_works?: string[] },
+  [string]
+>(
+  "synth-openalex-seed-v2",
+  async (url) => fetchOpenAlexJson<{ referenced_works?: string[] }>(url),
+  { revalidateSeconds: SEARCH_CACHE_TTL_SEC },
+);
+
+async function fetchOpenAlexJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, {
+    headers: openAlexHeaders(),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`OpenAlex request failed (${res.status}): ${errText.slice(0, 200)}`);
+  }
+  return (await res.json()) as T;
+}
+
 export async function searchOpenAlexPapers(
   query: string,
   filters: SynthSearchFilters = {},
@@ -223,44 +252,7 @@ export async function searchOpenAlexPapers(
   url.searchParams.set("select", SELECT_FIELDS);
 
   const compiledOpenAlexUrl = url.toString();
-  const cacheKey = `synth:search:v1:${createHash("sha256")
-    .update(compiledOpenAlexUrl)
-    .digest("hex")}`;
-
-  const redis = getRedis();
-  let rawData: OpenAlexWorksResponse | null = null;
-  let cached = false;
-
-  if (redis) {
-    try {
-      const hit = await redis.get<OpenAlexWorksResponse>(cacheKey);
-      if (hit && Array.isArray(hit.results)) {
-        rawData = hit;
-        cached = true;
-      }
-    } catch {
-      // Redis fallback
-    }
-  }
-
-  if (!rawData) {
-    const res = await fetch(compiledOpenAlexUrl, {
-      headers: openAlexHeaders(),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      throw new Error(`OpenAlex search failed (${res.status}): ${errText.slice(0, 200)}`);
-    }
-    rawData = (await res.json()) as OpenAlexWorksResponse;
-    if (redis && Array.isArray(rawData.results)) {
-      try {
-        await redis.set(cacheKey, rawData, { ex: SEARCH_CACHE_TTL_SEC });
-      } catch {
-        // Non-fatal
-      }
-    }
-  }
+  const rawData = await getCachedOpenAlexWorks(compiledOpenAlexUrl);
 
   const rawWorks = rawData.results ?? [];
   const lookup = await matchJournalTiersForBatch({
@@ -284,7 +276,7 @@ export async function searchOpenAlexPapers(
     filteredCount: results.length,
     page,
     perPage,
-    cached,
+    cached: false,
     usedBroadTierFilter,
     compiledOpenAlexUrl,
   };
@@ -299,48 +291,21 @@ export async function fetchSnowballPapers(params: {
   if (!workId) return [];
 
   const limit = Math.min(50, Math.max(5, params.limit ?? 30));
-  const cacheKey = `synth:snowball:v1:${params.direction}:${workId}:${limit}`;
-  const redis = getRedis();
-
-  let rawWorks: OpenAlexWorkRaw[] | null = null;
-  if (redis) {
-    try {
-      const hit = await redis.get<OpenAlexWorkRaw[]>(cacheKey);
-      if (Array.isArray(hit)) {
-        rawWorks = hit;
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  if (!rawWorks) {
-    if (params.direction === "forward") {
+  let rawWorks: OpenAlexWorkRaw[];
+  if (params.direction === "forward") {
       const url = new URL(`${OPENALEX_BASE}/works`);
       url.searchParams.set("filter", `cites:${workId}`);
       url.searchParams.set("sort", "cited_by_count:desc");
       url.searchParams.set("per-page", String(limit));
       url.searchParams.set("select", SELECT_FIELDS);
 
-      const res = await fetch(url.toString(), {
-        headers: openAlexHeaders(),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        throw new Error(`OpenAlex forward snowball failed (${res.status})`);
-      }
-      const data = (await res.json()) as OpenAlexWorksResponse;
+      const data = await getCachedOpenAlexWorks(url.toString());
       rawWorks = data.results ?? [];
-    } else {
+  } else {
       // First fetch seed work's referenced_works
-      const seedRes = await fetch(`${OPENALEX_BASE}/works/${workId}?select=id,referenced_works`, {
-        headers: openAlexHeaders(),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-      if (!seedRes.ok) {
-        throw new Error(`OpenAlex seed lookup failed (${seedRes.status})`);
-      }
-      const seed = (await seedRes.json()) as { referenced_works?: string[] };
+      const seed = await getCachedOpenAlexSeed(
+        `${OPENALEX_BASE}/works/${workId}?select=id,referenced_works`,
+      );
       const refIds = (seed.referenced_works ?? [])
         .map(normalizeOpenAlexWorkId)
         .filter((id): id is string => Boolean(id))
@@ -353,28 +318,12 @@ export async function fetchSnowballPapers(params: {
         batchUrl.searchParams.set("filter", `ids.openalex:${refIds.join("|")}`);
         batchUrl.searchParams.set("per-page", String(refIds.length));
         batchUrl.searchParams.set("select", SELECT_FIELDS);
-        const batchRes = await fetch(batchUrl.toString(), {
-          headers: openAlexHeaders(),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
-        if (!batchRes.ok) {
-          throw new Error(`OpenAlex backward snowball failed (${batchRes.status})`);
-        }
-        const batchData = (await batchRes.json()) as OpenAlexWorksResponse;
+        const batchData = await getCachedOpenAlexWorks(batchUrl.toString());
         rawWorks = batchData.results ?? [];
       }
     }
 
-    if (redis && rawWorks) {
-      try {
-        await redis.set(cacheKey, rawWorks, { ex: SEARCH_CACHE_TTL_SEC });
-      } catch {
-        // Non-fatal
-      }
-    }
-  }
-
-  const worksList = rawWorks ?? [];
+  const worksList = rawWorks;
   const lookup = await matchJournalTiersForBatch({
     openAlexSourceIds: worksList.map((w) => w.primary_location?.source?.id),
     issns: worksList.flatMap((w) => [
@@ -389,7 +338,7 @@ export async function fetchSnowballPapers(params: {
 
 /**
  * Batch-enrich RIS/BibTeX/CSV records by DOI via OpenAlex (`filter=doi:...`,
- * up to 50 DOIs per API call, cached 24h in Redis). Backfills `openAlexId`,
+ * up to 50 DOIs per API call, cached 24h in Next). Backfills `openAlexId`,
  * `oaPdfUrl`, `abstract`, `citationCount`, and `referencedWorks` so Scopus/WoS
  * imports unlock Snowballing and Legal OA PDF parsing automatically.
  */
@@ -407,7 +356,6 @@ export async function enrichCandidatesByDoi(
   const enriched = new Map<string, PaperCandidate>();
   if (uniqueDois.length === 0) return enriched;
 
-  const redis = getRedis();
   const batches: string[][] = [];
   for (let i = 0; i < uniqueDois.length; i += 50) {
     batches.push(uniqueDois.slice(i, i + 50));
@@ -422,34 +370,10 @@ export async function enrichCandidatesByDoi(
       url.searchParams.set("per-page", String(batch.length));
       url.searchParams.set("select", SELECT_FIELDS);
 
-      const cacheKey = `synth:doi-backfill:v1:${createHash("sha256")
-        .update(url.toString())
-        .digest("hex")}`;
-
-      if (redis) {
-        try {
-          const cached = await redis.get<OpenAlexWorkRaw[]>(cacheKey);
-          if (Array.isArray(cached)) {
-            allWorks.push(...cached);
-            return;
-          }
-        } catch {
-          // fall through
-        }
-      }
-
       try {
-        const res = await fetch(url.toString(), {
-          headers: openAlexHeaders(),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
-        if (!res.ok) return;
-        const data = (await res.json()) as OpenAlexWorksResponse;
+        const data = await getCachedOpenAlexWorks(url.toString());
         const list = data.results ?? [];
         allWorks.push(...list);
-        if (redis && list.length > 0) {
-          await redis.set(cacheKey, list, { ex: SEARCH_CACHE_TTL_SEC }).catch(() => {});
-        }
       } catch {
         // Non-fatal: partial enrichment still improves imported records
       }

@@ -70,7 +70,7 @@ describe("V2 Background SEO Enrichment Gates", () => {
     expect(clampSeoEnrichLimit(50)).toBe(50);
   });
 
-  it("requires both a ranked journal tier and >= 3 verified quotes to promote isIndexable", () => {
+  it("requires both a ranked journal tier and >= 2 verified quotes to promote isIndexable", () => {
     const candidate: PaperCandidate = {
       tempId: "W1",
       openAlexId: "W1",
@@ -104,17 +104,21 @@ describe("V2 Background SEO Enrichment Gates", () => {
       },
     };
 
-    const twoVerified: ExtractedCellPayload[] = [
+    const oneVerified: ExtractedCellPayload[] = [
       { columnKey: "a", value: "v", verbatimQuote: "q", sectionHint: null, isQuoteVerified: true },
-      { columnKey: "b", value: "v", verbatimQuote: "q", sectionHint: null, isQuoteVerified: true },
       { columnKey: "c", value: "v", verbatimQuote: null, sectionHint: null, isQuoteVerified: false },
+    ];
+    const twoVerified: ExtractedCellPayload[] = [
+      ...oneVerified,
+      { columnKey: "b", value: "v", verbatimQuote: "q", sectionHint: null, isQuoteVerified: true },
     ];
     const threeVerified: ExtractedCellPayload[] = [
       ...twoVerified,
       { columnKey: "d", value: "v", verbatimQuote: "q", sectionHint: null, isQuoteVerified: true },
     ];
 
-    expect(shouldPromoteWorkIndexable(candidate, twoVerified)).toBe(false);
+    expect(shouldPromoteWorkIndexable(candidate, oneVerified)).toBe(false);
+    expect(shouldPromoteWorkIndexable(candidate, twoVerified)).toBe(true);
     expect(shouldPromoteWorkIndexable(candidate, threeVerified)).toBe(true);
     expect(
       shouldPromoteWorkIndexable({ ...candidate, journalTier: null }, threeVerified),

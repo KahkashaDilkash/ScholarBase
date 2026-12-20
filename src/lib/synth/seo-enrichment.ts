@@ -1,6 +1,6 @@
 import type { Redis } from "@upstash/redis";
 import { getRedisClient } from "@/lib/redis";
-import { aiApiKeys, pickAiApiKey } from "@/lib/ai-keys";
+import { aiApiKeys, hasAvailableAiKey, pickAiApiKey } from "@/lib/ai-keys";
 import prisma from "@/lib/db";
 import { acquireLease, LEASE_TTL_MS } from "@/lib/lease";
 import { createSynthSlug } from "./access";
@@ -13,7 +13,24 @@ import { hasRankedJournalQuality, mergeStructuredSummaries } from "./paper-seo";
 import type { ExtractedCellPayload, PaperCandidate } from "./types";
 
 const LOCK_KEY = "synth:seo-enrich:lock";
+/**
+ * Shards run concurrently, each under its own lease, so a long PDF walk in one
+ * does not idle the others. The shard id only partitions locks; the pool is
+ * consumed atomically with LPOP, so shards never walk the same paper.
+ */
+const MAX_SHARDS = 8;
 const CURSOR_KEY = "synth:seo-enrich:cursor";
+/**
+ * Leftover OpenAlex candidates from the current journal batch, kept as a Redis
+ * list of `{ mode, candidate }` entries. A batch is ~50 works but a run walks
+ * only `limit`, and the cursor used to advance every run, so most of each
+ * batch was discarded unused. A list (not a JSON blob) because several shards
+ * pop from it concurrently: LPOP is atomic, read-modify-write is not.
+ */
+const POOL_KEY = "synth:seo-enrich:pool";
+const POOL_TTL_SECONDS = 60 * 60 * 24 * 7;
+/** Journal batches tried per run while looking for a non-empty pool. */
+const POOL_FILL_ATTEMPTS = 3;
 /** Bounded retry queue for papers whose OA PDF links all failed. */
 const RETRY_KEY = "synth:seo-enrich:retry";
 /**
@@ -23,7 +40,13 @@ const RETRY_KEY = "synth:seo-enrich:retry";
  */
 const RETRY_BATCH = 2;
 const RETRY_MAX_ATTEMPTS = 3;
-const RETRY_MAX_ENTRIES = 200;
+/**
+ * Shared by PDF and AI failures. The AI side adds an entry whenever both
+ * providers refused a paper, so a quota window does not permanently lose
+ * papers whose PDF was fine; 1,000 entries keep weeks of retries without
+ * unbounded Redis growth.
+ */
+const RETRY_MAX_ENTRIES = 1_000;
 const RETRY_TTL_SECONDS = 60 * 60 * 24 * 30;
 /** How long a work whose OA locations all failed stays out of the crawl. */
 const RETRY_AFTER_FAILURE_MS = 30 * 24 * 60 * 60 * 1_000;
@@ -34,8 +57,25 @@ const OPENALEX_POOL_SIZE = 50;
 /**
  * Wall-clock ceiling for the PDF walk. It is now threaded into the fetch as a
  * hard deadline, so a single publisher link cannot overrun it.
+ *
+ * 45 s is sized for the shared web process in production. A local supervised
+ * run can raise it with `SYNTH_PDF_WALK_BUDGET_MS` (clamped to 10 min) so one
+ * run walks far more papers instead of returning to the scheduler.
  */
-const PDF_WALK_BUDGET_MS = 45_000;
+const PDF_WALK_BUDGET_MS = (() => {
+  const raw = Number(process.env.SYNTH_PDF_WALK_BUDGET_MS);
+  if (!Number.isFinite(raw) || raw <= 0) return 45_000;
+  return Math.min(600_000, Math.max(5_000, Math.trunc(raw)));
+})();
+/**
+ * How many OA locations are fetched at once. The walk used to be sequential,
+ * so one slow publisher link could eat the whole wall-clock budget and a run
+ * attempted ~2 papers. Each fetch is I/O-bound, and the per-PDF memory cap
+ * (15 MB) is the only shared resource, so a small pool multiplies throughput
+ * without raising peak memory beyond a few PDFs.
+ */
+const PDF_WALK_CONCURRENCY = 3;
+const PDF_WALK_MAX_CONCURRENCY = 8;
 /**
  * A publisher host that just refused several requests will refuse the next one
  * too. Measured over 6 h in production: eight hosts produced ~1,600 of ~1,900
@@ -47,8 +87,13 @@ const PDF_WALK_BUDGET_MS = 45_000;
 const HOST_FAILURE_KEY_PREFIX = "synth:pdf-host:";
 /** Consecutive refusals before a host is skipped. */
 const HOST_BLOCK_THRESHOLD = 3;
-/** How long a host stays skipped: long enough to cover a crawl cycle. */
-const HOST_BLOCK_TTL_SECONDS = 6 * 60 * 60;
+/**
+ * How long a host stays skipped. A publisher 403 is a property of the host,
+ * not of a paper or a moment, so a day is the useful horizon: a 6 h block let
+ * the same ScienceDirect/Wiley/T&F links back into the walk several times a
+ * day and burn the PDF budget on them.
+ */
+const HOST_BLOCK_TTL_SECONDS = 24 * 60 * 60;
 const MIN_ALL_TIME_CITATIONS = 10;
 const MIN_RECENT_CITATIONS = 5;
 
@@ -192,6 +237,54 @@ function pdfUrlCandidates(candidate: PaperCandidate): string[] {
   );
 }
 
+interface PoolEntry {
+  mode: "all_time" | "recent_2020";
+  candidate: PaperCandidate;
+}
+
+function parsePoolEntry(raw: unknown): PoolEntry | null {
+  try {
+    const value: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!value || typeof value !== "object") return null;
+    const entry = value as { mode?: unknown; candidate?: unknown };
+    const candidate = entry.candidate as PaperCandidate | undefined;
+    if (!candidate || typeof candidate.title !== "string") return null;
+    return {
+      mode: entry.mode === "recent_2020" ? "recent_2020" : "all_time",
+      candidate,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Atomically takes up to `count` entries; concurrent shards never overlap. */
+async function popPoolEntries(redis: Redis, count: number): Promise<PoolEntry[]> {
+  const size = Number(await redis.llen(POOL_KEY).catch(() => 0));
+  const take = Math.min(count, Number.isFinite(size) ? size : 0);
+  if (take <= 0) return [];
+  const raw = await Promise.all(
+    Array.from({ length: take }, () => redis.lpop(POOL_KEY).catch(() => null)),
+  );
+  return raw.map(parsePoolEntry).filter((entry): entry is PoolEntry => entry !== null);
+}
+
+async function pushPoolEntries(
+  redis: Redis,
+  entries: PoolEntry[],
+  position: "head" | "tail",
+): Promise<void> {
+  if (entries.length === 0) return;
+  const payload = entries.map((entry) => JSON.stringify(entry));
+  if (position === "head") {
+    // LPUSH prepends one by one, so reverse first to keep the original order.
+    await redis.lpush(POOL_KEY, ...payload.reverse()).catch(() => {});
+  } else {
+    await redis.rpush(POOL_KEY, ...payload).catch(() => {});
+  }
+  await redis.expire(POOL_KEY, POOL_TTL_SECONDS).catch(() => {});
+}
+
 function parseRetryEntry(raw: unknown): RetryEntry | null {
   try {
     const value: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -298,10 +391,28 @@ export function clampSeoEnrichLimit(raw: number | undefined): number {
   return Math.min(MAX_LIMIT, Math.max(1, Math.floor(raw)));
 }
 
+function clampPdfWalkConcurrency(raw: number | undefined): number {
+  const fromEnv = process.env.SYNTH_PDF_WALK_CONCURRENCY?.trim();
+  const requested = raw ?? (fromEnv ? Number(fromEnv) : Number.NaN);
+  if (!Number.isFinite(requested)) return PDF_WALK_CONCURRENCY;
+  return Math.min(
+    PDF_WALK_MAX_CONCURRENCY,
+    Math.max(1, Math.floor(requested)),
+  );
+}
+
+/**
+ * Minimum deterministically verified verbatim quotes for an indexable page.
+ * Two keeps the page grounded in the source while letting papers that report
+ * only part of the empirical preset through; it was three, which rejected
+ * roughly three quarters of otherwise readable extracts.
+ */
+const MIN_VERIFIED_QUOTES = 2;
+
 /**
  * Pure gate deciding whether a background-enriched paper is strong enough to
  * expose to Google search (`/synth/papers/[slug]`). Requires a top journal
- * quality tier badge AND at least 3 deterministically verified verbatim quotes.
+ * quality tier badge AND at least MIN_VERIFIED_QUOTES verified verbatim quotes.
  */
 export function shouldPromoteWorkIndexable(
   candidate: PaperCandidate,
@@ -309,7 +420,7 @@ export function shouldPromoteWorkIndexable(
 ): boolean {
   if (!hasRankedJournalQuality(candidate.journalTier)) return false;
   const verifiedCount = cells.filter((c) => c.isQuoteVerified).length;
-  return verifiedCount >= 3;
+  return verifiedCount >= MIN_VERIFIED_QUOTES;
 }
 
 /**
@@ -329,6 +440,14 @@ export function isHighSearchQualityCandidate(
 
 export async function runSynthSeoEnrichment(options?: {
   limit?: number;
+  /** OA PDF fetches in flight; defaults to 3 and is clamped to 1..8. */
+  pdfWalkConcurrency?: number;
+  /**
+   * Concurrent worker slot (0..MAX_SHARDS-1). Each slot has its own lease, so
+   * several runs can walk different papers at the same time; the pool itself
+   * is consumed atomically.
+   */
+  shard?: number;
 }): Promise<SynthSeoEnrichResult> {
   // Availability, not a chosen key: the key is picked per attempt below so
   // concurrent papers spread over the pool instead of bursting on one key.
@@ -347,6 +466,21 @@ export async function runSynthSeoEnrichment(options?: {
     };
   }
 
+  // Every key of both providers is in a quota cooldown: walking PDFs now would
+  // only burn the pool on extractions that are guaranteed to fail.
+  const aiAvailable =
+    (hasGeminiKey && hasAvailableAiKey("gemini", "background")) ||
+    (hasGroqKey && hasAvailableAiKey("groq", "background"));
+  if (!aiAvailable) {
+    return {
+      success: true,
+      processed: 0,
+      promotedIndexable: 0,
+      enrichedNoindex: 0,
+      skippedReason: "ai_quota_cooldown",
+    };
+  }
+
   const redis = getRedisClient();
   if (!redis) {
     return { success: false, reason: "redis_unavailable" };
@@ -356,7 +490,15 @@ export async function runSynthSeoEnrichment(options?: {
   if (hasGeminiKey) activeProviders.push("gemini");
   if (hasGroqKey) activeProviders.push("groq");
 
-  const lease = await acquireLease(redis, LOCK_KEY, LEASE_TTL_MS);
+  const shardRaw = Number(options?.shard);
+  const shard = Number.isFinite(shardRaw)
+    ? Math.abs(Math.trunc(shardRaw)) % MAX_SHARDS
+    : 0;
+  const lease = await acquireLease(
+    redis,
+    shard === 0 ? LOCK_KEY : `${LOCK_KEY}:${shard}`,
+    LEASE_TTL_MS,
+  );
   if (!lease) {
     return { success: false, reason: "locked" };
   }
@@ -375,100 +517,134 @@ export async function runSynthSeoEnrichment(options?: {
   };
 
   try {
-    const cursorRaw = await redis.get<number>(CURSOR_KEY).catch(() => 0);
-    const offset = Number.isFinite(cursorRaw) && (cursorRaw ?? 0) >= 0 ? Number(cursorRaw) : 0;
-    const mode: "all_time" | "recent_2020" =
-      Math.floor(offset / 10) % 2 === 0 ? "all_time" : "recent_2020";
-    const minCitations =
-      mode === "all_time" ? MIN_ALL_TIME_CITATIONS : MIN_RECENT_CITATIONS;
-
-    // Select top-ranked journals with OpenAlex IDs (ABDC A*/A, SJR Q1, JCR Q1, Scopus Q1).
-    const topJournals = await prisma.journal.findMany({
-      where: {
-        isDeleted: false,
-        openAlexId: { not: null },
-        OR: [
-          { abdcRanking: { in: ["A_STAR", "A"] } },
-          { sjrQuartile: "Q1" },
-          { jcrQuartile: "Q1" },
-          { scopusQuartile: "Q1" },
-        ],
-      },
-      select: { id: true },
-      orderBy: [{ openAlexCitedByCount: "desc" }, { trendingScore: "desc" }, { id: "asc" }],
-      skip: offset,
-      take: 10,
-    });
-
-    const nextOffset = topJournals.length < 10 ? 0 : offset + 10;
-    await redis.set(CURSOR_KEY, nextOffset).catch(() => {});
-
     // Papers whose PDF links all failed are parked here (bounded, 30-day TTL)
-    // so a later run can retry them instead of losing them forever.
-    const retryRaw = await redis
-      .lrange(RETRY_KEY, 0, RETRY_BATCH - 1)
-      .catch(() => [] as unknown[]);
-    const retryEntries = (Array.isArray(retryRaw) ? retryRaw : [])
-      .map(parseRetryEntry)
-      .filter((entry): entry is RetryEntry => entry !== null);
-    if (retryEntries.length > 0) {
-      await redis.ltrim(RETRY_KEY, retryEntries.length, -1).catch(() => {});
+    // so a later run can retry them instead of losing them forever. LPOP, not
+    // LRANGE+LTRIM: shards run concurrently and must not read the same entries.
+    const retryEntries: RetryEntry[] = [];
+    for (let retryIndex = 0; retryIndex < RETRY_BATCH; retryIndex++) {
+      const raw = await redis.lpop(RETRY_KEY).catch(() => null);
+      if (raw === null || raw === undefined) break;
+      const entry = parseRetryEntry(raw);
+      if (entry) retryEntries.push(entry);
     }
 
-    let qualityPool: PaperCandidate[] = [];
-    if (topJournals.length > 0) {
-      let search;
-      try {
-        search = await searchOpenAlexPapers("", {
-          journalIds: topJournals.map((j) => j.id),
-          openAccessOnly: true,
-          // An OA landing page without indexed full text is a guaranteed
-          // 403/HTML fetch failure, which is what most of the walk was spending
-          // its budget on.
-          hasFulltext: true,
-          ...(mode === "recent_2020" ? { yearFrom: 2020 } : {}),
-          perPage: OPENALEX_POOL_SIZE,
-        });
-      } catch (err) {
-        // OpenAlex is rate-limited, out of budget, or otherwise unreachable.
-        // Skip this run gracefully instead of failing the whole cron with 500;
-        // the next scheduled tick retries when OpenAlex recovers.
-        console.warn(
-          "[synth/seo-enrichment] OpenAlex search unavailable, skipping run",
-          {
-            openAlexId: undefined,
-            reason:
-              err instanceof Error ? err.message : "unknown OpenAlex error",
+    // Consume the persisted OpenAlex batch first; only fetch (and advance the
+    // journal cursor) when it is drained.
+    let mode: "all_time" | "recent_2020" = "all_time";
+    let consumedEntries = await popPoolEntries(redis, limit);
+    if (consumedEntries.length === 0) {
+      for (
+        let fillAttempt = 0;
+        fillAttempt < POOL_FILL_ATTEMPTS;
+        fillAttempt++
+      ) {
+        const cursorRaw = await redis.get<number>(CURSOR_KEY).catch(() => 0);
+        const offset =
+          Number.isFinite(cursorRaw) && (cursorRaw ?? 0) >= 0
+            ? Number(cursorRaw)
+            : 0;
+        mode = Math.floor(offset / 10) % 2 === 0 ? "all_time" : "recent_2020";
+        const minCitations =
+          mode === "all_time" ? MIN_ALL_TIME_CITATIONS : MIN_RECENT_CITATIONS;
+
+        // Select top-ranked journals with OpenAlex IDs (ABDC A*/A, SJR Q1, JCR Q1, Scopus Q1).
+        const topJournals = await prisma.journal.findMany({
+          where: {
+            isDeleted: false,
+            openAlexId: { not: null },
+            OR: [
+              { abdcRanking: { in: ["A_STAR", "A"] } },
+              { sjrQuartile: "Q1" },
+              { jcrQuartile: "Q1" },
+              { scopusQuartile: "Q1" },
+            ],
           },
+          select: { id: true },
+          orderBy: [
+            { openAlexCitedByCount: "desc" },
+            { trendingScore: "desc" },
+            { id: "asc" },
+          ],
+          skip: offset,
+          take: 10,
+        });
+        if (topJournals.length === 0) {
+          // End of the journal list: wrap around and let the next attempt
+          // start from the top.
+          await redis.set(CURSOR_KEY, 0).catch(() => {});
+          continue;
+        }
+
+        let search;
+        try {
+          search = await searchOpenAlexPapers("", {
+            journalIds: topJournals.map((j) => j.id),
+            openAccessOnly: true,
+            // An OA landing page without indexed full text is a guaranteed
+            // 403/HTML fetch failure, which is what most of the walk was spending
+            // its budget on.
+            hasFulltext: true,
+            ...(mode === "recent_2020" ? { yearFrom: 2020 } : {}),
+            perPage: OPENALEX_POOL_SIZE,
+          });
+        } catch (err) {
+          // OpenAlex is rate-limited, out of budget, or otherwise unreachable.
+          // Skip this run gracefully instead of failing the whole cron with 500;
+          // the next scheduled tick retries when OpenAlex recovers.
+          console.warn(
+            "[synth/seo-enrichment] OpenAlex search unavailable, skipping run",
+            {
+              openAlexId: undefined,
+              reason:
+                err instanceof Error ? err.message : "unknown OpenAlex error",
+            },
+          );
+          return {
+            success: true,
+            processed: 0,
+            promotedIndexable: 0,
+            enrichedNoindex: 0,
+            mode,
+            skippedReason: "openalex_unavailable",
+          };
+        }
+
+        // Advance only after a successful search: a failed OpenAlex call must
+        // not skip this journal batch forever.
+        const nextOffset = topJournals.length < 10 ? 0 : offset + 10;
+        await redis.set(CURSOR_KEY, nextOffset).catch(() => {});
+
+        const qualityPool = search.results.filter((c) =>
+          isHighSearchQualityCandidate(c, minCitations),
         );
-        return {
-          success: true,
-          processed: 0,
-          promotedIndexable: 0,
-          enrichedNoindex: 0,
-          mode,
-          skippedReason: "openalex_unavailable",
-        };
+        if (qualityPool.length > 0) {
+          await pushPoolEntries(
+            redis,
+            qualityPool.map((candidate) => ({ mode, candidate })),
+            "tail",
+          );
+          break;
+        }
       }
-      qualityPool = search.results.filter((c) =>
-        isHighSearchQualityCandidate(c, minCitations),
-      );
+      consumedEntries = await popPoolEntries(redis, limit);
     }
 
-    if (qualityPool.length === 0 && retryEntries.length === 0) {
+    if (consumedEntries.length === 0 && retryEntries.length === 0) {
       return {
         success: true,
         processed: 0,
         promotedIndexable: 0,
         enrichedNoindex: 0,
         mode,
-        skippedReason:
-          topJournals.length === 0 ? "no_top_journals" : "no_quality_oa_candidates",
+        skippedReason: "no_quality_oa_candidates",
       };
     }
 
+    mode = consumedEntries[0]?.mode ?? mode;
+    const consumedCandidates = consumedEntries.map((entry) => entry.candidate);
+
     const poolIds = [
-      ...qualityPool.map((c) => c.openAlexId),
+      ...consumedCandidates.map((c) => c.openAlexId),
       ...retryEntries.map((entry) => entry.candidate.openAlexId),
     ].filter((id): id is string => Boolean(id));
 
@@ -504,7 +680,7 @@ export async function runSynthSeoEnrichment(options?: {
         )
         .map((e) => e.openAlexId as string),
     );
-    const unenriched = qualityPool.filter(
+    const unenriched = consumedCandidates.filter(
       (c) =>
         c.openAlexId &&
         !alreadyEnrichedSet.has(c.openAlexId) &&
@@ -556,12 +732,12 @@ export async function runSynthSeoEnrichment(options?: {
     }
 
     // Walk un-enriched candidates until `limit` candidate papers have been
-    // attempted or readable OA PDFs are extracted
-    // in memory (so blocked 403/HTML links don't abort the run at 0). Each
-    // candidate may expose several OA locations; try them in order before
-    // declaring the paper lost. Bounded by both the attempt count and the
-    // wall-clock budget: this loop is the only place the cron does CPU-bound
-    // work in the shared web process.
+    // attempted or readable OA PDFs are extracted in memory (so blocked
+    // 403/HTML links don't abort the run at 0). Each candidate may expose
+    // several OA locations; try them in order before declaring the paper lost.
+    // Bounded by the attempt count, the wall-clock budget and a small fetch
+    // pool: this is the only place the cron does CPU-bound work in the shared
+    // web process.
     const readyPapers: Array<{ candidate: PaperCandidate; cleanedText: string }> = [];
     const failedCandidates: PaperCandidate[] = [];
     const failureReasons = new Map<string, string>();
@@ -569,9 +745,10 @@ export async function runSynthSeoEnrichment(options?: {
     const exhaustedKeys = new Set<string>();
     const walkStartedAt = Date.now();
     const walkDeadlineAt = walkStartedAt + PDF_WALK_BUDGET_MS;
+    const walkConcurrency = clampPdfWalkConcurrency(options?.pdfWalkConcurrency);
     let budgetHit = false;
-    for (const candidate of queue.slice(0, limit)) {
-      if (budgetHit) break;
+
+    const walkCandidate = async (candidate: PaperCandidate): Promise<void> => {
       const pdfUrls = pdfUrlCandidates(candidate);
       const candidateKey = candidate.openAlexId ?? candidate.tempId;
       const permanentUrls = permanentUrlsById.get(candidateKey) ?? new Set<string>();
@@ -583,7 +760,7 @@ export async function runSynthSeoEnrichment(options?: {
           exhaustedKeys.add(candidateKey);
           permanentUrlsById.set(candidateKey, permanentUrls);
         }
-        continue;
+        return;
       }
       // Skip hosts that just refused us: the attempt would spend a timeout and
       // could not succeed. The paper is deferred, not exhausted, so it comes
@@ -596,20 +773,22 @@ export async function runSynthSeoEnrichment(options?: {
       if (fetchableUrls.length === 0) {
         failedCandidates.push(candidate);
         permanentUrlsById.set(candidateKey, permanentUrls);
-        continue;
+        return;
       }
 
       let extracted = false;
       let urlsTried = 0;
 
       for (const pdfUrl of fetchableUrls) {
-        if (Date.now() > walkDeadlineAt) {
-          console.warn(
-            "[synth/seo-enrichment] PDF walk time budget reached; deferring the rest to the next run",
-            { attempts: attemptedKeys.size, pdfFailed },
-          );
-          budgetHit = true;
-          break;
+        if (budgetHit || Date.now() > walkDeadlineAt) {
+          if (!budgetHit) {
+            budgetHit = true;
+            console.warn(
+              "[synth/seo-enrichment] PDF walk time budget reached; deferring the rest to the next run",
+              { attempts: attemptedKeys.size, pdfFailed },
+            );
+          }
+          return;
         }
         const host = hostOf(pdfUrl) ?? "invalid";
         attemptedKeys.add(candidateKey);
@@ -646,7 +825,51 @@ export async function runSynthSeoEnrichment(options?: {
           exhaustedKeys.add(candidateKey);
         }
       }
-      if (readyPapers.length >= limit) break;
+    };
+
+    const candidatesToWalk = queue.slice(0, limit);
+    let nextCandidateIndex = 0;
+    const walkWorker = async (): Promise<void> => {
+      while (!budgetHit && readyPapers.length < limit) {
+        const index = nextCandidateIndex++;
+        if (index >= candidatesToWalk.length) return;
+        await walkCandidate(candidatesToWalk[index]);
+      }
+    };
+    await Promise.all(
+      Array.from(
+        { length: Math.min(walkConcurrency, candidatesToWalk.length) },
+        () => walkWorker(),
+      ),
+    );
+
+    // Candidates the budget never reached were consumed from the pool but not
+    // attempted: put them back at its head so the next run starts with them.
+    const consumedKeys = new Set(
+      consumedCandidates.map((c) => c.openAlexId ?? c.tempId),
+    );
+    const handledKeys = new Set<string>([
+      ...attemptedKeys,
+      ...failedCandidates.map((c) => c.openAlexId ?? c.tempId),
+      ...readyPapers.map((p) => p.candidate.openAlexId ?? p.candidate.tempId),
+    ]);
+    // Retry-queue entries are requeued by the block below, so only pool-owned
+    // candidates come back here. A candidate with no OA location is dropped:
+    // re-adding it would surface it on every run forever.
+    const unwalkedCandidates = candidatesToWalk.filter((candidate) => {
+      const key = candidate.openAlexId ?? candidate.tempId;
+      return (
+        consumedKeys.has(key) &&
+        !handledKeys.has(key) &&
+        pdfUrlCandidates(candidate).length > 0
+      );
+    });
+    if (unwalkedCandidates.length > 0) {
+      await pushPoolEntries(
+        redis,
+        unwalkedCandidates.map((candidate) => ({ mode, candidate })),
+        "head",
+      );
     }
 
     // Re-queue everything that did not yield text so the next run tries the
@@ -747,6 +970,11 @@ export async function runSynthSeoEnrichment(options?: {
 
     const columns = EXTRACTION_PRESETS.empirical_quant.columns;
 
+    // Papers whose PDF was readable but whose extraction failed on every
+    // provider are put back in the retry queue: the failure is usually a
+    // quota window, not the paper, and dropping them wastes the PDF fetch.
+    const aiFailedCandidates: PaperCandidate[] = [];
+
     // Distribute papers across active AI providers (Gemini & Groq) in parallel,
     // with automatic cross-provider fallback if one fails or hits 429.
     const extractionResults = await Promise.all(
@@ -781,9 +1009,32 @@ export async function runSynthSeoEnrichment(options?: {
         aiFailed++;
         const reason = classifyAiError(lastError);
         aiFailedReasons[reason] = (aiFailedReasons[reason] ?? 0) + 1;
+        aiFailedCandidates.push(candidate);
         return null;
       }),
     );
+
+    if (aiFailedCandidates.length > 0) {
+      const aiRequeue: RetryEntry[] = [];
+      for (const candidate of aiFailedCandidates) {
+        const key = candidate.openAlexId ?? candidate.tempId;
+        const attempts = (attemptsById.get(key) ?? 0) + 1;
+        if (attempts > RETRY_MAX_ATTEMPTS) continue;
+        requeuedKeys.add(key);
+        aiRequeue.push({
+          candidate,
+          attempts,
+          permanentUrls: Array.from(permanentUrlsById.get(key) ?? []),
+        });
+      }
+      if (aiRequeue.length > 0) {
+        await redis
+          .rpush(RETRY_KEY, ...aiRequeue.map((entry) => JSON.stringify(entry)))
+          .catch(() => {});
+        await redis.ltrim(RETRY_KEY, -RETRY_MAX_ENTRIES, -1).catch(() => {});
+        await redis.expire(RETRY_KEY, RETRY_TTL_SECONDS).catch(() => {});
+      }
+    }
 
     const candidateOpenAlexIds = extractionResults
       .map((item) => item?.candidate.openAlexId)
@@ -809,8 +1060,8 @@ export async function runSynthSeoEnrichment(options?: {
         (cell) => cell.isQuoteVerified,
       ).length;
 
-      // Only persist papers that pass both top-tier journal quality and >= 3
-      // verbatim-quote checks so the database holds high-value indexable pages only.
+      // Only persist papers that pass both top-tier journal quality and the
+      // verified-quote minimum so the database holds high-value indexable pages.
       if (!shouldPromoteWorkIndexable(candidate, cells)) {
         skippedUnverified++;
         continue;

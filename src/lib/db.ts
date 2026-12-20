@@ -100,7 +100,13 @@ const getPool = () => {
       // Uses application pool limit or defaults to 10
       max: Number(process.env.DB_POOL_MAX ?? 10),
       idleTimeoutMillis: 15000,
-      connectionTimeoutMillis: 10000,
+      // Env-overridable: a local run reaches the database through an SSH
+      // tunnel, where 10 s is tight under load. Production keeps the default.
+      connectionTimeoutMillis: Number(
+        process.env.DB_CONNECT_TIMEOUT_MS ?? 10_000,
+      ),
+      // Keep the tunneled/NAT'ed TCP connection alive while idle.
+      keepAlive: true,
       allowExitOnIdle: true,
       ssl: sslConfig, // Stays undefined for internal Docker traffic
       ...(statementTimeout !== undefined

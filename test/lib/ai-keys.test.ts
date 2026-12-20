@@ -10,6 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   aiApiKeys,
   callWithAiKeyRotation,
+  hasAvailableAiKey,
+  isDailyQuotaError,
+  isKeyLevelError,
   isQuotaError,
   isRetryableAiError,
   pickAiApiKey,
@@ -151,6 +154,64 @@ describe("ai-keys", () => {
     ]);
   });
 
+  it("rotates past a restricted key instead of failing the provider", async () => {
+    Object.assign(process.env, {
+      GEMINI_API_KEY: "restricted",
+      GEMINI_API_KEY_1: "healthy",
+    });
+    const attempt = vi.fn(async (key: string) => {
+      if (key === "restricted") {
+        throw new Error(
+          "Gemini request failed (400): Organization has been restricted.",
+        );
+      }
+      return key;
+    });
+
+    await expect(
+      callWithAiKeyRotation("gemini", "restricted", attempt),
+    ).resolves.toBe("healthy");
+    expect(attempt.mock.calls.map(([key]) => key)).toEqual([
+      "restricted",
+      "healthy",
+    ]);
+  });
+
+  it("parks a restricted key so the picker stops choosing it", async () => {
+    Object.assign(process.env, { GEMINI_API_KEY: "k1", GEMINI_API_KEY_1: "k2" });
+
+    await callWithAiKeyRotation("gemini", "k1", async (key) => {
+      if (key === "k1") throw new Error("API key is invalid (401)");
+      return key;
+    });
+
+    expect(pickAiApiKey("gemini")).toBe("k2");
+  });
+
+  it("parks a daily-exhausted key longer than a per-minute one", () => {
+    // The classification is what the rotation acts on: "per day" means the key
+    // is gone for the day, not for the next minute.
+    expect(
+      isDailyQuotaError(
+        new Error(
+          "Gemini rate limit reached (429): quota exceeded: requests per day",
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      isDailyQuotaError(new Error("Groq rate limit reached (429): per minute")),
+    ).toBe(false);
+    expect(isDailyQuotaError(new Error("AI model returned invalid JSON."))).toBe(
+      false,
+    );
+
+    expect(isKeyLevelError(new Error("API key is invalid (401)"))).toBe(true);
+    expect(
+      isKeyLevelError(new Error("Organization has been restricted (400)")),
+    ).toBe(true);
+    expect(isKeyLevelError(new Error("Gemini request failed (503)"))).toBe(false);
+  });
+
   it("does not retry an error that another key cannot fix", async () => {
     Object.assign(process.env, { GEMINI_API_KEY: "a", GEMINI_API_KEY_1: "b" });
     const attempt = vi.fn(async () => {
@@ -184,6 +245,19 @@ describe("ai-keys", () => {
     });
 
     expect(pickAiApiKey("gemini")).toBe("k2");
+  });
+
+  it("reports when every key is cooling down", async () => {
+    Object.assign(process.env, { GEMINI_API_KEY: "k1", GEMINI_API_KEY_1: "k2" });
+    expect(hasAvailableAiKey("gemini")).toBe(true);
+
+    // Both keys answer 429, so the next request has nothing to try.
+    await expect(
+      callWithAiKeyRotation("gemini", "k1", async () => {
+        throw new Error("429 quota exceeded");
+      }),
+    ).rejects.toThrow("429");
+    expect(hasAvailableAiKey("gemini")).toBe(false);
   });
 
   it("throws the last error when every key is exhausted", async () => {

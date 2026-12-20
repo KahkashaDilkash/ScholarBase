@@ -44,6 +44,17 @@ const MAX_NUMBERED_KEYS = 20;
 /** How long a key that answered `429`/quota is passed over. Gemini's free
  * limits are mostly per minute, so a minute is enough to stop hammering. */
 const KEY_COOLDOWN_MS = 60_000;
+/**
+ * A 429 that says the *daily* allowance is gone does not recover in a minute:
+ * retrying it every 60 s burns the whole pool in seconds. Park it for an hour
+ * so the remaining keys (and the next scheduled tick) get the requests.
+ */
+const KEY_DAILY_COOLDOWN_MS = 60 * 60 * 1_000;
+/**
+ * A key the provider calls invalid or restricted will never work again in this
+ * process, so it is parked for hours instead of a minute.
+ */
+const KEY_DEAD_COOLDOWN_MS = 6 * 60 * 60 * 1_000;
 
 type RotationState = {
   cursor: number;
@@ -126,6 +137,23 @@ export function pickAiApiKey(
   return key;
 }
 
+/**
+ * `true` when at least one key of the pool is not cooling down, i.e. a request
+ * has a real chance of succeeding. Callers use it to skip work whose only
+ * possible outcome is a fresh 429 (for example walking a PDF just to fail the
+ * extraction afterwards).
+ */
+export function hasAvailableAiKey(
+  provider: AiProvider,
+  scope: AiKeyScope = "all",
+): boolean {
+  const keys = aiApiKeys(provider, scope);
+  if (keys.length === 0) return false;
+  const { cooldownUntil } = state();
+  const now = Date.now();
+  return keys.some((key) => (cooldownUntil.get(key) ?? 0) <= now);
+}
+
 /** `true` for the provider errors that a different key can fix. */
 export function isQuotaError(error: unknown): boolean {
   const message = (
@@ -135,6 +163,39 @@ export function isQuotaError(error: unknown): boolean {
     message.includes("429") ||
     message.includes("rate limit") ||
     message.includes("quota")
+  );
+}
+
+/**
+ * `true` when the provider rejected the *key* (invalid, revoked, restricted
+ * organization, 401/403), not the request. Another key can fix it, so rotation
+ * must move on instead of failing the whole provider.
+ *
+ * A generic 400 stays out: it is usually a malformed prompt or an oversized
+ * request, and retrying it on every key would multiply the load for nothing.
+ */
+export function isKeyLevelError(error: unknown): boolean {
+  const message = (
+    error instanceof Error ? error.message : String(error)
+  ).toLowerCase();
+  return (
+    /\b(?:401|403)\b/.test(message) ||
+    message.includes("api key not valid") ||
+    message.includes("api_key_invalid") ||
+    message.includes("invalid api key") ||
+    message.includes("organization has been restricted") ||
+    message.includes("permission denied")
+  );
+}
+
+/** A quota error whose message says the daily allowance, not the per-minute one. */
+export function isDailyQuotaError(error: unknown): boolean {
+  if (!isQuotaError(error)) return false;
+  const message = (
+    error instanceof Error ? error.message : String(error)
+  ).toLowerCase();
+  return /per day|daily|\brpd\b|requests? per day|quota.*(?:day|daily)/.test(
+    message,
   );
 }
 
@@ -177,8 +238,16 @@ export async function callWithAiKeyRotation<T>(
       return await attempt(candidate);
     } catch (error) {
       lastError = error;
+      if (isKeyLevelError(error)) {
+        state().cooldownUntil.set(candidate, Date.now() + KEY_DEAD_COOLDOWN_MS);
+        continue;
+      }
       if (!isQuotaError(error)) throw error;
-      state().cooldownUntil.set(candidate, Date.now() + KEY_COOLDOWN_MS);
+      state().cooldownUntil.set(
+        candidate,
+        Date.now() +
+          (isDailyQuotaError(error) ? KEY_DAILY_COOLDOWN_MS : KEY_COOLDOWN_MS),
+      );
     }
   }
   throw lastError;

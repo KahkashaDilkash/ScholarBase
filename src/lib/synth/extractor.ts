@@ -103,7 +103,11 @@ async function requestGeminiJson(prompt: string, apiKey: string): Promise<unknow
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     if (res.status === 429) {
-      throw new Error("Gemini rate limit reached (429). Wait a few seconds or supply a BYOK key.");
+      // Keep the provider body: it is the only place "per day" vs "per minute"
+      // appears, and the key rotation parks daily-exhausted keys much longer.
+      throw new Error(
+        `Gemini rate limit reached (429): ${body.slice(0, 200)}`,
+      );
     }
     throw new Error(`Gemini request failed (${res.status}): ${body.slice(0, 220)}`);
   }
@@ -161,7 +165,7 @@ async function requestGroqJson(prompt: string, apiKey: string): Promise<unknown>
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     if (res.status === 429) {
-      throw new Error("Groq rate limit reached (429).");
+      throw new Error(`Groq rate limit reached (429): ${body.slice(0, 200)}`);
     }
     throw new Error(`Groq request failed (${res.status}): ${body.slice(0, 220)}`);
   }
@@ -221,6 +225,7 @@ export async function extractGroundedMatrixCells(params: {
   const prompt = `You are a rigorous systematic literature review extraction assistant.
 Extract ONLY facts explicitly stated in the provided academic paper text below (${params.sourceBasis === "ABSTRACT_ONLY" ? "ABSTRACT ONLY" : "FULL TEXT"}).
 Never invent sample sizes, software tools, p-values, or findings. If a field is not stated in the text, set value to "Not reported in provided text" and verbatimQuote to null.
+verbatimQuote must be ONE contiguous span copied exactly from the Paper Text below: no ellipses ("..."), no bracketed edits, no paraphrase, and no joining of sentences from different sections. When the supporting text is spread across the paper, quote the single most specific span.
 
 Paper Title: ${params.title}
 

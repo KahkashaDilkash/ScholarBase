@@ -148,12 +148,15 @@ export function createCachedPage<TRow, TArgs extends unknown[]>(
 export function createCachedValue<TValue, TArgs extends unknown[]>(
   tag: string,
   loadValue: (...args: TArgs) => Promise<TValue>,
-  options: { keyParts?: readonly string[] } = {},
+  options: {
+    keyParts?: readonly string[];
+    revalidateSeconds?: number | false;
+  } = {},
 ) {
-  const { keyParts = [] } = options;
+  const { keyParts = [], revalidateSeconds = LIST_REVALIDATE_SECONDS } = options;
 
   return unstable_cache(loadValue, [tag, ...keyParts], {
     tags: [tag],
-    revalidate: LIST_REVALIDATE_SECONDS,
+    revalidate: revalidateSeconds,
   });
 }

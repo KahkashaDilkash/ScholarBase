@@ -8,7 +8,7 @@ import { runSynthSeoEnrichment } from "@/lib/synth/seo-enrichment";
 export const runtime = "nodejs";
 export const revalidate = 0;
 
-function parseLimit(value: string | null): number | undefined {
+function parseNumber(value: string | null): number | undefined {
   if (!value) return undefined;
   const n = Number(value);
   return Number.isFinite(n) ? n : undefined;
@@ -22,9 +22,16 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  const limit = parseNumber(request.nextUrl.searchParams.get("limit"));
+  // Worker slot, not data: it only partitions the Redis leases and the
+  // process-wide heavy-job guard.
+  const shardRaw = parseNumber(request.nextUrl.searchParams.get("shard"));
+  const shard =
+    shardRaw === undefined ? undefined : Math.abs(Math.trunc(shardRaw));
+
   // PDF download + PDF.js parsing pegs the shared web process; never run it
   // alongside another heavy job. The schedule retries on the next tick.
-  const release = tryAcquireHeavyJob("enrich-synth-papers");
+  const release = tryAcquireHeavyJob("enrich-synth-papers", shard);
   if (!release) {
     // Not a failure: another heavy job is already using the process, and the
     // next tick picks up the same cursor. 202 keeps the Coolify dashboard green
@@ -41,9 +48,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const startedAt = performance.now();
-    const result = await runSynthSeoEnrichment({
-      limit: parseLimit(request.nextUrl.searchParams.get("limit")),
-    });
+    const result = await runSynthSeoEnrichment({ limit, shard });
 
     // One greppable line per run: this job does PDF.js parsing inside the web
     // process, so its duration is the first thing to check after a 524.

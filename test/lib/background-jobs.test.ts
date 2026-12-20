@@ -34,6 +34,22 @@ describe("heavy background job guard", () => {
     next?.();
   });
 
+  it("lets shards of one job run together, but never with another job or a duplicate slot", () => {
+    const first = tryAcquireHeavyJob("enrich-synth-papers", 0);
+    const second = tryAcquireHeavyJob("enrich-synth-papers", 1);
+
+    expect(first).toBeTypeOf("function");
+    expect(second).toBeTypeOf("function");
+    // Same slot twice, an unsharded run, and a different job all stay out.
+    expect(tryAcquireHeavyJob("enrich-synth-papers", 0)).toBeNull();
+    expect(tryAcquireHeavyJob("enrich-synth-papers")).toBeNull();
+    expect(tryAcquireHeavyJob("embed-content", 2)).toBeNull();
+
+    first?.();
+    second?.();
+    expect(currentHeavyJob()).toBeNull();
+  });
+
   it("frees the queue when the job throws, so one failure cannot wedge crons", () => {
     const run = () => {
       const release = tryAcquireHeavyJob("enrich-synth-papers");

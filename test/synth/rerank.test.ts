@@ -16,8 +16,8 @@ vi.mock("@/lib/synth/access", () => ({
   assertProjectRole: (...args: unknown[]) => assertProjectRoleMock(...args),
 }));
 
-vi.mock("@upstash/redis", () => ({
-  Redis: { fromEnv: () => null },
+vi.mock("next/cache", () => ({
+  unstable_cache: (fn: unknown) => fn,
 }));
 
 import { rerankProjectQueue } from "@/lib/synth/rerank";

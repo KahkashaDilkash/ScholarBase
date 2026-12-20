@@ -4,11 +4,15 @@ import type { ExtractedCellPayload, PaperCandidate } from "@/lib/synth/types";
 const redisGetMock = vi.fn();
 const redisSetMock = vi.fn();
 const redisDelMock = vi.fn();
-const redisLrangeMock = vi.fn();
+const redisLpopMock = vi.fn();
+const redisLpushMock = vi.fn();
+const redisLlenMock = vi.fn();
 const redisLtrimMock = vi.fn();
 const redisRpushMock = vi.fn();
 const redisExpireMock = vi.fn();
 const redisIncrMock = vi.fn();
+/** In-memory backing for the Redis list commands the enrichment uses. */
+const listStore = new Map<string, string[]>();
 
 const journalFindManyMock = vi.fn();
 const workFindManyMock = vi.fn();
@@ -28,7 +32,9 @@ vi.mock("@upstash/redis", () => ({
       get: (...args: unknown[]) => redisGetMock(...args),
       set: (...args: unknown[]) => redisSetMock(...args),
       del: (...args: unknown[]) => redisDelMock(...args),
-      lrange: (...args: unknown[]) => redisLrangeMock(...args),
+      lpop: (...args: unknown[]) => redisLpopMock(...args),
+      lpush: (...args: unknown[]) => redisLpushMock(...args),
+      llen: (...args: unknown[]) => redisLlenMock(...args),
       ltrim: (...args: unknown[]) => redisLtrimMock(...args),
       rpush: (...args: unknown[]) => redisRpushMock(...args),
       expire: (...args: unknown[]) => redisExpireMock(...args),
@@ -137,12 +143,41 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
     process.env.GEMINI_API_KEY_1 = "gem-test-key";
     process.env.GROQ_API_KEY_1 = "groq-test-key";
 
+    listStore.clear();
     redisGetMock.mockResolvedValue(null);
     redisSetMock.mockResolvedValue("OK");
     redisDelMock.mockResolvedValue(1);
-    redisLrangeMock.mockResolvedValue([]);
-    redisLtrimMock.mockResolvedValue("OK");
-    redisRpushMock.mockResolvedValue(1);
+    redisLlenMock.mockImplementation(
+      async (key: string) => (listStore.get(key) ?? []).length,
+    );
+    redisLpopMock.mockImplementation(
+      async (key: string) => (listStore.get(key) ?? []).shift() ?? null,
+    );
+    redisLpushMock.mockImplementation(
+      async (key: string, ...values: string[]) => {
+        const list = listStore.get(key) ?? [];
+        for (const value of values) list.unshift(String(value));
+        listStore.set(key, list);
+        return list.length;
+      },
+    );
+    redisRpushMock.mockImplementation(
+      async (key: string, ...values: string[]) => {
+        const list = listStore.get(key) ?? [];
+        list.push(...values.map(String));
+        listStore.set(key, list);
+        return list.length;
+      },
+    );
+    redisLtrimMock.mockImplementation(
+      async (key: string, start: number, stop: number) => {
+        const list = listStore.get(key) ?? [];
+        const from = start < 0 ? Math.max(0, list.length + start) : start;
+        const to = stop < 0 ? list.length + stop : stop;
+        listStore.set(key, list.slice(from, to + 1));
+        return "OK";
+      },
+    );
     redisExpireMock.mockResolvedValue(1);
     redisIncrMock.mockResolvedValue(1);
 
@@ -379,7 +414,7 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
       openAlexId: "W-RETRY",
       oaPdfUrl: "https://retry.test/paper.pdf",
     });
-    redisLrangeMock.mockResolvedValue([
+    listStore.set("synth:seo-enrich:retry", [
       JSON.stringify({ candidate: queued, attempts: 1 }),
     ]);
     searchOpenAlexPapersMock.mockResolvedValue({
@@ -466,7 +501,7 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
   });
 
   it("walks fresh candidates before queued retries", async () => {
-    redisLrangeMock.mockResolvedValue([
+    listStore.set("synth:seo-enrich:retry", [
       JSON.stringify({
         candidate: makeCandidate({
           openAlexId: "W-OLD",
@@ -591,9 +626,126 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
     // No PDF walk or AI extraction happened.
     expect(extractOaPdfInMemoryMock).not.toHaveBeenCalled();
     expect(extractGroundedMatrixCellsMock).not.toHaveBeenCalled();
+    // The journal batch must not be skipped forever just because OpenAlex
+    // failed once.
+    expect(redisSetMock).not.toHaveBeenCalledWith(
+      "synth:seo-enrich:cursor",
+      expect.anything(),
+    );
   });
 
-  it("stops walking PDFs once the wall-clock budget is spent", async () => {    searchOpenAlexPapersMock.mockResolvedValue({
+  it("keeps the rest of the OpenAlex batch for the next run", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [1, 2, 3].map((n) =>
+        makeCandidate({
+          openAlexId: `W-BATCH-${n}`,
+          oaPdfUrl: `https://ok.test/${n}.pdf`,
+        }),
+      ),
+      totalOpenAlexHits: 3,
+      filteredCount: 3,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock.mockResolvedValue({
+      cleanedText: "Paper body",
+      pageCount: 9,
+      wordCount: 3000,
+      strippedReferences: true,
+    });
+    extractGroundedMatrixCellsMock.mockResolvedValue(makeVerifiedCells(4));
+
+    await runSynthSeoEnrichment({ limit: 1 });
+
+    const stored = (listStore.get("synth:seo-enrich:pool") ?? []).map(
+      (raw) => JSON.parse(raw) as { mode: string; candidate: { openAlexId: string } },
+    );
+    expect(stored.map((entry) => entry.candidate.openAlexId)).toEqual([
+      "W-BATCH-2",
+      "W-BATCH-3",
+    ]);
+    expect(stored[0]?.mode).toBe("all_time");
+
+    // The next run drains the stored pool instead of querying OpenAlex again.
+    searchOpenAlexPapersMock.mockClear();
+    await runSynthSeoEnrichment({ limit: 1 });
+
+    expect(searchOpenAlexPapersMock).not.toHaveBeenCalled();
+    expect(extractOaPdfInMemoryMock).toHaveBeenLastCalledWith(
+      "https://ok.test/2.pdf",
+      expect.objectContaining({ deadlineAt: expect.any(Number) }),
+    );
+  });
+
+  it("gives each shard its own lease", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [],
+      totalOpenAlexHits: 0,
+      filteredCount: 0,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+
+    await runSynthSeoEnrichment({ limit: 1, shard: 0 });
+    await runSynthSeoEnrichment({ limit: 1, shard: 2 });
+
+    const lockKeys = redisSetMock.mock.calls
+      .map(([key]) => String(key))
+      .filter((key) => key.startsWith("synth:seo-enrich:lock"));
+    expect(lockKeys).toEqual([
+      "synth:seo-enrich:lock",
+      "synth:seo-enrich:lock:2",
+    ]);
+  });
+
+  it("fetches OA locations concurrently instead of one at a time", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [1, 2].map((n) =>
+        makeCandidate({
+          openAlexId: `W-CONCURRENT-${n}`,
+          oaPdfUrl: `https://ok${n}.test/paper.pdf`,
+        }),
+      ),
+      totalOpenAlexHits: 2,
+      filteredCount: 2,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    extractOaPdfInMemoryMock.mockImplementation(async () => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise<void>((resolve) => queueMicrotask(resolve));
+      inFlight -= 1;
+      return {
+        cleanedText: "Concurrent paper body",
+        pageCount: 9,
+        wordCount: 3000,
+        strippedReferences: true,
+      };
+    });
+    extractGroundedMatrixCellsMock.mockResolvedValue(makeVerifiedCells(4));
+
+    const res = await runSynthSeoEnrichment({ limit: 2 });
+
+    expect(maxInFlight).toBe(2);
+    expect(extractOaPdfInMemoryMock).toHaveBeenCalledTimes(2);
+    expect(res).toMatchObject({ success: true, processed: 2 });
+  });
+
+  it("stops walking PDFs once the wall-clock budget is spent", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
       results: Array.from({ length: 4 }, (_, idx) =>
         makeCandidate({
           openAlexId: `W-SLOW-${idx}`,
@@ -619,7 +771,7 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     try {
-      const res = await runSynthSeoEnrichment({ limit: 2 });
+      const res = await runSynthSeoEnrichment({ limit: 2, pdfWalkConcurrency: 1 });
 
       expect(extractOaPdfInMemoryMock).toHaveBeenCalledTimes(1);
       expect(res).toMatchObject({
@@ -632,6 +784,12 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
         expect.stringContaining("PDF walk time budget reached"),
         expect.anything(),
       );
+      // The candidate the budget never reached goes back to the pool instead
+      // of being consumed and lost.
+      const poolHead = JSON.parse(
+        listStore.get("synth:seo-enrich:pool")?.[0] ?? "{}",
+      ) as { candidate?: { openAlexId?: string } };
+      expect(poolHead.candidate?.openAlexId).toBe("W-SLOW-1");
     } finally {
       nowSpy.mockRestore();
       warnSpy.mockRestore();
@@ -749,7 +907,8 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
       new Error("Could not retrieve Open Access PDF (HTTP 403)."),
     );
 
-    const res = await runSynthSeoEnrichment({ limit: 4 });
+    // One fetch at a time keeps the refusal counter deterministic.
+    const res = await runSynthSeoEnrichment({ limit: 4, pdfWalkConcurrency: 1 });
 
     // Three attempts teach us the host refuses us; the fourth is skipped
     // instead of spending another timeout.
@@ -757,7 +916,7 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
     expect(redisIncrMock).toHaveBeenCalledWith("synth:pdf-host:hostile.test");
     expect(redisExpireMock).toHaveBeenCalledWith(
       "synth:pdf-host:hostile.test",
-      6 * 60 * 60,
+      24 * 60 * 60,
     );
     expect(res).toMatchObject({
       success: true,
@@ -828,6 +987,11 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
       aiFailedReasons: { rate_limited: 1 },
       providersUsed: { gemini: 0, groq: 0 },
     });
+    // The PDF was readable, so a quota failure must not lose the paper.
+    expect(redisRpushMock).toHaveBeenCalledWith(
+      "synth:seo-enrich:retry",
+      expect.stringContaining("W-AI"),
+    );
     expect(classifyAiError(new Error("Gemini returned an empty extraction payload."))).toBe(
       "empty_payload",
     );

@@ -1,6 +1,7 @@
-import { getRedisClient as getRedis } from "@/lib/redis";
+import { createHash } from "node:crypto";
 import prisma from "@/lib/db";
 import { embedTexts } from "@/lib/semantic/model";
+import { createCachedValue } from "@/lib/tri-split/cache";
 import { assertProjectRole } from "./access";
 
 const VECTOR_CACHE_TTL_SEC = 60 * 60 * 24 * 7; // 7 days
@@ -8,6 +9,18 @@ const MAX_LOCAL_VECTORS = 3000;
 const MAX_UNCACHED_PER_REQUEST = 60;
 
 const localVectorCache = new Map<string, number[]>();
+
+const getCachedVectorBatch = createCachedValue<
+  Array<number[] | null>,
+  [string, string[]]
+>(
+  "synth-rerank-vectors-v2",
+  async (_signature, texts) => {
+    const vectors = await embedTexts(texts);
+    return texts.map((_, index) => vectors[index] ?? null);
+  },
+  { revalidateSeconds: VECTOR_CACHE_TTL_SEC },
+);
 
 function setLocalVector(key: string, vec: number[]): void {
   if (localVectorCache.size >= MAX_LOCAL_VECTORS) {
@@ -159,59 +172,36 @@ export async function rerankProjectQueue(params: {
   }
 
   const vectorsByWorkId = new Map<string, number[]>();
-  const missingForRedis: Array<{ workId: string; cacheKey: string; text: string }> = [];
+  const missingForCache: Array<{ workId: string; cacheKey: string; text: string }> = [];
 
   for (const [workId, entry] of targetWorks.entries()) {
     const local = localVectorCache.get(workId);
     if (local) {
       vectorsByWorkId.set(workId, local);
     } else {
-      missingForRedis.push({ workId, ...entry });
-    }
-  }
-
-  const redis = getRedis();
-  let stillMissing = missingForRedis;
-  if (redis && missingForRedis.length > 0) {
-    try {
-      const keys = missingForRedis.map((m) => m.cacheKey);
-      const cached = await redis.mget<Array<number[] | null>>(...keys);
-      const nextMissing: typeof missingForRedis = [];
-      for (let i = 0; i < missingForRedis.length; i++) {
-        const vec = cached[i];
-        if (Array.isArray(vec) && vec.length > 0) {
-          vectorsByWorkId.set(missingForRedis[i].workId, vec);
-          setLocalVector(missingForRedis[i].workId, vec);
-        } else {
-          nextMissing.push(missingForRedis[i]);
-        }
-      }
-      stillMissing = nextMissing;
-    } catch {
-      // Proceed with local ONNX computation
+      missingForCache.push({ workId, ...entry });
     }
   }
 
   // Bound per-request ONNX CPU work so Oracle A1 Flex stays responsive
-  const toEmbed = stillMissing.slice(0, MAX_UNCACHED_PER_REQUEST);
+  const toEmbed = missingForCache.slice(0, MAX_UNCACHED_PER_REQUEST);
+  let newlyEmbedded = 0;
   if (toEmbed.length > 0) {
-    const computed = await embedTexts(toEmbed.map((t) => t.text));
+    const signature = toEmbed
+      .map((item) =>
+        createHash("sha256").update(`${item.cacheKey}:${item.text}`).digest("hex"),
+      )
+      .join("|");
+    const computed = await getCachedVectorBatch(
+      signature,
+      toEmbed.map((item) => item.text),
+    );
     for (let i = 0; i < toEmbed.length; i++) {
       const vec = computed[i];
       if (!vec) continue;
       vectorsByWorkId.set(toEmbed[i].workId, vec);
       setLocalVector(toEmbed[i].workId, vec);
-    }
-    if (redis) {
-      await Promise.all(
-        toEmbed.map((item, i) =>
-          computed[i]
-            ? redis
-                .set(item.cacheKey, computed[i], { ex: VECTOR_CACHE_TTL_SEC })
-                .catch(() => {})
-            : Promise.resolve(),
-        ),
-      );
+      newlyEmbedded++;
     }
   }
 
@@ -253,6 +243,6 @@ export async function rerankProjectQueue(params: {
     scores,
     positiveSeeds: includedPapers.length,
     negativeSeeds: excludedPapers.length,
-    newlyEmbedded: toEmbed.length,
+    newlyEmbedded,
   };
 }

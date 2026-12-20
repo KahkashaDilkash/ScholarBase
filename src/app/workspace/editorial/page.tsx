@@ -45,7 +45,7 @@ export default async function EditorialPage({
   searchParams,
 }: {
   searchParams?: Promise<{ tab?: string | string[] }>;
-} = {}) {
+}) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const resolvedParams = searchParams ? await searchParams : {};
