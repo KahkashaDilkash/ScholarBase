@@ -52,6 +52,30 @@ function isIndexableQuestion(q, unitId) {
   return Boolean(q.explanation && q.explanation.trim().length >= 80);
 }
 
+function words(text) {
+  return new Set((text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2));
+}
+
+/** Reject source-site boilerplate that survived normalization. */
+function assertCleanExamText(value, label) {
+  if (!value) return;
+  if (/quiz20\.in|Topic\s*[:\-–‐]\s*\S/i.test(value)) {
+    throw new Error(
+      `Unclean ${label}: source boilerplate (Topic header or quiz20 footer) remains after normalization`,
+    );
+  }
+}
+
+/** True when the stem is essentially the group passage repeated as the question. */
+function duplicatesStimulus(stem, stimulus) {
+  const stim = words(stimulus);
+  if (stim.size < 40) return false;
+  const stemWords = words(stem);
+  let overlap = 0;
+  for (const word of stim) if (stemWords.has(word)) overlap += 1;
+  return overlap / stim.size >= 0.8;
+}
+
 function validatePaperPayload(payload) {
   const paper = payload.paper ?? {};
   if (!paper.year || !paper.session || !paper.shift || !paper.cycleKey) {
@@ -339,6 +363,7 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
     select: { id: true, title: true, stimulusText: true },
   });
   const groupIdByKey = new Map();
+  const stimulusByKey = new Map();
   const titleCounts = new Map();
   for (const grp of payload.groups ?? []) {
     if (grp.title) titleCounts.set(grp.title, (titleCounts.get(grp.title) ?? 0) + 1);
@@ -354,6 +379,8 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
         `Group stimulus too short after normalization: ${grp.groupKey}`,
       );
     }
+    assertCleanExamText(stimulusText, `group stimulus ${grp.groupKey}`);
+    stimulusByKey.set(grp.groupKey, stimulusText);
     const match = findExistingGroup(existingGroups, grp, stimulusText, titleCounts);
     if (match) {
       await prisma.questionGroup.update({
@@ -412,6 +439,13 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
     if (!stem.trim()) {
       throw new Error(`Empty stem after normalization: ${q.slug}`);
     }
+    assertCleanExamText(stem, `stem ${q.slug}`);
+    const groupStimulus = q.groupKey ? stimulusByKey.get(q.groupKey) : null;
+    if (groupStimulus && duplicatesStimulus(stem, groupStimulus)) {
+      throw new Error(
+        `Question stem duplicates its group stimulus: ${q.slug}`,
+      );
+    }
     if (options.some((opt) => !String(opt.text).trim())) {
       throw new Error(`Empty option text after normalization: ${q.slug}`);
     }
@@ -439,7 +473,11 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
         correctOptionIds: q.correctOptionIds ?? [],
         answerStatus: q.answerStatus ?? "SINGLE",
         explanation: explanation ?? null,
-        reviewStatus: q.explanation ? "VERIFIED" : "AUTO_EXTRACTED",
+        marks: q.marks ?? 2,
+        negativeMarks: q.negativeMarks ?? 0,
+        reviewStatus:
+          q.reviewStatus ?? (q.explanation ? "VERIFIED" : "AUTO_EXTRACTED"),
+        sourceNotes: q.sourceNotes ?? null,
         unitId,
         topic: q.topic ?? null,
         isIndexable: indexable,
@@ -447,7 +485,8 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
       create: {
         slug: q.slug,
         isIndexable: indexable,
-        reviewStatus: q.explanation ? "VERIFIED" : "AUTO_EXTRACTED",
+        reviewStatus:
+          q.reviewStatus ?? (q.explanation ? "VERIFIED" : "AUTO_EXTRACTED"),
         examType: paperMeta.examType,
         paperKind: paperMeta.paperKind,
         subjectId: subject.id,
@@ -465,6 +504,9 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
         correctOptionIds: q.correctOptionIds ?? [],
         answerStatus: q.answerStatus ?? "SINGLE",
         explanation,
+        marks: q.marks ?? 2,
+        negativeMarks: q.negativeMarks ?? 0,
+        sourceNotes: q.sourceNotes ?? null,
         authorId,
       },
     });

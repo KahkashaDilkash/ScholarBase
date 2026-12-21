@@ -47,12 +47,14 @@ const subjects = [
     id: "s1",
     name: "General Paper",
     slug: "general",
+    examType: "UGC_NET",
     units: [],
   },
   {
     id: "s2",
     name: "Commerce",
     slug: "commerce",
+    examType: "UGC_NET",
     units: [],
   },
 ];

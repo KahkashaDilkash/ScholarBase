@@ -29,6 +29,12 @@ export default defineConfig({
     // Blocks database and outbound-network access from the unit suite, so
     // `npm test` can never consume Supabase compute or a Supavisor connection.
     setupFiles: ["test/setup.ts"],
+    // The default 5s timeout turned pure CPU contention (parallel OCR/worker
+    // processes on the same machine) into 13 false failures across unrelated
+    // suites. These files pass in ~15s total when given room; a real hang still
+    // fails well within 20s.
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],

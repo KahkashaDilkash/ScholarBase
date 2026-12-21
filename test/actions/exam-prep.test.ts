@@ -12,6 +12,7 @@ import {
   updateExamQuestion,
   updateExamQuestionAnswer,
 } from "@/app/actions/exam-prep";
+import { INITIAL_SYLLABUS_SUBJECTS } from "@/lib/exam-prep/syllabus";
 import { notifyUserById } from "@/lib/notifications";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -540,8 +541,12 @@ describe("exam-prep server actions", () => {
     mockPrisma.examSyllabusUnit.upsert.mockResolvedValue({ id: "u1" });
 
     const subjects = await getExamSubjectsWithUnits();
-    expect(mockPrisma.examSubject.upsert).toHaveBeenCalledTimes(3);
-    expect(mockPrisma.examSyllabusUnit.upsert).toHaveBeenCalledTimes(30);
+    expect(mockPrisma.examSubject.upsert).toHaveBeenCalledTimes(
+      INITIAL_SYLLABUS_SUBJECTS.length,
+    );
+    expect(mockPrisma.examSyllabusUnit.upsert).toHaveBeenCalledTimes(
+      INITIAL_SYLLABUS_SUBJECTS.reduce((n, s) => n + s.units.length, 0),
+    );
     expect(subjects).toHaveLength(1);
   });
 

@@ -47,7 +47,11 @@ export function ExamQuestionList({
   // drop a stale `?unit=` after its subject is cleared.
   const filterSpecSource = useCallback(
     (values: FilterValues) =>
-      buildExamQuestionFilterSpec(subjects, values.subject?.[0]),
+      buildExamQuestionFilterSpec(
+        subjects,
+        values.subject?.[0],
+        values.exam?.[0],
+      ),
     [subjects],
   );
   const { values, appliedValues, toggle, clearField, clearAll } = useListFilters(
@@ -60,6 +64,10 @@ export function ExamQuestionList({
   const handleToggle = (key: string, option: string) => {
     toggle(key, option);
     // A unit belongs to exactly one subject; never keep the old subject's unit.
+    if (key === "exam") {
+      clearField("subject");
+      clearField("unit");
+    }
     if (key === "subject") clearField("unit");
   };
 
@@ -147,7 +155,11 @@ export function ExamQuestionList({
       {/* Same placement as every other list module: search first, filters
           directly below it, both feeding the same list query. */}
       <ListFilterBar
-        spec={buildExamQuestionFilterSpec(subjects, values.subject?.[0])}
+        spec={buildExamQuestionFilterSpec(
+          subjects,
+          values.subject?.[0],
+          values.exam?.[0],
+        )}
         values={values}
         onToggle={handleToggle}
         onClearAll={clearAll}

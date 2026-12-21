@@ -20,7 +20,10 @@ import type { ExamQuestionCardData } from "@/components/exam-prep/ExamQuestionCa
 import { ExamQuestionList } from "@/components/exam-prep/ExamQuestionList";
 import { MockLauncherClient } from "@/components/exam-prep/MockLauncherClient";
 import { LeaderboardsView } from "@/components/exam-prep/LeaderboardsView";
-import { buildExamQuestionFilterSpec } from "@/lib/exam-prep/filters";
+import {
+  buildExamQuestionFilterSpec,
+  examSlugToType,
+} from "@/lib/exam-prep/filters";
 import { withReturnTo } from "@/lib/exam-prep/navigation";
 import { EXAM_LIST_PAGE_SIZE } from "@/lib/exam-prep/pagination";
 import { parseFilterParams } from "@/lib/list-filters/parse";
@@ -48,6 +51,7 @@ export default async function LearningZonePage({
   searchParams: Promise<{
     q?: string;
     tab?: string;
+    exam?: string;
     subject?: string;
     unit?: string;
     paper?: string;
@@ -60,33 +64,40 @@ export default async function LearningZonePage({
 
   const subjects = await getExamSubjectsWithUnits();
 
-  // Every subject/unit filter value is validated against the syllabus before it
-  // reaches a loader: unknown slugs are dropped, and the unit chip only exists
-  // for the active subject.
+  // Every exam/subject/unit filter value is validated against the syllabus
+  // before it reaches a loader: unknown slugs are dropped, and the unit chip
+  // only exists for the active subject.
   const subjectParam =
     typeof params.subject === "string" ? params.subject : undefined;
   const activeSubject = subjects.find((s) => s.slug === subjectParam);
+  const examParam = typeof params.exam === "string" ? params.exam : undefined;
   const questionFilterSpec = buildExamQuestionFilterSpec(
     subjects,
     activeSubject?.slug,
+    examParam,
   );
   const questionFilters = parseFilterParams(questionFilterSpec, params);
+  const examSlug = questionFilters.exam?.[0];
+  const examType = examSlugToType(examSlug);
   const subjectSlug = questionFilters.subject?.[0];
   const unitSlug = questionFilters.unit?.[0];
   const statusFilter = questionFilters.status?.[0];
   const paperSlug =
     typeof params.paper === "string" ? params.paper : undefined;
   const filterValues: FilterValues = {
+    ...(examSlug ? { exam: [examSlug] } : {}),
     ...(subjectSlug ? { subject: [subjectSlug] } : {}),
     ...(unitSlug ? { unit: [unitSlug] } : {}),
     ...(statusFilter ? { status: [statusFilter] } : {}),
   };
-  const subjectFilterValues: FilterValues = subjectSlug
-    ? { subject: [subjectSlug] }
-    : {};
+  const subjectFilterValues: FilterValues = {
+    ...(examSlug ? { exam: [examSlug] } : {}),
+    ...(subjectSlug ? { subject: [subjectSlug] } : {}),
+  };
 
   const currentTabParams = new URLSearchParams({ tab: activeTab });
   if (q) currentTabParams.set("q", q);
+  if (examSlug) currentTabParams.set("exam", examSlug);
   if (subjectSlug) currentTabParams.set("subject", subjectSlug);
   if (unitSlug && activeTab === "questions") currentTabParams.set("unit", unitSlug);
   if (statusFilter && activeTab === "questions") currentTabParams.set("status", statusFilter);
@@ -131,10 +142,11 @@ export default async function LearningZonePage({
       all={
         activeTab === "leaderboards" ? (
           <AsyncListRegion
-            key={`leaderboards-${subjectSlug ?? ""}-${paperSlug ?? ""}`}
+            key={`leaderboards-${examSlug ?? ""}-${subjectSlug ?? ""}-${paperSlug ?? ""}`}
             fetcher={async () => {
               const user = await getCurrentUser();
               const data = await getExamPrepLeaderboards({
+                examType,
                 subjectSlug,
                 paperId: paperSlug,
                 viewerId: user?.id ?? null,
@@ -145,6 +157,7 @@ export default async function LearningZonePage({
             {({ data, userId }) => (
               <LeaderboardsView
                 subjects={subjects}
+                activeExamSlug={examSlug}
                 activeSubjectSlug={subjectSlug}
                 papers={data.papers}
                 selectedPaper={data.selectedPaper}
@@ -158,10 +171,11 @@ export default async function LearningZonePage({
           </AsyncListRegion>
         ) : activeTab === "mocks" ? (
           <AsyncListRegion
-            key={`mocks-${q}-${subjectSlug ?? ""}`}
+            key={`mocks-${q}-${examSlug ?? ""}-${subjectSlug ?? ""}`}
             fetcher={async () => {
               const { items } = await getExamPaperPage({
                 q,
+                examType,
                 subjectSlug,
                 limit: EXAM_LIST_PAGE_SIZE,
               });
@@ -180,11 +194,12 @@ export default async function LearningZonePage({
         ) : (
           <div className="space-y-6">
             <AsyncListRegion
-              key={`questions-${q}-${subjectSlug ?? ""}-${unitSlug ?? ""}-${statusFilter ?? ""}-${paperSlug ?? ""}`}
+              key={`questions-${q}-${examSlug ?? ""}-${subjectSlug ?? ""}-${unitSlug ?? ""}-${statusFilter ?? ""}-${paperSlug ?? ""}`}
               fetcher={async () => {
                 const user = await getCurrentUser();
                 const questions = await getExamQuestions({
                   q,
+                  examType,
                   subjectSlug,
                   unitSlug,
                   paperSlug,

@@ -590,10 +590,41 @@ export function stripHindiText(text) {
  * @param {string} text
  * @returns {string}
  */
+const BOILERPLATE_LINE =
+  /^\s*(?:Topic\s*[:\-–‐]\s*.*|UGC\s*NET\s+\d{4}\s+[A-Z][A-Z &.\-]*|quiz20\.in\b.*)\s*$/i;
+const QUIZ20_FOOTER =
+  /quiz20\.in\s*[-–]?\s*Free mock tests?\s*&\s*more previous year papers?/gi;
+const OPTION_ID = /\[Option ID\s*=\s*\d+\]/gi;
+const QUESTION_ID = /\[Question ID\s*=\s*\d+\]/gi;
+
+/**
+ * Removes source-site boilerplate that leaks into extracted text: "Topic:-"
+ * headers, UGC-NET cover lines, quiz20 footers and option/question ID markers.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function stripExamBoilerplate(text) {
+  if (typeof text !== "string") return text;
+  const withoutFooter = text
+    .replace(QUIZ20_FOOTER, " ")
+    .replace(OPTION_ID, " ")
+    .replace(QUESTION_ID, " ");
+  return withoutFooter
+    .split("\n")
+    .filter((line) => !BOILERPLATE_LINE.test(line))
+    .join("\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export function normalizeExamText(text) {
   return stripHindiText(
     normalizeAssertionReasonText(
-      normalizeMatchListText(normalizeWrappedExamLines(text)),
+      normalizeMatchListText(
+        stripExamBoilerplate(normalizeWrappedExamLines(text)),
+      ),
     ),
   );
 }

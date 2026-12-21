@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useIsFetching } from "@tanstack/react-query";
 import { BookOpen, Clock, Play, Sparkles, Trophy } from "lucide-react";
@@ -25,6 +25,7 @@ interface SubjectOption {
   id: string;
   name: string;
   slug: string;
+  examType: string;
   units: Array<{ id: string; unitNumber: number; title: string; slug: string }>;
 }
 
@@ -62,8 +63,9 @@ export function MockLauncherClient({
 
   const { query, setQuery, appliedQuery, isDebouncing, handleSearch, handleClear } =
     useListSearch("/learn", initialQuery);
-  const filterSpec = useMemo(
-    () => buildExamSubjectFilterSpec(subjects),
+  const filterSpec = useCallback(
+    (values: FilterValues) =>
+      buildExamSubjectFilterSpec(subjects, values.exam?.[0]),
     [subjects],
   );
   const { values, appliedValues, toggle, clearAll } = useListFilters(
@@ -81,10 +83,12 @@ export function MockLauncherClient({
   const currentMocksUrl = useMemo(() => {
     const qs = new URLSearchParams({ tab: "mocks" });
     if (appliedQuery) qs.set("q", appliedQuery);
+    const exam = appliedValues.exam?.[0];
+    if (exam) qs.set("exam", exam);
     const subj = appliedValues.subject?.[0];
     if (subj) qs.set("subject", subj);
     return `/learn?${qs.toString()}`;
-  }, [appliedQuery, appliedValues.subject]);
+  }, [appliedQuery, appliedValues.exam, appliedValues.subject]);
   const isFetching = useIsFetching({ queryKey, exact: true }) > 0;
 
   const handleLaunchCustom = (e: React.FormEvent) => {
@@ -221,7 +225,7 @@ export function MockLauncherClient({
         </form>
 
         <ListFilterBar
-          spec={filterSpec}
+          spec={filterSpec(values)}
           values={values}
           onToggle={toggle}
           onClearAll={clearAll}

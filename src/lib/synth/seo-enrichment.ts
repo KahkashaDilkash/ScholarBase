@@ -6,7 +6,11 @@ import { createSynthSlug } from "./access";
 import { EXTRACTION_PRESETS } from "./constants";
 import { MAX_GROQ_PAPER_TEXT } from "./constants";
 import { extractGroundedMatrixCells, type ExtractionAiProvider } from "./extractor";
-import { extractOaPdfInMemory, isPermanentOaFailure } from "./oa-resolver";
+import {
+  extractOaPdfInMemory,
+  isHostRefusalOaFailure,
+  isPermanentOaFailure,
+} from "./oa-resolver";
 import { searchOpenAlexPapers } from "./openalex";
 import { hasRankedJournalQuality, mergeStructuredSummaries } from "./paper-seo";
 import type { ExtractedCellPayload, PaperCandidate } from "./types";
@@ -872,7 +876,12 @@ export async function runSynthSeoEnrichment(options?: {
           const reason = err instanceof Error ? err.message : "unknown error";
           failureReasons.set(candidateKey, `${host}: ${reason}`);
           const permanent = isPermanentOaFailure(err);
-          await noteHostFailure(redis, host, permanent);
+          const hostRefusal = isHostRefusalOaFailure(err);
+          // Per-paper rejections (oversized, too long, unreadable scan) do not
+          // say the host refuses us, so they only retire the URL.
+          if (hostRefusal || !permanent) {
+            await noteHostFailure(redis, host, hostRefusal);
+          }
           if (permanent) permanentUrls.add(pdfUrl);
           console.warn("[synth/seo-enrichment] OA PDF skipped", { host, reason });
         }

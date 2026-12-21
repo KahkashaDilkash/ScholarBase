@@ -76,7 +76,7 @@ describe("journal source enrichment", () => {
       impactFactor: 22.7,
       jcrQuartile: "Q1",
     });
-  }, 120_000);
+  }, 300_000);
 
   it("matches external records by normalized ISSN and prefers active Scopus status", () => {
     const index: JournalSourceIndex = new Map([

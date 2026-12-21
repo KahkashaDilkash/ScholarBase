@@ -14,6 +14,7 @@
  * The social feed lives in `./feed` rather than here because it has extra
  * behaviour (a viewer-scoped "following" tab, mention normalisation).
  */
+import type { ExamType } from "@prisma/client";
 import { ENTITY_CONFIG, type ModuleKey } from "@/lib/transactions";
 import { revalidateTrending } from "@/lib/trending";
 import { getCurrentUser } from "@/lib/auth";
@@ -480,6 +481,9 @@ export const CONTENT_LIST_CONFIGS = {
     } as unknown as Record<string, unknown>,
     searchFields: [{ field: "stem" }, { field: "topic" }],
     buildWhere: (args: Record<string, unknown>) => ({
+      ...(typeof args.examType === "string" && args.examType
+        ? { examType: args.examType as ExamType }
+        : {}),
       ...(typeof args.subjectSlug === "string" && args.subjectSlug
         ? { subject: { slug: args.subjectSlug } }
         : {}),
@@ -790,6 +794,7 @@ export async function loadContentPage(
     sort?: string;
     /** Ordering variant, for keys that declare more than one loader. */
     variant?: number;
+    examType?: string;
     subjectSlug?: string;
     unitSlug?: string;
     paperSlug?: string;

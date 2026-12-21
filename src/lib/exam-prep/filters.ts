@@ -1,15 +1,17 @@
 /**
  * Filter surface for the Learning Zone lists.
  *
- * Subject and unit are server-resolved vocabulary (syllabus tables), not an
- * enum, so the spec is built per request and parsed with the same
+ * Exam, subject and unit are server-resolved vocabulary (syllabus tables), not
+ * an enum, so the spec is built per request and parsed with the same
  * {@link FilterSpec} machinery Journal Finder and the opportunity lists use.
- * Values stay single-select: the content loaders accept one subject/unit slug,
- * and a unit belongs to exactly one subject.
+ * Values stay single-select: the content loaders accept one exam/subject/unit
+ * slug, and a unit belongs to exactly one subject.
  *
  * `column` is descriptive only here. The exam loaders resolve the relation by
- * slug (`subject: { slug }`), they never feed this spec to `buildFilterWhere`.
+ * slug (`subject: { slug }`, `examType`), they never feed this spec to
+ * `buildFilterWhere`.
  */
+import { EXAM_TYPE_LABELS } from "@/lib/exam-prep/syllabus";
 import type { FilterField, FilterSpec } from "@/lib/list-filters/types";
 
 /** The subset of a syllabus subject the filter chips need. */
@@ -17,6 +19,7 @@ export type ExamSubjectFilterSource = {
   id: string;
   name: string;
   slug: string;
+  examType: string;
   questionCount?: number;
   units?: ReadonlyArray<{
     id: string;
@@ -27,9 +30,52 @@ export type ExamSubjectFilterSource = {
   }>;
 };
 
+/** URL value for an ExamType ("UGC_NET" -> "ugc-net"). */
+export function examTypeToSlug(examType: string): string {
+  return examType.toLowerCase().replace(/_/g, "-");
+}
+
+/** ExamType for a URL value ("ugc-net" -> "UGC_NET"), if known. */
+export function examSlugToType(
+  slug?: string,
+): keyof typeof EXAM_TYPE_LABELS | undefined {
+  if (!slug) return undefined;
+  const hit = (Object.keys(EXAM_TYPE_LABELS) as Array<keyof typeof EXAM_TYPE_LABELS>).find(
+    (key) => examTypeToSlug(key) === slug,
+  );
+  return hit;
+}
+
+function examField(subjects: readonly ExamSubjectFilterSource[]): FilterField {
+  const seen = new Set<string>();
+  const options = [];
+  for (const subject of subjects) {
+    if (seen.has(subject.examType)) continue;
+    seen.add(subject.examType);
+    options.push({
+      value: examTypeToSlug(subject.examType),
+      label:
+        EXAM_TYPE_LABELS[
+          subject.examType as keyof typeof EXAM_TYPE_LABELS
+        ] ?? subject.examType,
+    });
+  }
+  return {
+    key: "exam",
+    label: "Exam",
+    column: "examType",
+    options,
+  };
+}
+
 function subjectField(
   subjects: readonly ExamSubjectFilterSource[],
+  activeExam?: string,
 ): FilterField {
+  const examType = examSlugToType(activeExam);
+  const visible = examType
+    ? subjects.filter((subject) => subject.examType === examType)
+    : subjects;
   return {
     key: "subject",
     label: "Subject",
@@ -37,7 +83,7 @@ function subjectField(
     // Counts are deliberately absent: they used to be a live `_count` over
     // ExamQuestion on every request. The syllabus hub is where per-unit detail
     // belongs.
-    options: subjects.map((subject) => ({
+    options: visible.map((subject) => ({
       value: subject.slug,
       label: subject.name,
     })),
@@ -72,8 +118,9 @@ function statusField(): FilterField {
 /** Subject-only spec for tabs that do not narrow by unit (leaderboards). */
 export function buildExamSubjectFilterSpec(
   subjects: readonly ExamSubjectFilterSource[],
+  activeExam?: string,
 ): FilterSpec {
-  return [subjectField(subjects)];
+  return [examField(subjects), subjectField(subjects, activeExam)];
 }
 
 /**
@@ -87,10 +134,16 @@ export function buildExamSubjectFilterSpec(
 export function buildExamQuestionFilterSpec(
   subjects: readonly ExamSubjectFilterSource[],
   activeSubjectSlug?: string,
+  activeExam?: string,
 ): FilterSpec {
   const activeSubject = activeSubjectSlug
     ? subjects.find((subject) => subject.slug === activeSubjectSlug)
     : undefined;
 
-  return [subjectField(subjects), unitField(activeSubject), statusField()];
+  return [
+    examField(subjects),
+    subjectField(subjects, activeExam),
+    unitField(activeSubject),
+    statusField(),
+  ];
 }

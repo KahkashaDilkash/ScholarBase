@@ -58,16 +58,26 @@ const MAX_REDIRECT_HOPS = 3;
 
 export class OaFetchError extends Error {
   readonly permanent: boolean;
+  /** Whether the refusal reflects the host itself rather than this paper. */
+  readonly hostRefusal: boolean;
 
-  constructor(message: string, options?: { permanent?: boolean; cause?: unknown }) {
+  constructor(
+    message: string,
+    options?: { permanent?: boolean; hostRefusal?: boolean; cause?: unknown },
+  ) {
     super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = "OaFetchError";
     this.permanent = options?.permanent ?? false;
+    this.hostRefusal = options?.hostRefusal ?? this.permanent;
   }
 }
 
 export function isPermanentOaFailure(error: unknown): boolean {
   return error instanceof OaFetchError && error.permanent;
+}
+
+export function isHostRefusalOaFailure(error: unknown): boolean {
+  return error instanceof OaFetchError && error.hostRefusal;
 }
 
 export function isPrivateOrBlockedHost(hostOrIp: string): boolean {
@@ -250,6 +260,7 @@ export async function extractOaPdfInMemory(
   if (Number.isFinite(contentLength) && contentLength > MAX_OA_PDF_BYTES) {
     throw new OaFetchError("Open Access PDF exceeds the 8 MB memory safety limit.", {
       permanent: true,
+      hostRefusal: false,
     });
   }
 
@@ -286,6 +297,7 @@ export async function extractOaPdfInMemory(
           await reader.cancel().catch(() => {});
           throw new OaFetchError("Open Access PDF exceeds the 8 MB memory safety limit.", {
             permanent: true,
+            hostRefusal: false,
           });
         }
         chunks.push(value);
@@ -313,7 +325,7 @@ export async function extractOaPdfInMemory(
   if (header !== "%PDF-") {
     throw new OaFetchError(
       "Downloaded Open Access file is not a valid PDF. Drop your local PDF directly instead.",
-      { permanent: true },
+      { permanent: true, hostRefusal: false },
     );
   }
 
@@ -322,7 +334,7 @@ export async function extractOaPdfInMemory(
   if (pageCount > MAX_OA_PDF_PAGES) {
     throw new OaFetchError(
       `Open Access PDF has ${pageCount} pages (limit ${MAX_OA_PDF_PAGES}); treating as a long-form document.`,
-      { permanent: true },
+      { permanent: true, hostRefusal: false },
     );
   }
   const extracted = await withParseSlot(() =>
@@ -333,7 +345,7 @@ export async function extractOaPdfInMemory(
   if (!rawText.trim()) {
     throw new OaFetchError(
       "No extractable text found in Open Access PDF (may be scanned images).",
-      { permanent: true },
+      { permanent: true, hostRefusal: false },
     );
   }
 

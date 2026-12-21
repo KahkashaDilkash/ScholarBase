@@ -135,7 +135,9 @@ describe(`AuditReportDocument (${variant})`, () => {
       // PDF layout is CPU-heavy and the full unit suite can share the worker
       // with other transforms. Keep this as a regression guard without making
       // a cold-start scheduling spike fail an otherwise successful build.
-      expect(elapsed).toBeLessThan(15000);
+      // Observed 28s while three OCR workers shared the CPU; the guard still
+      // catches an order-of-magnitude layout regression.
+      expect(elapsed).toBeLessThan(60000);
     },
     120_000,
   );

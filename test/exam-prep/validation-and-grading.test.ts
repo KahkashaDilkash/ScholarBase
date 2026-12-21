@@ -16,17 +16,20 @@ import {
 import { buildQaPageJsonLd } from "@/lib/exam-prep/jsonld";
 
 describe("exam-prep syllabus taxonomy", () => {
-  it("defines Paper 1, Commerce, and Management with 10 units each", () => {
-    expect(INITIAL_SYLLABUS_SUBJECTS).toHaveLength(3);
+  it("defines every syllabus subject with sequential units", () => {
+    expect(INITIAL_SYLLABUS_SUBJECTS.length).toBeGreaterThan(0);
     for (const subject of INITIAL_SYLLABUS_SUBJECTS) {
-      expect(subject.units).toHaveLength(10);
-      expect(subject.units.map((u) => u.unitNumber)).toEqual([
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
-      ]);
+      expect(subject.units.length).toBeGreaterThan(0);
+      expect(subject.units.map((u) => u.unitNumber)).toEqual(
+        subject.units.map((_, i) => i + 1),
+      );
     }
     expect(getSubjectDefBySlug("ugc-net-commerce")?.code).toBe("08");
     expect(getSubjectDefBySlug("ugc-net-management")?.code).toBe("17");
     expect(getSubjectDefBySlug("ugc-net-paper-1")?.paperKind).toBe("PAPER_1");
+    expect(getSubjectDefBySlug("csir-net-life-sciences")?.examType).toBe(
+      "CSIR_NET",
+    );
   });
 });
 

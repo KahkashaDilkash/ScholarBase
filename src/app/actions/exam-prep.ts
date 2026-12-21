@@ -4,7 +4,7 @@ import { reportError } from "@/lib/report-error";
 
 import { cache } from "react";
 import { revalidateTag } from "next/cache";
-import { Prisma } from "@prisma/client";
+import { Prisma, type ExamType } from "@prisma/client";
 import prisma from "@/lib/db";
 import { getActiveUser, getCurrentUser, isAuthorizedOrAdmin, isUserAdmin, requireCurrentUser } from "@/lib/auth";
 import { checkRateLimit, RATE_LIMIT_DEGRADED_ERROR, RATE_LIMIT_ERROR } from "@/lib/rate-limit";
@@ -121,7 +121,7 @@ export async function getPublishedExamPapers(filters?: {
     where: {
       isPublished: true,
       ...(filters?.subjectSlug ? { subject: { slug: filters.subjectSlug } } : {}),
-      ...(filters?.examType ? { examType: filters.examType as never } : {}),
+      ...(filters?.examType ? { examType: filters.examType as ExamType } : {}),
     },
     orderBy: [{ year: "desc" }, { createdAt: "desc" }],
     include: {
@@ -142,11 +142,13 @@ export async function getPublishedExamPapers(filters?: {
  */
 export async function getExamPaperPage(params: {
   q?: string;
+  examType?: string;
   subjectSlug?: string;
   limit?: number;
   cursor?: string;
 }) {
   const q = isSearchableQuery(params.q) ? params.q!.trim() : undefined;
+  const examType = params.examType?.trim() || undefined;
   const subjectSlug = params.subjectSlug?.trim() || undefined;
 
   // Only a real text search spends the shared search budget. Structured
@@ -161,6 +163,7 @@ export async function getExamPaperPage(params: {
   const take = normalizePageSize(params.limit);
   const where: Prisma.ExamPaperWhereInput = {
     isPublished: true,
+    ...(examType ? { examType: examType as ExamType } : {}),
     ...(subjectSlug ? { subject: { slug: subjectSlug } } : {}),
     ...(q
       ? {
@@ -203,6 +206,7 @@ export async function getExamQuestions(params: {
     query: params.q,
     pageSize: params.limit,
     cursor: params.cursor,
+    examType: params.examType,
     subjectSlug: params.subjectSlug,
     unitSlug: params.unitSlug,
     paperSlug: params.paperSlug,
@@ -1646,11 +1650,13 @@ export interface ContributorLeaderboardEntry {
 }
 
 export async function getExamPrepLeaderboards(filters?: {
+  examType?: string;
   subjectSlug?: string;
   paperId?: string;
   viewerId?: string | null;
 }) {
   const papers = await getPublishedExamPapers({
+    examType: filters?.examType || undefined,
     subjectSlug: filters?.subjectSlug || undefined,
   });
 

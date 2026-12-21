@@ -15,6 +15,7 @@ interface SubjectFilter {
   id: string;
   name: string;
   slug: string;
+  examType: string;
 }
 
 interface PublishedPaperOption {
@@ -64,6 +65,7 @@ function formatDuration(seconds: number) {
 
 export function LeaderboardsView({
   subjects,
+  activeExamSlug,
   activeSubjectSlug,
   papers,
   selectedPaper,
@@ -74,6 +76,7 @@ export function LeaderboardsView({
   contributorRankings,
 }: {
   subjects: SubjectFilter[];
+  activeExamSlug?: string;
   activeSubjectSlug?: string;
   papers: PublishedPaperOption[];
   selectedPaper: PublishedPaperOption | null;
@@ -92,6 +95,7 @@ export function LeaderboardsView({
 }) {
   const currentLeaderboardUrl = (() => {
     const qs = new URLSearchParams({ tab: "leaderboards" });
+    if (activeExamSlug) qs.set("exam", activeExamSlug);
     if (activeSubjectSlug) qs.set("subject", activeSubjectSlug);
     if (selectedPaper) qs.set("paper", selectedPaper.id);
     return `/learn?${qs.toString()}`;
@@ -137,9 +141,12 @@ export function LeaderboardsView({
 
         {/* Subject filter, sharing the chip row with Question Bank */}
         <ExamFilterBar
-          spec={buildExamSubjectFilterSpec(subjects)}
-          values={activeSubjectSlug ? { subject: [activeSubjectSlug] } : {}}
-          resetParams={{ subject: ["paper"] }}
+          spec={buildExamSubjectFilterSpec(subjects, activeExamSlug)}
+          values={{
+            ...(activeExamSlug ? { exam: [activeExamSlug] } : {}),
+            ...(activeSubjectSlug ? { subject: [activeSubjectSlug] } : {}),
+          }}
+          resetParams={{ exam: ["subject", "paper"], subject: ["paper"] }}
         />
 
         {papers.length > 0 ? (

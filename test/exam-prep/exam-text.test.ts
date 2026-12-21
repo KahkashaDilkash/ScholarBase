@@ -31,6 +31,26 @@ describe("stripHindiText", () => {
   });
 });
 
+describe("stripExamBoilerplate", () => {
+  it("drops Topic headers, cover lines and quiz20 footers", () => {
+    const input =
+      "Topic:‐ 2 Political Science_B\nUGC NET 2022 SOCIOLOGY\n1) Read the passage\nquiz20.in - Free mock tests & more previous year papers";
+    expect(normalizeExamText(input)).toBe("1) Read the passage");
+  });
+
+  it("removes option and question id markers", () => {
+    expect(
+      normalizeExamText("[Question ID = 6402] What is the answer? [Option ID = 25071]"),
+    ).toBe("What is the answer?");
+  });
+
+  it("leaves an interleaved footer detectable instead of silently passing", () => {
+    const corrupted =
+      "social progress quiz20.incould be- assessedFree mock exactlytests & moreby previousthe socialyearpositionpapers of women.";
+    expect(normalizeExamText(corrupted)).toMatch(/quiz20\.in/);
+  });
+});
+
 describe("normalizeWrappedExamLines", () => {
   it("rejoins wrapped passage lines and drops the blank line between them", () => {
     const input =

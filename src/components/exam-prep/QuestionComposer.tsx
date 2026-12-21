@@ -24,6 +24,7 @@ interface SubjectOption {
   id: string;
   name: string;
   slug: string;
+  examType: string;
   paperKind: string;
   units: Array<{ id: string; unitNumber: number; title: string }>;
 }
@@ -146,9 +147,8 @@ export function QuestionComposer({
       const payload = {
         subjectId,
         unitId: unitId || null,
-        examType: "UGC_NET" as const,
-        paperKind:
-          (selectedSubject?.paperKind as "PAPER_1" | "PAPER_2") ?? "PAPER_2",
+        examType: selectedSubject?.examType ?? "UGC_NET",
+        paperKind: selectedSubject?.paperKind ?? "PAPER_2",
         questionType,
         topic: topic.trim() || null,
         stem,

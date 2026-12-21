@@ -68,6 +68,11 @@ vi.mock("@/lib/synth/oa-resolver", () => ({
   isPermanentOaFailure: (error: unknown) =>
     error instanceof Error && error.name === "OaFetchError" &&
     (error as Error & { permanent?: boolean }).permanent === true,
+  isHostRefusalOaFailure: (error: unknown) => {
+    if (!(error instanceof Error) || error.name !== "OaFetchError") return false;
+    const e = error as Error & { permanent?: boolean; hostRefusal?: boolean };
+    return e.hostRefusal ?? e.permanent === true;
+  },
 }));
 
 vi.mock("@/lib/synth/extractor", () => ({
@@ -967,6 +972,44 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
       pdfFailed: 3,
       skippedReason: "all_oa_pdfs_failed",
     });
+  });
+
+  it("does not host-block a publisher for per-paper rejections", async () => {
+    const store = new Map<string, number>();
+    redisGetMock.mockImplementation(async (key: string) => store.get(key) ?? null);
+    redisIncrMock.mockImplementation(async (key: string) => {
+      const next = (store.get(key) ?? 0) + 1;
+      store.set(key, next);
+      return next;
+    });
+
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [1, 2, 3, 4].map((n) =>
+        makeCandidate({
+          openAlexId: `W-LONG-${n}`,
+          oaPdfUrl: `https://long.test/${n}.pdf`,
+        }),
+      ),
+      totalOpenAlexHits: 4,
+      filteredCount: 4,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock.mockRejectedValue(
+      Object.assign(
+        new Error("Open Access PDF has 82 pages (limit 30); treating as a long-form document."),
+        { name: "OaFetchError", permanent: true, hostRefusal: false },
+      ),
+    );
+
+    await runSynthSeoEnrichment({ limit: 4, pdfWalkConcurrency: 1 });
+
+    expect(extractOaPdfInMemoryMock).toHaveBeenCalledTimes(4);
+    expect(store.has("synth:pdf-host-v2:long.test")).toBe(false);
+    expect(store.has("synth:pdf-host-soft:long.test")).toBe(false);
   });
 
   it("parks a host only briefly after repeated transient timeouts", async () => {
