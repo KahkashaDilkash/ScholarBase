@@ -6,6 +6,7 @@ import {
   gradeSingleResponse,
   isQuestionIndexable,
   normalizeQuestionOptions,
+  stripOptionNumberPrefix,
   validateQuestionOptionsAndKey,
 } from "@/lib/exam-prep/validation";
 import {
@@ -174,6 +175,38 @@ describe("exam-prep SEO gating & helpers", () => {
         externalOptionId: null,
       },
     ]);
+  });
+
+  describe("stripOptionNumberPrefix", () => {
+    it("strips parenthesized number prefix", () => {
+      expect(stripOptionNumberPrefix("(1) Mann-Whitney U test")).toBe("Mann-Whitney U test");
+      expect(stripOptionNumberPrefix("(2) One-sample t-test")).toBe("One-sample t-test");
+    });
+
+    it("strips dotted number prefix", () => {
+      expect(stripOptionNumberPrefix("1. Mann-Whitney U test")).toBe("Mann-Whitney U test");
+      expect(stripOptionNumberPrefix("2. One-sample t-test")).toBe("One-sample t-test");
+    });
+
+    it("strips closing-paren number prefix", () => {
+      expect(stripOptionNumberPrefix("3) Kruskal-Wallis H test")).toBe("Kruskal-Wallis H test");
+      expect(stripOptionNumberPrefix("4) Wilcoxon test")).toBe("Wilcoxon test");
+    });
+
+    it("handles extra whitespace after prefix", () => {
+      expect(stripOptionNumberPrefix("(1)   Mann-Whitney U test")).toBe("Mann-Whitney U test");
+    });
+
+    it("does not strip numbers that are part of the answer content", () => {
+      expect(stripOptionNumberPrefix("The answer is 42")).toBe("The answer is 42");
+      expect(stripOptionNumberPrefix("Option 1 is correct")).toBe("Option 1 is correct");
+      expect(stripOptionNumberPrefix("100 ml of water")).toBe("100 ml of water");
+    });
+
+    it("leaves already-clean text unchanged", () => {
+      expect(stripOptionNumberPrefix("Mann-Whitney U test")).toBe("Mann-Whitney U test");
+      expect(stripOptionNumberPrefix("")).toBe("");
+    });
   });
 
   describe("exam-prep option corruption guards", () => {
