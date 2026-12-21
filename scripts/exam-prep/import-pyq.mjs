@@ -193,6 +193,73 @@ export function findExistingGroup(existingGroups, group, stimulusText, titleCoun
   );
 }
 
+/**
+ * Reject extracted question payloads where an extraction/import error merged
+ * a question stem into an option, or collapsed all options into one option
+ * (historically everything landing in option 4). A bad row must never reach
+ * the database.
+ */
+function stripOptionNumberPrefix(text) {
+  return text.replace(/^(?:\(\s*\d{1,2}\s*\)|\d{1,2}\s*[.)])\s+/, "").trim();
+}
+
+function assertOptionsNotCorrupt(questionSlug, stem, options) {
+  const cleanStem = (stem ?? "").replace(/\s+/g, " ").trim();
+  const stemLead = cleanStem.slice(0, 70);
+  const MAX_OPTION_TEXT = 400;
+
+  // Count how many options contain 3+ numbered sequences. If ALL options are
+  // numbered sequences, it is a legitimate SEQUENCE_ORDER question, not
+  // corruption. Corruption is when ONE option absorbs all alternatives.
+  const numberedFlags = options.map((opt) => {
+    const clean = stripOptionNumberPrefix((opt.text ?? "").replace(/\s+/g, " ").trim());
+    const numbered = clean.match(/(?:^|[.\s-])\d{1,2}\.\s+\S+/g);
+    return numbered && numbered.length >= 3;
+  });
+  const numberedCount = numberedFlags.filter(Boolean).length;
+
+  for (let i = 0; i < options.length; i++) {
+    const opt = options[i];
+    const clean = stripOptionNumberPrefix((opt.text ?? "").replace(/\s+/g, " ").trim());
+    if (clean.length > MAX_OPTION_TEXT) {
+      throw new Error(
+        `Option "${opt.label}" text is too long to be an answer option: ${questionSlug}`,
+      );
+    }
+    if (cleanStem.length >= 20 && clean.includes(cleanStem)) {
+      throw new Error(
+        `Option "${opt.label}" contains the full question stem: ${questionSlug}`,
+      );
+    }
+    if (stemLead.length >= 40 && clean.includes(stemLead)) {
+      throw new Error(
+        `Option "${opt.label}" contains a large portion of the question stem: ${questionSlug}`,
+      );
+    }
+    // Only flag "multiple merged options" when not all options are sequences.
+    if (
+      numberedFlags[i] &&
+      numberedCount < options.length &&
+      numberedCount <= Math.ceil(options.length / 2)
+    ) {
+      throw new Error(
+        `Option "${opt.label}" appears to contain multiple merged options: ${questionSlug}`,
+      );
+    }
+  }
+
+  if (options.length >= 3) {
+    const normalized = options.map((o) =>
+      (o.text ?? "").replace(/\s+/g, " ").trim().toLowerCase(),
+    );
+    if (new Set(normalized).size === 1 && normalized[0].length > 0) {
+      throw new Error(
+        `All options are identical for ${questionSlug} — options may have been merged into one.`,
+      );
+    }
+  }
+}
+
 async function importExtractedJson(prisma, filePath, authorId, publish, uploadAssets, allowIncomplete) {
   const baseDir = path.dirname(filePath);
   const payload = JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -348,6 +415,7 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
     if (options.some((opt) => !String(opt.text).trim())) {
       throw new Error(`Empty option text after normalization: ${q.slug}`);
     }
+    assertOptionsNotCorrupt(q.slug, stem, options);
     if (q.questionType === "MATCH_THE_FOLLOWING" && !hasMarkdownTable(stem)) {
       console.warn(`Match list without a table after normalization: ${q.slug}`);
     }

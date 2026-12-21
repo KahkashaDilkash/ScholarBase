@@ -1,3 +1,6 @@
+import { installIpv4Dns } from "@/lib/ipv4-dns";
+installIpv4Dns();
+
 import {
   MAX_GROQ_PAPER_TEXT,
   MAX_SYNTH_PAPER_TEXT,

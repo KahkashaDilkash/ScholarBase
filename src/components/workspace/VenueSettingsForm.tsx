@@ -140,29 +140,17 @@ const EMPTY: VenueActionResult = { success: false, message: "" };
 
 function VenueActionButtons({
   saveLabel,
-  continueLabel,
-  onSkip,
+  onContinue,
   onSaveAndContinue,
 }: {
   saveLabel: string;
-  continueLabel?: string;
-  onSkip?: () => void;
+  onContinue?: () => void;
   onSaveAndContinue: () => void;
 }) {
   const { pending } = useFormStatus();
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {onSkip ? (
-        <button
-          type="button"
-          onClick={onSkip}
-          disabled={pending}
-          className="sb-button-soft"
-        >
-          {continueLabel ?? "Next section"}
-        </button>
-      ) : null}
-      {onSkip ? (
+      {onContinue ? (
         <button
           type="submit"
           disabled={pending}
@@ -216,7 +204,7 @@ function FieldHeader({
   );
 }
 
-export function VenueSettingsForm({ venue, section = "general", onContinue, continueLabel }: { venue: VenueSettingsValues; section?: "general" | "policies"; onContinue?: () => void; continueLabel?: string }) {
+export function VenueSettingsForm({ venue, section = "general", onContinue }: { venue: VenueSettingsValues; section?: "general" | "policies"; onContinue?: () => void }) {
   const [state, formAction] = useActionState(updateVenueSettingsAction, EMPTY);
   const { toast } = useToast();
   const advanceAfterSaveRef = useRef(false);
@@ -477,8 +465,7 @@ export function VenueSettingsForm({ venue, section = "general", onContinue, cont
         </p>
         <VenueActionButtons
           saveLabel={section === "policies" ? "Save policies" : "Save profile & board"}
-          continueLabel={continueLabel}
-          onSkip={onContinue}
+          onContinue={onContinue}
           onSaveAndContinue={() => {
             advanceAfterSaveRef.current = true;
           }}
@@ -491,16 +478,31 @@ export function VenueSettingsForm({ venue, section = "general", onContinue, cont
 export function VenueSettingsPanel({
   venues,
   initialVenueId,
+  initialSection,
 }: {
   venues: VenueSettingsValues[];
   initialVenueId?: string;
+  initialSection?: string;
 }) {
   const [selectedId, setSelectedId] = useState(
     initialVenueId && venues.some((venue) => venue.id === initialVenueId)
       ? initialVenueId
       : venues[0]?.id ?? "",
   );
-  const [activeTab, setActiveTab] = useState<"general" | "policies" | "publishing">("general");
+  const [activeTab, setActiveTab] = useState<"general" | "policies" | "publishing">(() => {
+    if (initialSection === "policies" || initialSection === "publishing") return initialSection;
+    if (typeof window === "undefined") return "general";
+    const tab = new URLSearchParams(window.location.search).get("section");
+    return tab === "policies" || tab === "publishing" ? tab : "general";
+  });
+  const selectTab = (tab: "general" | "policies" | "publishing") => {
+    setActiveTab(tab);
+    const params = new URLSearchParams(window.location.search);
+    if (tab === "general") params.delete("section");
+    else params.set("section", tab);
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+  };
   const selected = venues.find((venue) => venue.id === selectedId) ?? venues[0];
 
   if (!selected) return null;
@@ -602,8 +604,8 @@ export function VenueSettingsPanel({
           </ul>
         </details>
       ) : null}
-      <SetupProgress steps={setupSteps} current={activeTab} onSelect={(id) => setActiveTab(id as typeof activeTab)} />
-      {activeTab === "general" ? <VenueSettingsForm key={`${selected.id}-general`} venue={selected} section="general" onContinue={() => setActiveTab("policies")} continueLabel="Skip to policies" /> : activeTab === "policies" ? <VenueSettingsForm key={`${selected.id}-policies`} venue={selected} section="policies" onContinue={() => setActiveTab("publishing")} continueLabel={selected.type === "JOURNAL" ? "Skip to issues" : "Skip to editions"} /> : <VenuePublishingRecords venue={selected} />}
+      <SetupProgress steps={setupSteps} current={activeTab} onSelect={(id) => selectTab(id as typeof activeTab)} />
+      {activeTab === "general" ? <VenueSettingsForm key={`${selected.id}-general`} venue={selected} section="general" onContinue={() => selectTab("policies")} /> : activeTab === "policies" ? <VenueSettingsForm key={`${selected.id}-policies`} venue={selected} section="policies" onContinue={() => selectTab("publishing")} /> : <VenuePublishingRecords venue={selected} />}
     </div>
   );
 }

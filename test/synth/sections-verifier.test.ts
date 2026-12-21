@@ -24,6 +24,21 @@ References
     expect(res.cleanedText).toContain("Stata 18");
     expect(res.cleanedText).not.toContain("Some cited paper");
   });
+
+  it("does not catastrophically backtrack on long numeric lines", () => {
+    const numericLine = `${"1".repeat(60)} not-a-heading`;
+    const raw = `Abstract
+Short abstract.
+
+${numericLine}
+
+Conclusion
+Done.`;
+    const start = performance.now();
+    const res = chunkAcademicSections(raw);
+    expect(performance.now() - start).toBeLessThan(100);
+    expect(res.cleanedText).toContain(numericLine);
+  });
 });
 
 describe("verifyVerbatimQuote", () => {

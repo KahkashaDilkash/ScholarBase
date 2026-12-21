@@ -744,6 +744,47 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
     expect(res).toMatchObject({ success: true, processed: 2 });
   });
 
+  it("caps concurrent AI extraction calls across a batch of readable papers", async () => {
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: Array.from({ length: 12 }, (_, idx) =>
+        makeCandidate({
+          openAlexId: `W-AI-CAP-${idx}`,
+          doi: `10.1000/ai-cap-${idx}`,
+          oaPdfUrl: `https://cap.test/${idx}.pdf`,
+        }),
+      ),
+      totalOpenAlexHits: 12,
+      filteredCount: 12,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock.mockResolvedValue({
+      cleanedText: "Readable paper body",
+      pageCount: 8,
+      wordCount: 2000,
+      strippedReferences: true,
+    });
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    extractGroundedMatrixCellsMock.mockImplementation(async () => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise<void>((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      return makeVerifiedCells(4);
+    });
+
+    const res = await runSynthSeoEnrichment({ limit: 12 });
+
+    expect(res).toMatchObject({ success: true, processed: 12 });
+    expect(maxInFlight).toBeLessThanOrEqual(8);
+    expect(maxInFlight).toBeGreaterThan(1);
+  });
+
   it("stops walking PDFs once the wall-clock budget is spent", async () => {
     searchOpenAlexPapersMock.mockResolvedValue({
       results: Array.from({ length: 4 }, (_, idx) =>
@@ -904,7 +945,10 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
       compiledOpenAlexUrl: "https://api.openalex.org/works",
     });
     extractOaPdfInMemoryMock.mockRejectedValue(
-      new Error("Could not retrieve Open Access PDF (HTTP 403)."),
+      Object.assign(new Error("Could not retrieve Open Access PDF (HTTP 403)."), {
+        name: "OaFetchError",
+        permanent: true,
+      }),
     );
 
     // One fetch at a time keeps the refusal counter deterministic.
@@ -913,9 +957,9 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
     // Three attempts teach us the host refuses us; the fourth is skipped
     // instead of spending another timeout.
     expect(extractOaPdfInMemoryMock).toHaveBeenCalledTimes(3);
-    expect(redisIncrMock).toHaveBeenCalledWith("synth:pdf-host:hostile.test");
+    expect(redisIncrMock).toHaveBeenCalledWith("synth:pdf-host-v2:hostile.test");
     expect(redisExpireMock).toHaveBeenCalledWith(
-      "synth:pdf-host:hostile.test",
+      "synth:pdf-host-v2:hostile.test",
       6 * 60 * 60,
     );
     expect(res).toMatchObject({
@@ -925,12 +969,54 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
     });
   });
 
-  it("forgets a host's refusals as soon as it serves a PDF", async () => {
-    const store = new Map<string, number>([["synth:pdf-host:ok.test", 2]]);
+  it("parks a host only briefly after repeated transient timeouts", async () => {
+    const store = new Map<string, number>();
     redisGetMock.mockImplementation(async (key: string) => store.get(key) ?? null);
-    redisDelMock.mockImplementation(async (key: string) =>
-      store.delete(key) ? 1 : 0,
+    redisIncrMock.mockImplementation(async (key: string) => {
+      const next = (store.get(key) ?? 0) + 1;
+      store.set(key, next);
+      return next;
+    });
+
+    searchOpenAlexPapersMock.mockResolvedValue({
+      results: [1, 2].map((n) =>
+        makeCandidate({
+          openAlexId: `W-SLOW-${n}`,
+          oaPdfUrl: `https://slow.test/${n}.pdf`,
+        }),
+      ),
+      totalOpenAlexHits: 2,
+      filteredCount: 2,
+      page: 1,
+      perPage: 50,
+      cached: false,
+      usedBroadTierFilter: false,
+      compiledOpenAlexUrl: "https://api.openalex.org/works",
+    });
+    extractOaPdfInMemoryMock.mockRejectedValue(
+      new Error("Open Access PDF fetch timed out."),
     );
+
+    await runSynthSeoEnrichment({ limit: 2, pdfWalkConcurrency: 1 });
+
+    expect(redisIncrMock).toHaveBeenCalledWith("synth:pdf-host-soft:slow.test");
+    expect(redisExpireMock).toHaveBeenCalledWith(
+      "synth:pdf-host-soft:slow.test",
+      10 * 60,
+    );
+  });
+
+  it("forgets a host's refusals as soon as it serves a PDF", async () => {
+    const store = new Map<string, number>([
+      ["synth:pdf-host-v2:ok.test", 2],
+      ["synth:pdf-host-soft:ok.test", 5],
+    ]);
+    redisGetMock.mockImplementation(async (key: string) => store.get(key) ?? null);
+    redisDelMock.mockImplementation(async (...keys: string[]) => {
+      let removed = 0;
+      for (const key of keys) if (store.delete(key)) removed++;
+      return removed;
+    });
 
     searchOpenAlexPapersMock.mockResolvedValue({
       results: [makeCandidate({ openAlexId: "W-OK", oaPdfUrl: "https://ok.test/1.pdf" })],
@@ -952,8 +1038,12 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
 
     await runSynthSeoEnrichment({ limit: 1 });
 
-    expect(redisDelMock).toHaveBeenCalledWith("synth:pdf-host:ok.test");
-    expect(store.has("synth:pdf-host:ok.test")).toBe(false);
+    expect(redisDelMock).toHaveBeenCalledWith(
+      "synth:pdf-host-v2:ok.test",
+      "synth:pdf-host-soft:ok.test",
+    );
+    expect(store.has("synth:pdf-host-v2:ok.test")).toBe(false);
+    expect(store.has("synth:pdf-host-soft:ok.test")).toBe(false);
   });
 
   it("records why extraction failed instead of swallowing the error", async () => {

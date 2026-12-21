@@ -1,3 +1,6 @@
+import { installIpv4Dns } from "@/lib/ipv4-dns";
+installIpv4Dns();
+
 import { createCachedValue } from "@/lib/tri-split/cache";
 import { JOURNAL_FILTER_SPEC } from "@/lib/list-filters/journal";
 import { countActiveFilters, parseFilterValues } from "@/lib/list-filters/parse";

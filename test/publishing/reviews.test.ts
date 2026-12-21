@@ -519,6 +519,26 @@ describe("declareEditorialRecusalAction", () => {
 });
 
 describe("decideManuscriptAction", () => {
+  it("blocks an administrator or editor from deciding their own submission", async () => {
+    mocks.getActiveUser.mockResolvedValue({
+      frozen: false,
+      user: { id: "editor-1", email: "editor@university.edu" },
+    });
+    mocks.manuscriptFindUnique.mockResolvedValue({
+      ...MANUSCRIPT,
+      authorId: "editor-1",
+      status: "UNDER_REVIEW",
+    });
+
+    const result = await decideManuscriptAction(
+      EMPTY,
+      formWith({ manuscriptId: MANUSCRIPT.id, toStatus: "ACCEPTED_JOURNAL" }),
+    );
+
+    expect(result.message).toMatch(/own submission/i);
+    expect(mocks.manuscriptUpdateMany).not.toHaveBeenCalled();
+  });
+
   it("refuses to publish outside the publication panel", async () => {
     mocks.manuscriptFindUnique.mockResolvedValue({
       ...MANUSCRIPT,

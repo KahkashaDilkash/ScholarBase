@@ -1406,6 +1406,9 @@ export async function publishManuscriptAction(
     },
   });
   if (!manuscript) return fail("That manuscript no longer exists.");
+  if (manuscript.authorId === auth.user.id) {
+    return fail("You cannot publish your own submission.");
+  }
 
   // Resolve authorisation before any write. `isUserAdmin` hits the global
   // client, so it must never be called inside the transaction below.

@@ -366,6 +366,7 @@ export async function createExamQuestion(rawInput: unknown) {
     input.options,
     input.correctOptionIds,
     input.answerStatus,
+    input.stem,
   );
   if (!optCheck.ok) {
     return { success: false as const, error: optCheck.error };
@@ -695,6 +696,7 @@ export async function updateExamQuestion(rawInput: unknown) {
     input.options,
     input.correctOptionIds,
     input.answerStatus,
+    input.stem,
   );
   if (!optCheck.ok) {
     return { success: false as const, error: optCheck.error };

@@ -1,10 +1,49 @@
+import { installIpv4Dns } from "@/lib/ipv4-dns";
+installIpv4Dns();
+
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { extractText, getDocumentProxy } from "unpdf";
 import { validateExternalUrl } from "@/lib/external-url";
 import { chunkAcademicSections } from "./sections";
 
-const MAX_OA_PDF_BYTES = 15 * 1024 * 1024; // 15 MB strict memory cap
+const MAX_OA_PDF_BYTES = 8 * 1024 * 1024; // 8 MB strict memory cap
+// Text extraction is CPU-bound on the single event loop, so one thesis-sized
+// PDF (hundreds of pages) blocks every other shard for minutes and the health
+// probe times out. Real articles are far below this; long documents are books,
+// reports and theses that never carry a usable abstract/quote pair anyway.
+const MAX_OA_PDF_PAGES = 30;
+/**
+ * PDF.js text extraction is synchronous CPU work on the one Node event loop, so
+ * concurrent parses multiply latency instead of overlapping: 8 shards walking
+ * their candidates each stacked up to 6 parses and froze the whole process for
+ * minutes (health probe 000, cycles past the 420 s curl timeout). Two at a time
+ * keeps the loop responsive while still overlapping the network fetch of the
+ * next PDF with the parse of the current one.
+ *
+ * The counter lives on `globalThis` because Next bundles server code per route
+ * and a module-scoped value would not be shared across bundles.
+ */
+const PARSE_SLOTS = 2;
+const PARSE_SLOT_KEY = Symbol.for("scholarbase.synth.parse-slots");
+type ParseSlotState = { active: number; queue: Array<() => void> };
+
+async function withParseSlot<T>(run: () => Promise<T>): Promise<T> {
+  const host = globalThis as typeof globalThis & {
+    [PARSE_SLOT_KEY]?: ParseSlotState;
+  };
+  const state = (host[PARSE_SLOT_KEY] ??= { active: 0, queue: [] });
+  if (state.active >= PARSE_SLOTS) {
+    await new Promise<void>((resolve) => state.queue.push(resolve));
+  }
+  state.active += 1;
+  try {
+    return await run();
+  } finally {
+    state.active -= 1;
+    state.queue.shift()?.();
+  }
+}
 /**
  * Dead publisher links are the dominant cost of the enrichment walk, and they
  * fail in the connect/TTFB phase (403, HTML landing page, DNS black hole). The
@@ -209,7 +248,7 @@ export async function extractOaPdfInMemory(
 
   const contentLength = Number(response.headers.get("content-length") ?? "0");
   if (Number.isFinite(contentLength) && contentLength > MAX_OA_PDF_BYTES) {
-    throw new OaFetchError("Open Access PDF exceeds the 15 MB memory safety limit.", {
+    throw new OaFetchError("Open Access PDF exceeds the 8 MB memory safety limit.", {
       permanent: true,
     });
   }
@@ -245,7 +284,7 @@ export async function extractOaPdfInMemory(
         totalBytes += value.byteLength;
         if (totalBytes > MAX_OA_PDF_BYTES) {
           await reader.cancel().catch(() => {});
-          throw new OaFetchError("Open Access PDF exceeds the 15 MB memory safety limit.", {
+          throw new OaFetchError("Open Access PDF exceeds the 8 MB memory safety limit.", {
             permanent: true,
           });
         }
@@ -278,9 +317,17 @@ export async function extractOaPdfInMemory(
     );
   }
 
-  const pdfProxy = await getDocumentProxy(merged);
+  const pdfProxy = await withParseSlot(() => getDocumentProxy(merged));
   const pageCount = pdfProxy.numPages;
-  const extracted = await extractText(pdfProxy, { mergePages: true });
+  if (pageCount > MAX_OA_PDF_PAGES) {
+    throw new OaFetchError(
+      `Open Access PDF has ${pageCount} pages (limit ${MAX_OA_PDF_PAGES}); treating as a long-form document.`,
+      { permanent: true },
+    );
+  }
+  const extracted = await withParseSlot(() =>
+    extractText(pdfProxy, { mergePages: true }),
+  );
   const rawText = typeof extracted.text === "string" ? extracted.text : "";
 
   if (!rawText.trim()) {

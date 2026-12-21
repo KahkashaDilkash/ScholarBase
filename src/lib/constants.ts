@@ -83,8 +83,10 @@ export const MAX_COURSE_INSTRUCTOR = 128;
 // Udemy's ~330-character share URLs) still need more than the old 128.
 export const MAX_COURSE_URL = 512;
 export const MAX_COURSE_DESCRIPTION = 2048;
-
 export const MAX_QUESTION_STEM = 4096;
+
+export const MAX_QUESTION_OPTION_TEXT = 400;
+
 export const MAX_QUESTION_EXPLANATION = 8192;
 export const MAX_QUESTION_TOPIC = 128;
 export const MAX_CORRECTION_REASON = 1024;

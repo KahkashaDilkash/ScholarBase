@@ -7,7 +7,7 @@ import prisma from "@/lib/db";
 export default async function EditorialSettingsPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ venue?: string }>;
+  searchParams?: Promise<{ venue?: string; section?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -98,7 +98,11 @@ export default async function EditorialSettingsPage({
         </p>
       ) : (
         <>
-          <VenueSettingsPanel venues={values} initialVenueId={params?.venue} />
+          <VenueSettingsPanel
+            venues={values}
+            initialVenueId={params?.venue}
+            initialSection={params?.section}
+          />
         </>
       )}
     </main>

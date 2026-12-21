@@ -4,6 +4,7 @@ import { stripHtmlTags } from "@/lib/html";
 import {
   MAX_QUESTION_ANSWER,
   MAX_QUESTION_EXPLANATION,
+  MAX_QUESTION_OPTION_TEXT,
   MAX_QUESTION_STEM,
   MAX_QUESTION_TOPIC,
 } from "@/lib/constants";
@@ -118,14 +119,25 @@ export function buildQuestionSlug(
  */
 export function normalizeQuestionOptions(raw: unknown): QuestionOption[] {
   if (!Array.isArray(raw)) return [];
+  const seenIds = new Set<string>();
+  const seenTexts = new Set<string>();
   return raw
     .map((item, idx): QuestionOption | null => {
       if (!item || typeof item !== "object") return null;
       const obj = item as Record<string, unknown>;
       const label = String(obj.label ?? idx + 1).trim();
       const id = String(obj.id ?? obj.label ?? idx + 1).trim();
-      const text = String(obj.text ?? "").trim();
+      let text = String(obj.text ?? "").trim();
+      // The UI renders `label` (1, 2, 3, 4) as the option number badge, so
+      // strip any leading option-number prefix already embedded in the text
+      // (e.g. "(1) Mann-Whitney...", "1. Mann-Whitney...", "2) Mann-Whitney...")
+      // to avoid showing duplicate option numbers.
+      text = stripOptionNumberPrefix(text);
       if (!id || !text) return null;
+      const normText = text.toLowerCase();
+      if (seenIds.has(id) || seenTexts.has(normText)) return null;
+      seenIds.add(id);
+      seenTexts.add(normText);
       return {
         id,
         label,
@@ -139,17 +151,111 @@ export function normalizeQuestionOptions(raw: unknown): QuestionOption[] {
 }
 
 /**
+ * Strip a leading option-number prefix from option text so the UI's own
+ * option label badge is not duplicated:
+ *  "(1) text" → "text"
+ *  "1. text" → "text"
+ *  "2) text" → "text"
+ * Only strips when the prefix is at the very start, followed by the option
+ * content, to avoid mangling numbers that are part of the actual answer.
+ */
+export function stripOptionNumberPrefix(text: string): string {
+  return text.replace(/^(?:\(\s*\d{1,2}\s*\)|\d{1,2}\s*[.)])\s+/, "").trim();
+}
+
+/**
+ * Detect option/stem corruption patterns that indicate an extraction or import
+ * error rather than a real question. Any of these means the payload must be
+ * rejected before it reaches the database:
+ *  - an option's text is absurdly long (a question stem dumped into an option),
+ *  - the question stem (or a large leading chunk of it) appears inside an
+ *    option's text (question merged into an option),
+ *  - a single option contains 3+ numbered alternatives (all options merged
+ *    into one option, e.g. option 4),
+ *  - all options are identical (options collapsed into one).
+ */
+export function detectQuestionOptionCorruption(input: {
+  stem: string;
+  options: QuestionOption[];
+}): { ok: true } | { ok: false; error: string } {
+  const cleanStem = stripHtmlTags(input.stem).replace(/\s+/g, " ").trim();
+  const stemLead = cleanStem.slice(0, 70);
+
+  // Count how many options contain 3+ numbered sequences. If ALL options are
+  // numbered sequences, it is a legitimate SEQUENCE_ORDER question, not
+  // corruption. Corruption is when ONE option absorbs all alternatives.
+  const numberedFlags = input.options.map((opt) => {
+    const clean = opt.text.replace(/\s+/g, " ").trim();
+    const numbered = clean.match(/(?:^|[.\s-])\d{1,2}\.\s+\S+/g);
+    return numbered && numbered.length >= 3;
+  });
+  const numberedCount = numberedFlags.filter(Boolean).length;
+
+  for (let i = 0; i < input.options.length; i++) {
+    const opt = input.options[i];
+    const clean = opt.text.replace(/\s+/g, " ").trim();
+
+    if (clean.length > MAX_QUESTION_OPTION_TEXT) {
+      return {
+        ok: false,
+        error: `Option "${opt.label}" text is too long to be an answer option.`,
+      };
+    }
+    if (cleanStem.length >= 20 && clean.includes(cleanStem)) {
+      return {
+        ok: false,
+        error: `Option "${opt.label}" contains the full question stem.`,
+      };
+    }
+    if (stemLead.length >= 40 && clean.includes(stemLead)) {
+      return {
+        ok: false,
+        error: `Option "${opt.label}" contains a large portion of the question stem.`,
+      };
+    }
+    // Only flag "multiple merged options" when not all options are sequences.
+    if (
+      numberedFlags[i] &&
+      numberedCount < input.options.length &&
+      numberedCount <= Math.ceil(input.options.length / 2)
+    ) {
+      return {
+        ok: false,
+        error: `Option "${opt.label}" appears to contain multiple merged options.`,
+      };
+    }
+  }
+
+  if (input.options.length >= 3) {
+    const normalized = input.options.map((o) =>
+      o.text.replace(/\s+/g, " ").trim().toLowerCase(),
+    );
+    if (new Set(normalized).size === 1 && normalized[0].length > 0) {
+      return {
+        ok: false,
+        error: "All options are identical — options may have been merged into one.",
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
+/**
  * Validate question options + answer key consistency uniformly across create
  * and update flows:
  * - `UNANSWERED` allows open conceptual questions (`0` options) or unkeyed
  *   MCQs (`>= 2` options) with `correctOptionIds = []`.
  * - Keyed questions (`SINGLE` / `MULTIPLE` / `DROPPED`) require `>= 2` options
  *   and (unless `DROPPED`) at least one valid matching `correctOptionIds`.
+ * - Rejects corrupted payloads where a question stem or multiple options were
+ *   merged into a single option (e.g. everything landing in option 4).
  */
 export function validateQuestionOptionsAndKey(
   rawOptions: unknown,
   correctOptionIds: readonly string[],
   answerStatus: QuestionAnswerStatus,
+  stem: string = "",
 ):
   | { ok: true; options: QuestionOption[]; correctOptionIds: string[] }
   | { ok: false; error: string } {
@@ -170,6 +276,11 @@ export function validateQuestionOptionsAndKey(
   }
   if (answerStatus === "DROPPED") {
     return { ok: true, options, correctOptionIds: [] };
+  }
+
+  const corruption = detectQuestionOptionCorruption({ stem, options });
+  if (!corruption.ok) {
+    return { ok: false, error: corruption.error };
   }
 
   const uniqueKeys = [...new Set(correctOptionIds.filter(Boolean))];

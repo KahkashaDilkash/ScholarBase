@@ -467,12 +467,20 @@ def post_with_retry(
     delay = 6.0
     timeout_retries = 0
     server_retries = 0
+    send_headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+        )
+    }
+    if headers:
+        send_headers.update(headers)
     for attempt in range(max_retries + 1):
         try:
             resp = requests.post(
                 url,
                 params=params,
-                headers=headers,
+                headers=send_headers,
                 json=json_payload,
                 timeout=timeout,
             )

@@ -119,7 +119,6 @@ function typeLabel(type: string) {
 
 const EDITORIAL_OFFICE_NOTICE_TYPES = new Set([
   "manuscript-decision",
-  "manuscript-status-update",
   "manuscript-review-assigned",
   "manuscript-published",
   "manuscript-doi",
@@ -156,13 +155,10 @@ export function NotificationCard({
     <div className="flex items-start gap-4">
       <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-950 text-sm font-semibold text-white dark:bg-slate-800 dark:text-slate-200">
         {useEditorialBadge ? (
-          // Match ScholarBase's crisp dark SB brand badge cleanly.
+          // Editorial-office notices use the existing app mark, clipped to the
+          // same circular boundary as member avatars.
           // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src="/favicon.svg"
-            alt="ScholarBase Editorial Office"
-            className="h-9 w-9 object-contain"
-          />
+          <img src="/favicon.svg" alt="ScholarBase Editorial Office" className="h-9 w-9 rounded-full object-cover" />
         ) : notification.actor.avatarUrl ? (
           <UserAvatar
             src={notification.actor.avatarUrl}

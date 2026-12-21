@@ -916,6 +916,10 @@ export async function decideManuscriptAction(
   });
   if (!manuscript) return fail("That manuscript no longer exists.");
 
+  if (manuscript.authorId === auth.user.id) {
+    return fail("You cannot make an editorial decision on your own submission.");
+  }
+
   // Publishing owns the citation locator, so it is not a decision.
   if (toStatus === "PUBLISHED") {
     return fail("Publish from the publication panel so the volume is recorded.");

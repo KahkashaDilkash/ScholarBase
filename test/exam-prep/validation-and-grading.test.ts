@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildQuestionSlug,
+  detectQuestionOptionCorruption,
   gradeMockAttempt,
   gradeSingleResponse,
   isQuestionIndexable,
@@ -147,6 +148,159 @@ describe("exam-prep SEO gating & helpers", () => {
         externalOptionId: null,
       },
     ]);
+  });
+
+  it("deduplicates options by id and text", () => {
+    expect(
+      normalizeQuestionOptions([
+        { label: "1", text: "Option A", id: "1" },
+        { label: "1", text: "Option A", id: "1" },
+        { label: "2", text: "OPTION A", id: "2" },
+        { label: "3", text: "Option B", id: "3" },
+      ]),
+    ).toEqual([
+      {
+        id: "1",
+        label: "1",
+        text: "Option A",
+        imageUrl: null,
+        externalOptionId: null,
+      },
+      {
+        id: "3",
+        label: "3",
+        text: "Option B",
+        imageUrl: null,
+        externalOptionId: null,
+      },
+    ]);
+  });
+
+  describe("exam-prep option corruption guards", () => {
+    const validOptions = [
+      { id: "1", label: "1", text: "Mann-Whitney U test" },
+      { id: "2", label: "2", text: "One-sample t-test" },
+      { id: "3", label: "3", text: "Kruskal-Wallis H test" },
+      { id: "4", label: "4", text: "Wilcoxon signed-rank test" },
+    ];
+
+    const cleanStem = "Which non-parametric test compares two independent samples?";
+    const longStem =
+      "Which non-parametric test compares two independent samples when the normality assumption is violated and ranks are used instead of raw values?";
+
+    it("accepts a clean question with distinct short options", () => {
+      expect(
+        detectQuestionOptionCorruption({ stem: cleanStem, options: validOptions }),
+      ).toEqual({ ok: true });
+    });
+
+    it("rejects when an option contains the full question stem", () => {
+      const corrupted = [
+        ...validOptions.slice(0, 3),
+        { id: "4", label: "4", text: cleanStem },
+      ];
+      const res = detectQuestionOptionCorruption({
+        stem: cleanStem,
+        options: corrupted,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error).toContain('Option "4" contains the full question stem');
+    });
+
+    it("rejects when an option contains a large leading chunk of the stem", () => {
+      const corrupted = [
+        ...validOptions.slice(0, 3),
+        { id: "4", label: "4", text: longStem.slice(0, 75) + " trailing garbage" },
+      ];
+      const res = detectQuestionOptionCorruption({
+        stem: longStem,
+        options: corrupted,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toContain(
+          'Option "4" contains a large portion of the question stem',
+        );
+      }
+    });
+
+    it("rejects when an option text is absurdly long", () => {
+      const longOption = "x".repeat(500);
+      const corrupted = [
+        ...validOptions.slice(0, 3),
+        { id: "4", label: "4", text: longOption },
+      ];
+      const res = detectQuestionOptionCorruption({
+        stem: cleanStem,
+        options: corrupted,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error).toContain('Option "4" text is too long');
+    });
+
+    it("rejects when a single option holds multiple merged alternatives (option 4 case)", () => {
+      const merged = [
+        { id: "1", label: "1", text: "A" },
+        { id: "2", label: "2", text: "B" },
+        { id: "3", label: "3", text: "C" },
+        {
+          id: "4",
+          label: "4",
+          text:
+            "1. Mann-Whitney U test 2. One-sample t-test 3. Kruskal-Wallis H test 4. Wilcoxon signed-rank test",
+        },
+      ];
+      const res = detectQuestionOptionCorruption({
+        stem: cleanStem,
+        options: merged,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toContain(
+          'Option "4" appears to contain multiple merged options',
+        );
+      }
+    });
+
+    it("rejects when all options are identical (options collapsed into one)", () => {
+      const dup = validOptions.map((o, i) => ({ ...o, id: String(i + 1), text: "Same answer" }));
+      const res = detectQuestionOptionCorruption({
+        stem: cleanStem,
+        options: dup,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error).toContain("All options are identical");
+    });
+
+    it("integrates into validateQuestionOptionsAndKey when stem is supplied", () => {
+      const corrupted = [
+        ...validOptions.slice(0, 3),
+        { id: "4", label: "4", text: cleanStem },
+      ];
+      const res = validateQuestionOptionsAndKey(
+        corrupted,
+        ["4"],
+        "SINGLE",
+        cleanStem,
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toContain('Option "4" contains the full question stem');
+      }
+    });
+
+    it("does not flag valid longer options for assertion-reason style stems", () => {
+      const res = detectQuestionOptionCorruption({
+        stem: "Assertion: A is true. Reason: R explains A.",
+        options: [
+          { id: "1", label: "1", text: "Both A and R are true and R is the correct explanation of A" },
+          { id: "2", label: "2", text: "Both A and R are true but R is not the correct explanation of A" },
+          { id: "3", label: "3", text: "A is true but R is false" },
+          { id: "4", label: "4", text: "A is false but R is true" },
+        ],
+      });
+      expect(res.ok).toBe(true);
+    });
   });
 
   it("emits valid QAPage JSON-LD", () => {

@@ -22,6 +22,7 @@ import {
 const ENV_NAMES = [
   "GEMINI_API_KEY",
   "GROQ_API_KEY",
+  "SYNTH_ENRICH_USE_PRIMARY_KEY",
   ...Array.from({ length: 20 }, (_, index) => [
     `GEMINI_API_KEY_${index + 1}`,
     `GROQ_API_KEY_${index + 1}`,
@@ -72,6 +73,24 @@ describe("ai-keys", () => {
       pickAiApiKey("gemini", "background"),
       pickAiApiKey("gemini", "background"),
     ]).toEqual(["k1", "k2", "k1"]);
+  });
+
+  it("uses the primary as a last-resort background fallback when enabled", async () => {
+    process.env.SYNTH_ENRICH_USE_PRIMARY_KEY = "1";
+    Object.assign(process.env, {
+      GEMINI_API_KEY: "primary",
+      GEMINI_API_KEY_1: "k1",
+    });
+
+    expect(aiApiKeys("gemini", "background")).toEqual(["k1", "primary"]);
+    const attempt = vi.fn(async (key: string) => {
+      if (key === "k1") throw new Error("Gemini rate limit reached (429).");
+      return key;
+    });
+    await expect(
+      callWithAiKeyRotation("gemini", "k1", attempt, "background"),
+    ).resolves.toBe("primary");
+    expect(attempt.mock.calls.map(([key]) => key)).toEqual(["k1", "primary"]);
   });
 
   it("collects numbered keys beyond the tenth slot", () => {

@@ -49,6 +49,7 @@ import { CameraReadyUploadPanel } from "@/components/workspace/CameraReadyUpload
 import { TimelineNote } from "@/components/workspace/TimelineNote";
 import { DoiPanel } from "@/components/workspace/DoiPanel";
 import { PublicationNoticeForm } from "@/components/workspace/PublicationNoticeForm";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 export const metadata: Metadata = buildNoindexMetadata(
   "Review workspace - ScholarBase",
@@ -125,7 +126,7 @@ export default async function EditorialManuscriptPage({
           reviewModel: true,
         },
       },
-      author: { select: { name: true, email: true, orcidUrl: true } },
+      author: { select: { id: true, name: true, email: true, avatarUrl: true, orcidUrl: true } },
       files: {
         orderBy: [{ round: "desc" }, { createdAt: "desc" }],
         select: {
@@ -350,15 +351,29 @@ export default async function EditorialManuscriptPage({
           </span>
         </div>
         <h1 className="sb-heading mt-2 text-2xl wrap-break-word">{manuscript.title}</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          {showAuthors
-            ? manuscript.author.name ?? manuscript.author.email
-            : `Anonymous submission (${REVIEW_MODEL_LABELS[manuscript.venue.reviewModel]})`}
-          {" · submitted "}
-          <LocalDate date={manuscript.createdAt} />
-          {` · ${manuscript.round === 0 ? "initial submission" : `revision round ${manuscript.round}`}`}
-          {` · ${completedReports} completed ${completedReports === 1 ? "report" : "reports"}`}
-        </p>
+        <div className="mt-1 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
+          {showAuthors ? (
+            <Link
+              href={`/scholars/${manuscript.author.id}`}
+              className="inline-flex shrink-0 items-center gap-2 rounded-full hover:text-slate-950 hover:underline dark:hover:text-slate-100"
+              prefetch={false}
+            >
+              <span className="h-8 w-8 overflow-hidden rounded-full border border-(--card-border) bg-slate-100 dark:bg-slate-800">
+                <UserAvatar src={manuscript.author.avatarUrl} name={manuscript.author.name} email={manuscript.author.email} />
+              </span>
+              <span className="font-medium">{manuscript.author.name ?? manuscript.author.email}</span>
+            </Link>
+          ) : null}
+          <p>
+            {showAuthors
+              ? null
+              : `Anonymous submission (${REVIEW_MODEL_LABELS[manuscript.venue.reviewModel]})`}
+            {" · submitted "}
+            <LocalDate date={manuscript.createdAt} />
+            {` · ${manuscript.round === 0 ? "initial submission" : `revision round ${manuscript.round}`}`}
+            {` · ${completedReports} completed ${completedReports === 1 ? "report" : "reports"}`}
+          </p>
+        </div>
         {permissions.isEditor ? (
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
             Your seat:{" "}
@@ -666,7 +681,7 @@ export default async function EditorialManuscriptPage({
                     const body = reviewReportBody(review.inlineComments);
                     return (
                       <li className="py-3 first:pt-0 last:pb-0" key={review.id}>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
                           <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
                             {review.reviewer.name ?? review.reviewer.email}
                             {review.reviewer.handle ? (
@@ -680,7 +695,7 @@ export default async function EditorialManuscriptPage({
                               </span>
                             ) : null}
                           </p>
-                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                             {review.conflictDeclaredAt ? (
                               <>Recused <LocalDate date={review.conflictDeclaredAt} /></>
                             ) : review.invitationStatus === "DECLINED" ? (
@@ -708,7 +723,7 @@ export default async function EditorialManuscriptPage({
                                 ) : " · awaiting response"}
                               </>
                             )}
-                          </span>
+                          </p>
                         </div>
                         {review.conflictDeclaredAt ? (
                           <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">

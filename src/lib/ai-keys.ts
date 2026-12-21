@@ -111,7 +111,15 @@ export function aiApiKeys(
   const unique = [...new Set(keys)];
   if (scope === "all") return unique;
   const reserved = primaryAiApiKey(provider);
-  return reserved ? unique.filter((key) => key !== reserved) : unique;
+  const numbered = reserved ? unique.filter((key) => key !== reserved) : unique;
+  // Local enrichment must keep moving even when every numbered key is in a
+  // quota cooldown and the primary is the only live key. Production keeps the
+  // primary reserved unless the operator opts in explicitly.
+  const allowPrimaryFallback =
+    process.env.SYNTH_ENRICH_USE_PRIMARY_KEY === "1" ||
+    process.env.NODE_ENV === "development";
+  if (reserved && allowPrimaryFallback) return [...numbered, reserved];
+  return numbered;
 }
 
 /**

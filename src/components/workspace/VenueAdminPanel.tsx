@@ -346,7 +346,15 @@ function VenueCard({ venue }: { venue: VenueAdminRow }) {
         </div>
       )}
 
-      <form action={publishAction} className="mt-4 mb-4">
+      <form
+        action={publishAction}
+        className="mt-4 mb-4"
+        onSubmit={(event) => {
+          if (!venue.isPublished && !window.confirm(`Publish ${venue.name}? It will become visible to authors and search.`)) {
+            event.preventDefault();
+          }
+        }}
+      >
         <input type="hidden" name="venueId" value={venue.id} />
         <input type="hidden" name="published" value={venue.isPublished ? "false" : "true"} />
         <SubmitButton

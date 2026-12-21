@@ -111,7 +111,23 @@ describe("VenueSettingsPanel", () => {
     expect(container.textContent).toContain("Second Conference");
   });
 
-  it("orders Skip and Save & continue before Save profile & board and forwards emailSignature in policies", async () => {
+  it("preserves the selected settings section in the URL across a remount", async () => {
+    await act(async () => {
+      root.render(<ToastProvider><VenueSettingsPanel venues={VENUES} /></ToastProvider>);
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll<HTMLButtonElement>("nav[aria-label=\"Setup progress\"] button")).find((button) => button.textContent?.includes("Policies"))?.click();
+    });
+    expect(window.location.search).toContain("section=");
+    act(() => root.unmount());
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<ToastProvider><VenueSettingsPanel venues={VENUES} /></ToastProvider>);
+    });
+    expect(window.location.search).toContain("section=");
+  });
+
+  it("offers save and save-and-continue actions and forwards emailSignature in policies", async () => {
     await act(async () => {
       root.render(
         <ToastProvider>
@@ -123,17 +139,16 @@ describe("VenueSettingsPanel", () => {
     const buttons = Array.from(container.querySelectorAll("form button")).map((b) =>
       b.textContent?.trim(),
     );
-    const skipIdx = buttons.indexOf("Skip to policies");
     const saveContinueIdx = buttons.indexOf("Save & continue");
     const saveIdx = buttons.indexOf("Save profile & board");
-    expect(skipIdx).toBeGreaterThan(-1);
-    expect(saveContinueIdx).toBeGreaterThan(skipIdx);
+    expect(buttons).not.toContain("Skip to policies");
+    expect(saveContinueIdx).toBeGreaterThan(-1);
     expect(saveIdx).toBeGreaterThan(saveContinueIdx);
 
     await act(async () => {
-      container
-        .querySelectorAll("form button")
-        [skipIdx]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      Array.from(container.querySelectorAll<HTMLButtonElement>("nav[aria-label=\"Setup progress\"] button"))
+        .find((button) => button.textContent?.includes("Policies"))
+        ?.click();
     });
 
     expect(

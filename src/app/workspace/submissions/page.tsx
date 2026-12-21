@@ -26,6 +26,7 @@ const VENUE_TYPE_LABELS = {
 } as const;
 
 const SUBMISSIONS_PAGE_SIZE = 20;
+const IN_PROGRESS_STATUSES = ["SUBMITTED", "UNDER_REVIEW", "REVISION_REQUIRED"] as const;
 
 /**
  * The author's own record: every manuscript they own, plus conference
@@ -39,29 +40,46 @@ const SUBMISSIONS_PAGE_SIZE = 20;
 export default async function SubmissionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string | string[] }>;
+  searchParams: Promise<{ cursor?: string | string[]; filter?: string | string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
   const params = await searchParams;
   const cursor = typeof params.cursor === "string" ? params.cursor : undefined;
+  const requestedFilter = typeof params.filter === "string" ? params.filter : "all";
+  const filter = ["in-progress", "published", "invitations"].includes(requestedFilter)
+    ? requestedFilter
+    : "all";
+  const manuscriptWhere = {
+    authorId: user.id,
+    ...(filter === "in-progress"
+      ? { status: { in: [...IN_PROGRESS_STATUSES] } }
+      : filter === "published"
+        ? { status: "PUBLISHED" as const }
+        : {}),
+  };
 
-  const [manuscriptPage, manuscriptTotal, manuscriptGroups, invitations] = await Promise.all([
-    prisma.manuscript.findMany({
-      where: { authorId: user.id },
-      orderBy: { createdAt: "desc" },
-      take: SUBMISSIONS_PAGE_SIZE + 1,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      select: {
-        id: true,
-        title: true,
-        status: true,
-        createdAt: true,
-        venue: { select: { name: true, type: true } },
-      },
-    }),
+  const [manuscriptPage, manuscriptTotal, filteredManuscriptTotal, manuscriptGroups, invitations] = await Promise.all([
+    filter === "invitations"
+      ? Promise.resolve([])
+      : prisma.manuscript.findMany({
+          where: manuscriptWhere,
+          orderBy: { createdAt: "desc" },
+          take: SUBMISSIONS_PAGE_SIZE + 1,
+          ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+          select: {
+            id: true,
+            title: true,
+            status: true,
+            createdAt: true,
+            venue: { select: { name: true, type: true } },
+          },
+        }),
     prisma.manuscript.count({ where: { authorId: user.id } }),
+    filter === "invitations"
+      ? Promise.resolve(0)
+      : prisma.manuscript.count({ where: manuscriptWhere }),
     prisma.manuscript.groupBy({
       by: ["status"],
       where: { authorId: user.id },
@@ -108,30 +126,34 @@ export default async function SubmissionsPage({
         </p>
       </header>
 
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard
           label="Manuscripts"
           value={manuscriptTotal}
           icon={<FileText className="h-4 w-4" aria-hidden="true" />}
+          href="/workspace/submissions#manuscripts-heading"
         />
         <StatCard
           label="In progress"
           value={inProgressCount}
           icon={<TrendingUp className="h-4 w-4" aria-hidden="true" />}
+          href="/workspace/submissions?filter=in-progress#manuscripts-heading"
         />
         <StatCard
           label="Published"
           value={published}
           icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+          href="/workspace/submissions?filter=published#manuscripts-heading"
         />
         <StatCard
           label="Open invitations"
           value={openCount}
           icon={<MailOpen className="h-4 w-4" aria-hidden="true" />}
+          href="/workspace/submissions?filter=invitations#invitations-heading"
         />
-      </dl>
+      </div>
 
-      {visibleInvitations.length > 0 && (
+      {(filter === "invitations" || (visibleInvitations.length > 0 && filter !== "in-progress" && filter !== "published")) && (
         <section aria-labelledby="invitations-heading" className="mt-8">
           <h2 id="invitations-heading" className="sb-heading text-lg">
             Journal invitations
@@ -141,21 +163,27 @@ export default async function SubmissionsPage({
               </span>
             ) : null}
           </h2>
-          <div className="mt-3 space-y-3">
-            {visibleInvitations.map((invitation) => (
-              <TransferInvitationCard
-                key={invitation.eventId}
-                invitation={invitation}
-              />
-            ))}
-          </div>
+          {visibleInvitations.length > 0 ? (
+            <div className="mt-3 space-y-3">
+              {visibleInvitations.map((invitation) => (
+                <TransferInvitationCard
+                  key={invitation.eventId}
+                  invitation={invitation}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="sb-card mt-3 text-sm text-slate-500 dark:text-slate-400">
+              No invitations are currently open.
+            </p>
+          )}
         </section>
       )}
 
-      <section aria-labelledby="manuscripts-heading" className="mt-8">
+      {filter !== "invitations" ? <section aria-labelledby="manuscripts-heading" className="mt-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="manuscripts-heading" className="sb-heading text-lg">
-            Manuscripts
+            {filter === "in-progress" ? "In progress" : filter === "published" ? "Published manuscripts" : "Manuscripts"}
           </h2>
           {manuscriptTotal > 0 ? (
             <Link
@@ -169,14 +197,14 @@ export default async function SubmissionsPage({
           ) : null}
         </div>
 
-        {manuscriptTotal === 0 ? (
+        {filteredManuscriptTotal === 0 ? (
           <div className="sb-card mt-3 text-center">
             <FilePlus2
               className="mx-auto h-8 w-8 text-slate-400"
               aria-hidden="true"
             />
             <p className="mt-3 text-sm font-medium text-slate-900 dark:text-slate-100">
-              No manuscript yet
+              {filter === "all" ? "No manuscript yet" : filter === "published" ? "No published manuscripts yet" : "No manuscripts in progress"}
             </p>
             <p className="mx-auto mt-1 max-w-md text-sm text-slate-600 dark:text-slate-400">
               Start a submission and the editor is notified. Your status timeline
@@ -234,7 +262,7 @@ export default async function SubmissionsPage({
             </Link>
           </div>
         ) : null}
-      </section>
+      </section> : null}
     </main>
   );
 }
@@ -243,20 +271,22 @@ function StatCard({
   label,
   value,
   icon,
+  href,
 }: {
   label: string;
   value: number;
   icon: React.ReactNode;
+  href: string;
 }) {
   return (
-    <div className="sb-card py-3">
-      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+    <Link href={href} aria-label={`${label}: ${value}`} prefetch={false} className="sb-card block py-3 transition hover:border-slate-400 dark:hover:border-slate-600">
+      <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
         <span className="text-slate-400 dark:text-slate-500">{icon}</span>
         {label}
-      </dt>
-      <dd className="mt-1 text-2xl font-semibold tabular-nums text-slate-950 dark:text-slate-50">
+      </span>
+      <span className="mt-1 block text-2xl font-semibold tabular-nums text-slate-950 dark:text-slate-50">
         {value}
-      </dd>
-    </div>
+      </span>
+    </Link>
   );
 }

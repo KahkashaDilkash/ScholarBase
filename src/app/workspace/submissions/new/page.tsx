@@ -5,6 +5,7 @@ import { ArrowRight, FilePlus2 } from "lucide-react";
 
 import { getCurrentUser } from "@/lib/auth";
 import prisma from "@/lib/db";
+import { formatDate } from "@/utils/date";
 import { findOpenInvitationForAuthor } from "@/lib/publishing/invitations";
 import {
   orcidIdFromUrl,
@@ -164,7 +165,18 @@ export default async function NewSubmissionPage({
     prisma.venue.findMany({
       where: { isPublished: true, isDemo: false },
       orderBy: [{ type: "asc" }, { name: "asc" }],
-      select: { id: true, slug: true, name: true, type: true },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        type: true,
+        editions: {
+          where: { isPublished: true, status: { in: ["CFP_OPEN", "REVIEW"] } },
+          orderBy: [{ submissionDeadline: { sort: "asc", nulls: "last" } }, { year: "asc" }],
+          take: 1,
+          select: { label: true, cfpOpenAt: true, submissionDeadline: true },
+        },
+      },
     }),
     prisma.editorialRole.findMany({
       where: { userId: user.id },
@@ -220,6 +232,17 @@ export default async function NewSubmissionPage({
                   <p className="mt-1 text-sm font-semibold text-slate-950 dark:text-slate-50">
                     {venue.name}
                   </p>
+                  {venue.type === "CONFERENCE" && venue.editions[0] ? (
+                    <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+                      {venue.editions[0].label}
+                      {venue.editions[0].cfpOpenAt
+                        ? ` · opens ${formatDate(venue.editions[0].cfpOpenAt)}`
+                        : ""}
+                      {venue.editions[0].submissionDeadline
+                        ? ` · deadline ${formatDate(venue.editions[0].submissionDeadline)}`
+                        : ""}
+                    </p>
+                  ) : null}
                 </div>
                 <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-blue-700 dark:text-blue-300">
                   Start submission

@@ -18,6 +18,16 @@ const LOCK_KEY = "synth:seo-enrich:lock";
  * consumed atomically with LPOP, so shards never walk the same paper.
  */
 const MAX_SHARDS = 8;
+/**
+ * Process-wide cap on concurrent AI extraction calls. One shard can collect
+ * many readable PDFs in a cycle; fanning them all out at once (8 shards x
+ * papers) instantly drains the free-tier per-key RPM/TPM and parks every key
+ * in cooldown. The default matches the ~10 healthy keys in the pool.
+ */
+const MAX_AI_CONCURRENCY = Math.max(
+  1,
+  Number(process.env.SYNTH_AI_CONCURRENCY) || 8,
+);
 const CURSOR_KEY = "synth:seo-enrich:cursor";
 /**
  * Leftover OpenAlex candidates from the current journal batch, kept as a Redis
@@ -83,17 +93,26 @@ const PDF_WALK_MAX_CONCURRENCY = 8;
  * paper, so it is remembered per host instead of being rediscovered for every
  * paper in the walk.
  */
-const HOST_FAILURE_KEY_PREFIX = "synth:pdf-host:";
+const HOST_FAILURE_KEY_PREFIX = "synth:pdf-host-v2:";
+/**
+ * Transient failures (timeouts, DNS, 5xx) get a separate, short-lived counter.
+ * Blocking a reachable host for 6 h after three timeouts starved the pool:
+ * nearly every publisher host ended up blocked while still serving PDFs.
+ */
+const HOST_SOFT_FAILURE_KEY_PREFIX = "synth:pdf-host-soft:";
 /** Consecutive refusals before a host is skipped. */
 const HOST_BLOCK_THRESHOLD = 3;
+const HOST_SOFT_BLOCK_THRESHOLD = 10;
 /**
  * How long a host stays skipped. Measured: at 24 h the block list grew to 127
  * hosts and nearly every candidate had all of its OA locations blocked, so the
  * walk stopped fetching anything and yield fell to zero. 6 h keeps the memory
  * useful without starving the crawl: blocked links are retried later, and a
- * genuinely dead host just re-blocks after three attempts.
+ * genuinely dead host just re-blocks after three attempts. Transient
+ * timeouts only park the host briefly so a busy publisher can recover.
  */
 const HOST_BLOCK_TTL_SECONDS = 6 * 60 * 60;
+const HOST_SOFT_BLOCK_TTL_SECONDS = 10 * 60;
 const MIN_ALL_TIME_CITATIONS = 10;
 const MIN_RECENT_CITATIONS = 5;
 
@@ -179,10 +198,16 @@ async function blockedHosts(redis: SynthStore, urls: string[]): Promise<Set<stri
   const blocked = new Set<string>();
   await Promise.all(
     hosts.map(async (host) => {
-      const failures = Number(
-        await redis.get<number>(`${HOST_FAILURE_KEY_PREFIX}${host}`).catch(() => 0),
-      );
-      if (Number.isFinite(failures) && failures >= HOST_BLOCK_THRESHOLD) {
+      const [hard, soft] = await Promise.all([
+        redis.get<number>(`${HOST_FAILURE_KEY_PREFIX}${host}`).catch(() => 0),
+        redis.get<number>(`${HOST_SOFT_FAILURE_KEY_PREFIX}${host}`).catch(() => 0),
+      ]);
+      const hardFailures = Number(hard);
+      const softFailures = Number(soft);
+      if (
+        (Number.isFinite(hardFailures) && hardFailures >= HOST_BLOCK_THRESHOLD) ||
+        (Number.isFinite(softFailures) && softFailures >= HOST_SOFT_BLOCK_THRESHOLD)
+      ) {
         blocked.add(host);
       }
     }),
@@ -190,12 +215,23 @@ async function blockedHosts(redis: SynthStore, urls: string[]): Promise<Set<stri
   return blocked;
 }
 
-/** One more refusal. The TTL is set with the first one so it never grows. */
-async function noteHostFailure(redis: SynthStore, host: string): Promise<void> {
-  const key = `${HOST_FAILURE_KEY_PREFIX}${host}`;
+/**
+ * One more refusal. The TTL is set with the first one so it never grows.
+ * Permanent refusals (403, HTML landing page) block the host for 6 h; transient
+ * failures only count toward a short 10 min pause after repeated timeouts.
+ */
+async function noteHostFailure(
+  redis: SynthStore,
+  host: string,
+  permanent: boolean,
+): Promise<void> {
+  const key = `${permanent ? HOST_FAILURE_KEY_PREFIX : HOST_SOFT_FAILURE_KEY_PREFIX}${host}`;
+  const ttlSeconds = permanent
+    ? HOST_BLOCK_TTL_SECONDS
+    : HOST_SOFT_BLOCK_TTL_SECONDS;
   try {
     const failures = await redis.incr(key);
-    if (failures === 1) await redis.expire(key, HOST_BLOCK_TTL_SECONDS);
+    if (failures === 1) await redis.expire(key, ttlSeconds);
   } catch {
     // Host memory is an optimisation: losing it only costs a retried fetch.
   }
@@ -203,7 +239,12 @@ async function noteHostFailure(redis: SynthStore, host: string): Promise<void> {
 
 /** A working host forgets its past refusals immediately. */
 async function noteHostSuccess(redis: SynthStore, host: string): Promise<void> {
-  await redis.del(`${HOST_FAILURE_KEY_PREFIX}${host}`).catch(() => {});
+  await redis
+    .del(
+      `${HOST_FAILURE_KEY_PREFIX}${host}`,
+      `${HOST_SOFT_FAILURE_KEY_PREFIX}${host}`,
+    )
+    .catch(() => {});
 }
 
 /**
@@ -214,6 +255,30 @@ async function noteHostSuccess(redis: SynthStore, host: string): Promise<void> {
  * leaves the scarcer Gemini quota for the papers only Gemini can read in full.
  * Both stay in the list: a wrong guess costs one request, never the paper.
  */
+interface AiGate {
+  active: number;
+  queue: Array<() => void>;
+}
+
+const globalForAiGate = globalThis as unknown as { synthAiGate?: AiGate };
+
+/** Runs `task` once a global AI slot is free; slots are handed over in FIFO order. */
+async function withAiSlot<T>(task: () => Promise<T>): Promise<T> {
+  const gate = (globalForAiGate.synthAiGate ??= { active: 0, queue: [] });
+  if (gate.active >= MAX_AI_CONCURRENCY) {
+    await new Promise<void>((resolve) => gate.queue.push(resolve));
+  } else {
+    gate.active += 1;
+  }
+  try {
+    return await task();
+  } finally {
+    const next = gate.queue.shift();
+    if (next) next();
+    else gate.active -= 1;
+  }
+}
+
 function providerOrder(
   providers: ExtractionAiProvider[],
   textLength: number,
@@ -806,8 +871,9 @@ export async function runSynthSeoEnrichment(options?: {
           // reason so a run that fails 9/10 can be diagnosed, not guessed at.
           const reason = err instanceof Error ? err.message : "unknown error";
           failureReasons.set(candidateKey, `${host}: ${reason}`);
-          await noteHostFailure(redis, host);
-          if (isPermanentOaFailure(err)) permanentUrls.add(pdfUrl);
+          const permanent = isPermanentOaFailure(err);
+          await noteHostFailure(redis, host, permanent);
+          if (permanent) permanentUrls.add(pdfUrl);
           console.warn("[synth/seo-enrichment] OA PDF skipped", { host, reason });
         }
       }
@@ -986,18 +1052,28 @@ export async function runSynthSeoEnrichment(options?: {
           // Pick inside the attempt (synchronously, before awaiting) so the
           // round-robin cursor advances for each concurrent paper and the
           // pool's per-key quotas are actually used in parallel.
+          if (!hasAvailableAiKey(provider, "background")) {
+            // Every key of this provider is cooling down: skip instead of
+            // spending a guaranteed 429 and extending the cooldown churn.
+            lastError = new Error(
+              "AI rate limit reached (429): all keys cooling down.",
+            );
+            continue;
+          }
           const apiKey = pickAiApiKey(provider, "background");
           if (!apiKey) continue;
           try {
-            const cells = await extractGroundedMatrixCells({
-              title: candidate.title,
-              sourceText: cleanedText,
-              sourceBasis: "OA_URL",
-              columns,
-              apiKey,
-              provider,
-              keyScope: "background",
-            });
+            const cells = await withAiSlot(() =>
+              extractGroundedMatrixCells({
+                title: candidate.title,
+                sourceText: cleanedText,
+                sourceBasis: "OA_URL",
+                columns,
+                apiKey,
+                provider,
+                keyScope: "background",
+              }),
+            );
             return { candidate, cells, provider };
           } catch (error) {
             // Quota handling lives in callWithAiKeyRotation (per-key, 60 s).

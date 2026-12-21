@@ -1157,6 +1157,18 @@ describe("publishManuscriptAction", () => {
     mocks.manuscriptUpdateMany.mockResolvedValue({ count: 1 });
   });
 
+  it("blocks an administrator or editor from publishing their own submission", async () => {
+    mocks.manuscriptFindUnique.mockResolvedValue({
+      ...PUBLISHABLE,
+      authorId: "u-editor",
+    });
+
+    const result = await publishManuscriptAction(EMPTY, publishForm());
+
+    expect(result.message).toMatch(/own submission/i);
+    expect(mocks.manuscriptUpdateMany).not.toHaveBeenCalled();
+  });
+
   it("returns the frozen message without touching the database", async () => {
     mocks.getActiveUser.mockResolvedValue({
       frozen: true,

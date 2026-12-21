@@ -136,6 +136,23 @@ describe("NotificationCard clustered copy", () => {
     expect(container.textContent).not.toContain("<strong>");
   });
 
+  it("uses the acting author's profile picture for editorial status notifications", () => {
+    draw(
+      makeNotification({
+        type: "manuscript-status-update",
+        actor: {
+          id: "author-1",
+          name: "Ada Lovelace",
+          handle: "ada",
+          avatarUrl: "https://images.example/ada.png",
+        },
+      }),
+    );
+
+    expect(container.querySelector('img[src="https://images.example/ada.png"]')).not.toBeNull();
+    expect(container.querySelector('img[src="/favicon.svg"]')).toBeNull();
+  });
+
   it("keeps the cluster suffix while resolving the actor prefix to the current profile", () => {
     draw(
       makeNotification({

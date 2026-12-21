@@ -154,4 +154,27 @@ describe("VenueAdminPanel search and filters", () => {
     });
     expect(container.textContent).toContain("No venues match your search or filters.");
   });
+
+  it("asks for confirmation before publishing a venue", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await act(async () => {
+      root.render(
+        <ToastProvider>
+          <VenueAdminPanel venues={SAMPLE_VENUES} />
+        </ToastProvider>,
+      );
+    });
+
+    const form = [...container.querySelectorAll<HTMLFormElement>("article form")].find((item) =>
+      item.querySelector<HTMLInputElement>('input[name="published"]')?.value === "true",
+    )!;
+    const submit = new Event("submit", { bubbles: true, cancelable: true });
+    await act(async () => form.dispatchEvent(submit));
+
+    expect(confirm).toHaveBeenCalledWith(
+      "Publish Applied AI Conference? It will become visible to authors and search.",
+    );
+    expect(submit.defaultPrevented).toBe(true);
+    confirm.mockRestore();
+  });
 });
