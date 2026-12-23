@@ -1,6 +1,7 @@
 enum ExamType {
   UGC_NET
   CSIR_NET
+  GATE
   SET
   BET
   OTHER
@@ -20,6 +21,8 @@ enum ExamQuestionType {
   SEQUENCE_ORDER
   PASSAGE_BASED
   DATA_INTERPRETATION
+  MULTIPLE_ANSWER
+  NUMERIC_ENTRY
 }
 
 enum QuestionAnswerStatus {
@@ -175,6 +178,10 @@ model ExamQuestion {
   /// Ordered JSON array of `{ id, label, text, html?, imageUrl?, externalOptionId? }`.
   options          Json
   correctOptionIds String[]
+  /// NAT / numeric-entry answer as text ("2.5"), plus every accepted value or
+  /// range from the official key (GATE NAT gives ranges, not one number).
+  correctAnswerText String?
+  acceptedAnswers   Json?
   answerStatus     QuestionAnswerStatus @default(SINGLE)
   explanation      String?              @db.Text
   explanationHtml  String?              @db.Text

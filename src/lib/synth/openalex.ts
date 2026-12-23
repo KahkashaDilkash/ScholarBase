@@ -58,12 +58,12 @@ interface OpenAlexWorksResponse {
   results?: OpenAlexWorkRaw[];
 }
 
-function openAlexHeaders(): Headers {
+function openAlexHeaders(withKey = true): Headers {
   const headers = new Headers({
     Accept: "application/json",
     "User-Agent": "ScholarBase/1.0 (Scholar Synth; https://scholarbase.app)",
   });
-  const apiKey = process.env.OPENALEX_API_KEY?.trim();
+  const apiKey = withKey ? process.env.OPENALEX_API_KEY?.trim() : undefined;
   if (apiKey) {
     headers.set("Authorization", `Bearer ${apiKey}`);
   }
@@ -174,10 +174,11 @@ const SELECT_FIELDS =
 
 const getCachedOpenAlexWorks = createCachedValue<
   OpenAlexWorksResponse,
-  [string]
+  [string, boolean]
 >(
   "synth-openalex-works-v2",
-  async (url) => fetchOpenAlexJson<OpenAlexWorksResponse>(url),
+  async (url, allowAnonymousFallback) =>
+    fetchOpenAlexJson<OpenAlexWorksResponse>(url, allowAnonymousFallback),
   { revalidateSeconds: SEARCH_CACHE_TTL_SEC },
 );
 
@@ -190,13 +191,33 @@ const getCachedOpenAlexSeed = createCachedValue<
   { revalidateSeconds: SEARCH_CACHE_TTL_SEC },
 );
 
-async function fetchOpenAlexJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, {
-    headers: openAlexHeaders(),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+export async function fetchOpenAlexJson<T>(
+  url: string,
+  allowAnonymousFallback = true,
+): Promise<T> {
+  const attempt = (withKey: boolean) =>
+    fetch(url, {
+      headers: openAlexHeaders(withKey),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+
+  let res = await attempt(true);
+  let errText = res.ok ? "" : await res.text().catch(() => "");
+  // A spent key budget answers 429 "Insufficient budget". The anonymous pool
+  // shares a small free daily budget per IP and still answers, so fall back to
+  // it instead of failing the run. Background scripts opt out: that shared
+  // budget is reserved for front-end users.
+  if (
+    !res.ok &&
+    allowAnonymousFallback &&
+    res.status === 429 &&
+    process.env.OPENALEX_API_KEY?.trim() &&
+    /insufficient budget/i.test(errText)
+  ) {
+    res = await attempt(false);
+    errText = res.ok ? "" : await res.text().catch(() => "");
+  }
   if (!res.ok) {
-    const errText = await res.text().catch(() => "");
     throw new Error(`OpenAlex request failed (${res.status}): ${errText.slice(0, 200)}`);
   }
   return (await res.json()) as T;
@@ -205,6 +226,7 @@ async function fetchOpenAlexJson<T>(url: string): Promise<T> {
 export async function searchOpenAlexPapers(
   query: string,
   filters: SynthSearchFilters = {},
+  options: { allowAnonymousFallback?: boolean } = {},
 ): Promise<SynthSearchResponse> {
   const cleanQuery = query.trim();
   const page = Math.max(1, filters.page ?? 1);
@@ -255,7 +277,10 @@ export async function searchOpenAlexPapers(
   url.searchParams.set("select", SELECT_FIELDS);
 
   const compiledOpenAlexUrl = url.toString();
-  const rawData = await getCachedOpenAlexWorks(compiledOpenAlexUrl);
+  const rawData = await getCachedOpenAlexWorks(
+    compiledOpenAlexUrl,
+    options.allowAnonymousFallback ?? true,
+  );
 
   const rawWorks = rawData.results ?? [];
   const lookup = await matchJournalTiersForBatch({
@@ -302,7 +327,7 @@ export async function fetchSnowballPapers(params: {
       url.searchParams.set("per-page", String(limit));
       url.searchParams.set("select", SELECT_FIELDS);
 
-      const data = await getCachedOpenAlexWorks(url.toString());
+      const data = await getCachedOpenAlexWorks(url.toString(), true);
       rawWorks = data.results ?? [];
   } else {
       // First fetch seed work's referenced_works
@@ -321,7 +346,7 @@ export async function fetchSnowballPapers(params: {
         batchUrl.searchParams.set("filter", `ids.openalex:${refIds.join("|")}`);
         batchUrl.searchParams.set("per-page", String(refIds.length));
         batchUrl.searchParams.set("select", SELECT_FIELDS);
-        const batchData = await getCachedOpenAlexWorks(batchUrl.toString());
+        const batchData = await getCachedOpenAlexWorks(batchUrl.toString(), true);
         rawWorks = batchData.results ?? [];
       }
     }
@@ -374,7 +399,7 @@ export async function enrichCandidatesByDoi(
       url.searchParams.set("select", SELECT_FIELDS);
 
       try {
-        const data = await getCachedOpenAlexWorks(url.toString());
+        const data = await getCachedOpenAlexWorks(url.toString(), true);
         const list = data.results ?? [];
         allWorks.push(...list);
       } catch {

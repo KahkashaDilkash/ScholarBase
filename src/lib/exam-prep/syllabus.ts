@@ -20,6 +20,7 @@ export interface SyllabusSubjectDef {
 export const EXAM_TYPE_LABELS: Record<ExamType, string> = {
   UGC_NET: "UGC-NET",
   CSIR_NET: "CSIR-NET",
+  GATE: "GATE",
   SET: "State SET",
   BET: "DBT-BET",
   OTHER: "Research Exam",
@@ -39,6 +40,8 @@ export const QUESTION_TYPE_LABELS = {
   SEQUENCE_ORDER: "Sequence / Order",
   PASSAGE_BASED: "Reading Comprehension",
   DATA_INTERPRETATION: "Data Interpretation",
+  MULTIPLE_ANSWER: "Multiple Answer (MSQ)",
+  NUMERIC_ENTRY: "Numerical Answer (NAT)",
 } as const;
 
 export const INITIAL_SYLLABUS_SUBJECTS: readonly SyllabusSubjectDef[] = [

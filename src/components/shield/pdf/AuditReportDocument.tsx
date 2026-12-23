@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
   legend: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
   swatch: { width: 14, height: 9, backgroundColor: "#fee2e2", marginRight: 6, alignSelf: "center" },
   legendText: { fontSize: 9.5, color: "#1e293b", lineHeight: 1.35 },
-  paragraph: { marginBottom: 10, textAlign: "justify" },
+  paragraph: { marginBottom: 10, textAlign: "justify", fontFamily: "ScholarShieldUnicode" },
   flagged: { backgroundColor: "#fee2e2", color: "#991b1b", paddingTop: 1.5, paddingBottom: 1.5 },
   plain: { color: C.body },
 });
@@ -186,6 +186,27 @@ export interface ReportProps {
   statProfile: StatisticalProfile;
   neuralScore: number | null;
   fullText: string;
+}
+
+// The built-in PDF fonts use WinAnsi and corrupt non-Latin transcript text.
+// Registered by the PDF worker from the first-party bundled DejaVu font.
+const isRtlScript = (text: string) => /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/u.test(text);
+const devanagari = /\p{Script=Devanagari}/u;
+const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+function transcriptRuns(text: string) {
+  const runs: { text: string; fontFamily: string }[] = [];
+  for (const char of text) {
+    const fontFamily = devanagari.test(char)
+      ? "ScholarShieldDevanagari"
+      : cjk.test(char)
+        ? "ScholarShieldCJK"
+        : "ScholarShieldUnicode";
+    const previous = runs.at(-1);
+    if (previous?.fontFamily === fontFamily) previous.text += char;
+    else runs.push({ text: char, fontFamily });
+  }
+  return runs;
 }
 
 export function AuditReportDocument({ title, submissionId, timestamp, overallScore, statProfile, neuralScore, fullText }: ReportProps) {
@@ -359,9 +380,13 @@ export function AuditReportDocument({ title, submissionId, timestamp, overallSco
           <View style={styles.swatch} />
           <Text style={styles.legendText}>{flagged.length} of {sentenceCount || 1} sentences flagged · unshaded text passed every check</Text>
         </View>
-        <Text style={styles.paragraph}>
+        <Text style={[styles.paragraph, isRtlScript(fullText) ? { direction: "rtl", textAlign: "right" } : undefined]}>
           {transcript.map((sent, index) => (
-            <Text key={sent.id ?? index} style={sent.reasons.length > 0 ? styles.flagged : styles.plain}>{sent.text}{" "}</Text>
+            <Text key={sent.id ?? index} style={sent.reasons.length > 0 ? styles.flagged : styles.plain}>
+              {transcriptRuns(`${sent.text} `).map((run, runIndex) => (
+                <Text key={runIndex} style={{ fontFamily: run.fontFamily }}>{run.text}</Text>
+              ))}
+            </Text>
           ))}
         </Text>
         <View style={styles.footer} fixed>

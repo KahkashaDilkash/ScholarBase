@@ -2,7 +2,7 @@
 // have much less CPU headroom, so react-pdf layout must not run in a click
 // handler on the main thread.
 import React from "react";
-import { pdf } from "@react-pdf/renderer";
+import { Font, pdf } from "@react-pdf/renderer";
 import {
   AuditReportDocument,
   type ReportProps,
@@ -18,6 +18,20 @@ self.addEventListener("message", async (event: MessageEvent<PdfRequest>) => {
   if (!requestId || !props) return;
 
   try {
+    const fonts: [string, string][] = [["ScholarShieldUnicode", "DejaVuSans.ttf"]];
+    if (/\p{Script=Devanagari}/u.test(props.fullText)) {
+      fonts.push(["ScholarShieldDevanagari", "NotoSansDevanagari-Regular.ttf"]);
+    }
+    if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(props.fullText)) {
+      fonts.push(["ScholarShieldCJK", "DroidSansFallbackFull.ttf"]);
+    }
+
+    for (const [family, file] of fonts) {
+      Font.register({
+        family,
+        src: new URL(`/fonts/${file}`, self.location.origin).toString(),
+      });
+    }
     const blob = await pdf(
       React.createElement(AuditReportDocument, props),
     ).toBlob();

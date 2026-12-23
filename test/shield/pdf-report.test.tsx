@@ -6,7 +6,9 @@
 //   full      - full AuditReportDocument with ~33k-char manuscript (hang repro)
 import { describe, expect, it } from "vitest";
 import React from "react";
-import { pdf, Document, Page, Text, View } from "@react-pdf/renderer";
+import { readFileSync } from "node:fs";
+import { Font, pdf, Document, Page, Text, View } from "@react-pdf/renderer";
+import { extractText, getDocumentProxy } from "unpdf";
 import { AuditReportDocument } from "@/components/shield/pdf/AuditReportDocument";
 import { analyzeCadenceAndEntropy } from "@/lib/shield/statistical-analyzer";
 
@@ -23,6 +25,13 @@ function buildSampleText(sentenceCount = 320): string {
 }
 
 describe(`AuditReportDocument (${variant})`, () => {
+  it("counts and preserves words from non-Latin scripts", () => {
+    const text = "یہ فارسی زبان میں تحقیقی متن ہے۔ नमस्ते दुनिया।你好世界。مرحبا بالعالم.";
+    const profile = analyzeCadenceAndEntropy(text);
+    expect(profile.totalWords).toBe(15);
+    expect(profile.sentences.map((sentence) => sentence.text).join(" ")).toBe(text);
+  });
+
   it(
     variant,
     async () => {
@@ -37,7 +46,7 @@ describe(`AuditReportDocument (${variant})`, () => {
       }
 
       const sentenceCount = variant === "short" ? 3 : 320;
-      const fullText = buildSampleText(sentenceCount);
+      const fullText = `${buildSampleText(sentenceCount)}\n\nیہ فارسی زبان میں تحقیقی متن ہے۔ नमस्ते दुनिया।你好世界。مرحبا بالعالم.`;
 
       if (variant === "analyzer") {
         const t0 = Date.now();
@@ -45,6 +54,17 @@ describe(`AuditReportDocument (${variant})`, () => {
         console.log(`[bisect] analyzer OK: ${Date.now() - t0}ms, ${profile.sentences.length} sentences`);
         expect(profile.sentences.length).toBeGreaterThan(100);
         return;
+      }
+
+      for (const [family, file] of [
+        ["ScholarShieldUnicode", "DejaVuSans.ttf"],
+        ["ScholarShieldDevanagari", "NotoSansDevanagari-Regular.ttf"],
+        ["ScholarShieldCJK", "DroidSansFallbackFull.ttf"],
+      ]) {
+        Font.register({
+          family,
+          src: `data:font/ttf;base64,${readFileSync(new URL(`../../public/fonts/${file}`, import.meta.url)).toString("base64")}`,
+        });
       }
 
       // Mini-doc battery: isolate which react-pdf pattern loops.
@@ -132,6 +152,14 @@ describe(`AuditReportDocument (${variant})`, () => {
       const elapsed = Date.now() - started;
       console.log(`[bisect] ${variant} OK: compiled in ${elapsed}ms, ${blob.size} bytes`);
       expect(blob.size).toBeGreaterThan(1000);
+      const extracted = await extractText(
+        await getDocumentProxy(new Uint8Array(await blob.arrayBuffer())),
+        { mergePages: true },
+      );
+      expect(extracted.text).toContain("فارسی");
+      expect(extracted.text).toContain("नमस्ते");
+      expect(extracted.text).toContain("你好");
+      expect(extracted.text).toContain("مرحبا");
       // PDF layout is CPU-heavy and the full unit suite can share the worker
       // with other transforms. Keep this as a regression guard without making
       // a cold-start scheduling spike fail an otherwise successful build.

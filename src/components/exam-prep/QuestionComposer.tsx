@@ -252,6 +252,8 @@ export function QuestionComposer({
             <option value="MATCH_THE_FOLLOWING">Match LIST-I with LIST-II</option>
             <option value="SEQUENCE_ORDER">Chronological / Sequence Order</option>
             <option value="DATA_INTERPRETATION">Data Interpretation</option>
+            <option value="MULTIPLE_ANSWER">Multiple Answer (MSQ)</option>
+            <option value="NUMERIC_ENTRY">Numerical Answer (NAT)</option>
           </Select>
         </div>
 

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   extractGroundedMatrixCells,
   resolveGeminiApiKey,
@@ -19,13 +19,82 @@ import {
   extractOaPdfInMemory,
   isPrivateOrBlockedHost,
 } from "@/lib/synth/oa-resolver";
-import { reconstructAbstract } from "@/lib/synth/openalex";
+import { fetchOpenAlexJson, reconstructAbstract } from "@/lib/synth/openalex";
 
 const lookupMock = vi.fn();
 
 vi.mock("node:dns/promises", () => ({
   lookup: (...args: unknown[]) => lookupMock(...args),
 }));
+
+describe("fetchOpenAlexJson key-budget fallback", () => {
+  const originalKey = process.env.OPENALEX_API_KEY;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    if (originalKey === undefined) delete process.env.OPENALEX_API_KEY;
+    else process.env.OPENALEX_API_KEY = originalKey;
+  });
+
+  it("retries anonymously when the key budget is spent", async () => {
+    process.env.OPENALEX_API_KEY = "test-key";
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: "Rate limit exceeded",
+            message: "Insufficient budget. This request costs $0.0001 but you only have $0 remaining.",
+          }),
+          { status: 429 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ results: [] }), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      fetchOpenAlexJson("https://api.openalex.org/works?per-page=1"),
+    ).resolves.toEqual({ results: [] });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const secondInit = fetchMock.mock.calls[1][1] as RequestInit;
+    expect(new Headers(secondInit.headers).get("Authorization")).toBeNull();
+  });
+
+  it("keeps the anonymous pool for front-end callers only", async () => {
+    process.env.OPENALEX_API_KEY = "test-key";
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: "Rate limit exceeded",
+          message: "Insufficient budget.",
+        }),
+        { status: 429 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      fetchOpenAlexJson("https://api.openalex.org/works", false),
+    ).rejects.toThrow(/OpenAlex request failed \(429\)/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry anonymously on other errors", async () => {
+    process.env.OPENALEX_API_KEY = "test-key";
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response("boom", { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      fetchOpenAlexJson("https://api.openalex.org/works"),
+    ).rejects.toThrow(/OpenAlex request failed \(500\)/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("assertSafeOaUrl & DNS/Redirect SSRF Guard", () => {
   it("allows standard public HTTPS PDF URLs", () => {

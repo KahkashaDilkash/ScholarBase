@@ -502,6 +502,9 @@ describe("Scholar Synth SEO enrichment pipeline (Gemini + Groq parallel + fallba
     expect(searchOpenAlexPapersMock).toHaveBeenCalledWith(
       "",
       expect.objectContaining({ openAccessOnly: true, hasFulltext: true }),
+      // The background script may not spend the anonymous OpenAlex pool that
+      // front-end users share.
+      { allowAnonymousFallback: false },
     );
   });
 

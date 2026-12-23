@@ -38,6 +38,8 @@ export const createExamQuestionSchema = z.object({
       "SEQUENCE_ORDER",
       "PASSAGE_BASED",
       "DATA_INTERPRETATION",
+      "MULTIPLE_ANSWER",
+      "NUMERIC_ENTRY",
     ])
     .default("SINGLE_CHOICE"),
   marks: z.number().int().min(1).max(20).default(2),

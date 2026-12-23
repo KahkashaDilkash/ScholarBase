@@ -655,6 +655,10 @@ export async function runSynthSeoEnrichment(options?: {
             hasFulltext: true,
             ...(mode === "recent_2020" ? { yearFrom: 2020 } : {}),
             perPage: OPENALEX_POOL_SIZE,
+          }, {
+            // The anonymous OpenAlex pool is a shared per-IP budget reserved
+            // for front-end users; this background script must use the API key.
+            allowAnonymousFallback: false,
           });
         } catch (err) {
           // OpenAlex is rate-limited, out of budget, or otherwise unreachable.

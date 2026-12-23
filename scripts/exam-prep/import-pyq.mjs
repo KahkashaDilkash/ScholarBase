@@ -99,7 +99,19 @@ function validatePaperPayload(payload) {
 }
 
 async function resolveVisualUrl(storage, baseDir, paperSlug, authorId, item) {
-  if (item.imageUrl) return item.imageUrl;
+  if (item.imageUrl) {
+    // Hotlinking a third-party host breaks under our CSP and leaks the source.
+    // Download the asset and pass imageRelPath so it is uploaded to our bucket.
+    const storageBase =
+      process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+    if (!storageBase || !item.imageUrl.startsWith(storageBase)) {
+      throw new Error(
+        `External image URL is not allowed (${item.groupKey ?? item.slug ?? "visual"}): ${item.imageUrl}. ` +
+          "Download it and use imageRelPath instead.",
+      );
+    }
+    return item.imageUrl;
+  }
   if (!item.imageRelPath) return null;
 
   const localPath = path.resolve(baseDir, item.imageRelPath);
@@ -453,8 +465,12 @@ async function importExtractedJson(prisma, filePath, authorId, publish, uploadAs
     if (q.questionType === "MATCH_THE_FOLLOWING" && !hasMarkdownTable(stem)) {
       console.warn(`Match list without a table after normalization: ${q.slug}`);
     }
+    // AI-suggested answers (NEEDS_REVIEW) stay out of the index until a human
+    // or an official key confirms them.
     const indexable =
-      publish && isIndexableQuestion({ ...q, stem, explanation }, unitId);
+      publish &&
+      q.reviewStatus !== "NEEDS_REVIEW" &&
+      isIndexableQuestion({ ...q, stem, explanation }, unitId);
     const qImageUrl = await resolveVisualUrl(storage, baseDir, paper.slug, authorId, q);
     const questionGroupId = q.groupKey ? groupIdByKey.get(q.groupKey) ?? null : null;
 

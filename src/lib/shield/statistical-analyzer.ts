@@ -45,7 +45,7 @@ export function computeLexicalRichness(words: string[]): number {
  *   explicitly mixed instead of letting either signal veto the other.
  */
 export function splitAcademicSentences(text: string): string[] {
-  return text.split(/(?<=[.?!])\s+/).map((s) => s.trim()).filter(Boolean);
+  return text.split(/(?<=[.!?؟۔。！？।])\s+/u).map((s) => s.trim()).filter(Boolean);
 }
 export function analyzeCadenceAndEntropy(text: string): StatisticalProfile {
   const raw = splitAcademicSentences(text);
@@ -62,10 +62,10 @@ export function analyzeCadenceAndEntropy(text: string): StatisticalProfile {
       sentences: [],
     };
   }
-  const words = text.toLowerCase().match(/\b[a-z0-9'-]+\b/g) || [];
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+(?:['’'-][\p{L}\p{N}]+)*/gu) || [];
   const uniqueWords = new Set(words).size;
   const guiraudIndex = computeLexicalRichness(words);
-  const lens = raw.map((s) => (s.match(/\b[a-z0-9'-]+\b/g) || []).length);
+  const lens = raw.map((s) => (s.match(/[\p{L}\p{N}]+(?:['’'-][\p{L}\p{N}]+)*/gu) || []).length);
   const mean = lens.reduce((a, b) => a + b, 0) / lens.length;
   const sigma = Math.sqrt(
     lens.reduce((a, b) => a + (b - mean) ** 2, 0) / lens.length,
