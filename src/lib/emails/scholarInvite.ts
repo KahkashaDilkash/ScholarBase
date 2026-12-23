@@ -23,92 +23,92 @@ export type OutreachVariantField = keyof OutreachVariant;
 
 export const SCHOLAR_OUTREACH_VARIANTS: OutreachVariant[] = [
   {
-    subject: "A quick note about ScholarBase",
+    subject: "Hello from ScholarBase",
     greeting: "Hello",
-    headline: "A research community for scholars",
-    body: "I'm writing to introduce ScholarBase, an academic community we're building for doctoral researchers and faculty.\n\nIt brings together research surveys, academic discussions, and practical resources in one place. We are opening it gradually and thought it may be relevant to your work.",
-    ctaLabel: "ScholarBase",
+    headline: "",
+    body: "We're reaching out because we know how much a research week can hold. Recruiting survey participants, an AI detector for your draft, PRISMA reviews. We built ScholarBase to help.\n\nIt puts tools for all of it in one place, plus a community where you can connect with researchers around the world. And when you're looking ahead, there are research admissions, grants, calls for papers and academic jobs from universities everywhere.",
+    ctaLabel: "Come have a look",
     footerText:
       "If you would prefer not to receive further notes from ScholarBase, simply reply or use the unsubscribe option in your email app.",
   },
   {
-    subject: "ScholarBase for researchers",
-    greeting: "Hi",
-    headline: "A focused space for academic work",
-    body: "I'm reaching out from ScholarBase, a research community we're shaping for doctoral researchers, faculty, and academic teams.\n\nThe platform brings together scholar-focused surveys, research discussions, and useful academic resources. If that sounds relevant, you can take a look.",
-    ctaLabel: "Open ScholarBase",
+    subject: "Have you seen ScholarBase yet?",
+    greeting: "Hello",
+    headline: "",
+    body: "Research asks a lot of you. Recruiting survey participants, running an AI detector on your draft, following PRISMA for a systematic review. We built ScholarBase to help with all of it.\n\nThe tools are in one place, along with a community where you can connect with researchers around the world. You'll also find research admissions, grants, calls for papers and academic jobs from universities everywhere.",
+    ctaLabel: "Come have a look",
     footerText:
       "If these notes are not useful for you, reply anytime or use the unsubscribe option in your email app.",
   },
   {
-    subject: "Question about PhD research workflows",
-    greeting: "Greetings",
-    headline: "Could ScholarBase be useful to you?",
-    body: "I'm writing from ScholarBase, where we're building a focused space for scholars to share research surveys, discuss academic experiences, and discover useful resources. If this is relevant to your department or research circle, you're welcome to visit and see whether it fits.",
-    ctaLabel: "Visit ScholarBase",
+    subject: "Glad to introduce ScholarBase",
+    greeting: "Hello",
+    headline: "",
+    body: "Finding survey participants, checking a draft with an AI detector, working through a PRISMA review. Each one takes time, and we built ScholarBase to make them easier.\n\nIt brings these tools together in one place, with a community for connecting with researchers around the world. It also gathers research admissions, grants, calls for papers and academic jobs from universities everywhere.",
+    ctaLabel: "Come have a look",
     footerText:
       "If you would rather not receive another ScholarBase note, you can reply or use the unsubscribe option in your email app and we will not send further outreach.",
   },
   {
-    subject: "A small academic community for researchers",
+    subject: "Nice to meet you, from ScholarBase",
     greeting: "Hello",
-    headline: "A small academic community for researchers",
-    body: "I wanted to share ScholarBase with you. We're building it as a calm academic community for doctoral researchers and faculty, with research surveys, discussions, and academic resources in one place. We're introducing it gradually as we build the first group of useful conversations.",
-    ctaLabel: "Take a look",
+    headline: "",
+    body: "We're reaching out about ScholarBase, a place built for researchers. It has tools for recruiting survey participants, running an AI detector on your draft and following PRISMA for a review, plus a community where you can connect with researchers around the world.\n\nAnd for what comes next, there are research admissions, grants, calls for papers and academic jobs from universities everywhere.",
+    ctaLabel: "Come have a look",
     footerText:
       "If you do not want further ScholarBase outreach, reply to this email or use the unsubscribe option in your email app.",
   },
   {
-    subject: "A quick ScholarBase introduction",
-    greeting: "Hi",
-    headline: "A research space with surveys and discussions",
-    body: "I'm reaching out to share ScholarBase, a community for people working through research, doctoral study, teaching, and academic collaboration. The goal is to keep research surveys, academic discussions, and useful resources easier to find in one place.",
-    ctaLabel: "View ScholarBase",
+    subject: "ScholarBase for the research community",
+    greeting: "Hello",
+    headline: "",
+    body: "Most researchers end up piecing their tools together from different places. We built ScholarBase to put them in one. Survey participants, an AI detector for your draft, PRISMA reviews, and a community to connect with researchers around the world.\n\nYou can also browse research admissions, grants, calls for papers and academic jobs from universities everywhere.",
+    ctaLabel: "Come have a look",
     footerText:
       "If ScholarBase outreach is not relevant for you, reply anytime or use the unsubscribe option in your email app.",
   },
   {
-    subject: "ScholarBase and academic research communities",
+    subject: "ScholarBase for academics worldwide",
     greeting: "Hello",
-    headline: "A focused research community",
-    body: "I'm writing from ScholarBase. We're creating a focused academic community for doctoral researchers, faculty, and scholars who want a useful place to share research needs and resources. We're introducing it gradually to researchers who may find the discussions and resources useful.",
-    ctaLabel: "ScholarBase link",
+    headline: "",
+    body: "Whether you're looking for survey participants, an AI detector for your draft or a way to follow PRISMA in a review, ScholarBase has it. It's also a community where you can connect with researchers around the world.\n\nIf you're looking ahead, there are research admissions, grants, calls for papers and academic jobs from universities everywhere.",
+    ctaLabel: "Come have a look",
     footerText:
       "If you would prefer not to receive ScholarBase outreach, reply anytime or use the unsubscribe option in your email app.",
   },
   {
-    subject: "Could ScholarBase be useful to scholars?",
-    greeting: "Greetings",
-    headline: "A platform for sharing academic work",
-    body: "I'm reaching out to introduce ScholarBase, a platform for scholars to share research surveys, exchange academic experiences, and discover resources that may help with research work. We're inviting doctoral researchers and faculty gradually, especially where the platform may be useful to a department, lab, or research group.",
-    ctaLabel: "Open the site",
+    subject: "Have you been on ScholarBase?",
+    greeting: "Hello",
+    headline: "",
+    body: "Research is easier when the right things are close by. That's why ScholarBase puts survey recruitment, an AI detector for your draft and PRISMA reviews in one place, along with a community where you can connect with researchers around the world.\n\nIt also lists research admissions, grants, calls for papers and academic jobs from universities everywhere.",
+    ctaLabel: "Come have a look",
     footerText:
       "If this is not relevant, you can reply or use the unsubscribe option in your email app and we will not send further outreach.",
   },
   {
-    subject: "A research community called ScholarBase",
-    greeting: "Hi",
-    headline: "ScholarBase for research communities",
-    body: "I'm writing to introduce ScholarBase, an academic community for doctoral researchers and faculty. We are bringing together research surveys, academic discussions, and research resources so scholars have a focused place to connect around their work.",
-    ctaLabel: "Visit the site",
+    subject: "Introducing ScholarBase",
+    greeting: "Hello",
+    headline: "",
+    body: "We built ScholarBase for researchers like you. It has what you need to find survey participants, check your draft with an AI detector and follow PRISMA in a review, and a community where you can connect with researchers around the world.\n\nThere are also research admissions, grants, calls for papers and academic jobs from universities everywhere.",
+    ctaLabel: "Come have a look",
     footerText:
       "If you would rather not receive notes like this, reply to this email or use the unsubscribe option in your email app.",
   },
   {
-    subject: "A small note from ScholarBase",
+    subject: "A platform for researchers worldwide",
     greeting: "Hello",
-    headline: "ScholarBase for researchers",
-    body: "I'm sharing ScholarBase with a small number of scholars as we continue building the community. It is designed for academic research workflows: sharing surveys, discussing research experiences, finding tools, and learning from other scholars.",
-    ctaLabel: "Explore ScholarBase",
+    headline: "",
+    body: "We made ScholarBase to give researchers a simpler way to do the things that take time. Recruit survey participants, run an AI detector on your draft, follow PRISMA for a review, and connect with researchers around the world, all in one place.\n\nYou'll also find research admissions, grants, calls for papers and academic jobs from universities everywhere.",
+    ctaLabel: "Come have a look",
     footerText:
       "If you do not want further ScholarBase emails, reply or use the unsubscribe option in your email app.",
   },
   {
-    subject: "For researchers and PhD scholars",
-    greeting: "Greetings",
-    headline: "A brief introduction to ScholarBase",
-    body: "I'm reaching out from ScholarBase, a community we're building for researchers, PhD scholars, and faculty. The platform includes scholar-focused surveys, research discussions, academic resources, and spaces to share experiences that are often hard to find in one place.",
-    ctaLabel: "See ScholarBase",
+    subject: "ScholarBase for researchers",
+    greeting: "Hello",
+    headline: "",
+    body: "A research week holds a lot, and we know it. Finding survey participants, checking a draft with an AI detector, working through a PRISMA review. We built ScholarBase to make that easier.\n\nIt brings the tools together in one place, along with a community where you can meet researchers from around the world. It also gathers research admissions, grants, calls for papers and academic jobs from universities everywhere.",
+    ctaLabel: "Come have a look",
     footerText:
       "If this note is not useful for you, reply anytime or use the unsubscribe option in your email app.",
   },
@@ -357,12 +357,9 @@ export function buildScholarOutreachBody({
 export function generateScholarInvitePlainText({
   scholarName,
   greeting,
-  headline,
   body,
   ctaLabel,
   inviteUrl,
-  senderName,
-  senderRole,
   footerText,
   unsubscribeUrl,
 }: ScholarInviteEmailProps): string {
@@ -374,16 +371,13 @@ export function generateScholarInvitePlainText({
 
   return `${humanizeOutreachCopy(greeting)} ${displayName},
 
-${humanizeOutreachCopy(headline)}
-
 ${humanizeOutreachCopy(body)}
 
 ${humanizeOutreachCopy(ctaLabel)}: ${inviteUrl}
 
-Best regards,
+Cheers,
 
-${senderName}
-${senderRole}
+ScholarBase
 updates@scholarbase.app
 
 ${humanizeOutreachCopy(normalizedFooter)}${unsubscribeLine}`;
@@ -393,12 +387,9 @@ export function generateScholarInviteHtml({
   scholarName,
   subject,
   greeting,
-  headline,
   body,
   ctaLabel,
   inviteUrl,
-  senderName,
-  senderRole,
   footerText,
   unsubscribeUrl,
 }: ScholarInviteEmailProps): string {
@@ -406,12 +397,9 @@ export function generateScholarInviteHtml({
   const safeSubject = escapeHtml(humanizeOutreachCopy(subject));
   const safeName = escapeHtml(displayName);
   const safeGreeting = escapeHtml(humanizeOutreachCopy(greeting));
-  const safeHeadline = escapeHtml(humanizeOutreachCopy(headline));
   const safeBody = formatBody(body);
   const safeCtaLabel = escapeHtml(humanizeOutreachCopy(ctaLabel));
   const safeInviteUrl = escapeHtml(inviteUrl);
-  const safeSenderName = escapeHtml(senderName);
-  const safeSenderRole = escapeHtml(senderRole);
   const safeFooterText = formatBody(humanizeOutreachCopy(normalizeFooter(footerText)));
   const safeUnsubscribeUrl = unsubscribeUrl ? escapeHtml(unsubscribeUrl) : "";
 
@@ -427,12 +415,11 @@ export function generateScholarInviteHtml({
   <body style="margin:0;padding:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#111827;line-height:1.6;">
     <div style="max-width:640px;margin:0 auto;padding:24px 20px;font-size:15px;">
       <p style="margin:0 0 16px;">${safeGreeting} ${safeName},</p>
-      <p style="margin:0 0 16px;"><strong>${safeHeadline}</strong></p>
       <div style="margin:0 0 18px;">${safeBody}</div>
       <p style="margin:0 0 18px;">${safeCtaLabel}: <a href="${safeInviteUrl}" target="_blank" rel="noreferrer" style="color:#1d4ed8;overflow-wrap:anywhere;word-break:break-word;">${safeInviteUrl}</a></p>
-      <p style="margin:0 0 2px;">Best regards,</p>
-      <p style="margin:0;">${safeSenderName}</p>
-      <p style="margin:0 0 24px;">${safeSenderRole}<br /><a href="mailto:updates@scholarbase.app" style="color:#1d4ed8;text-decoration:none;">updates@scholarbase.app</a></p>
+      <p style="margin:0 0 2px;">Cheers,</p>
+      <p style="margin:0;">ScholarBase</p>
+      <p style="margin:0 0 24px;"><a href="mailto:updates@scholarbase.app" style="color:#1d4ed8;text-decoration:none;">updates@scholarbase.app</a></p>
       <p style="margin:0;border-top:1px solid #e5e7eb;padding-top:14px;font-size:12px;color:#6b7280;">${safeFooterText}</p>
       ${safeUnsubscribeUrl ? `<p style="margin:8px 0 0;font-size:12px;color:#6b7280;"><a href="${safeUnsubscribeUrl}" target="_blank" rel="noreferrer" style="color:#6b7280;text-decoration:underline;">Unsubscribe from ScholarBase outreach</a></p>` : ""}
     </div>
